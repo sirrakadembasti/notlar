@@ -1,0 +1,128 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using Microsoft.Win32;
+using Notum.App.Models;
+using Notum.App.Services;
+
+namespace Notum.App.Views.Dialogs;
+
+public partial class ExportDialog : Window
+{
+    private readonly ExportService _exportService;
+    private readonly Note? _selectedNote;
+    private readonly Func<Task> _onImported;
+
+    public ExportDialog(ExportService exportService, Note? selectedNote, Func<Task> onImported)
+    {
+        InitializeComponent();
+        _exportService = exportService;
+        _selectedNote = selectedNote;
+        _onImported = onImported;
+
+        if (_selectedNote is null)
+        {
+            ScopeSelectedRadio.IsEnabled = false;
+        }
+    }
+
+    private Note? GetTargetNote() => ScopeSelectedRadio.IsChecked == true ? _selectedNote : null;
+
+    private static string SanitizeFileName(string? rawName, string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(rawName)) return fallback;
+        var invalid = Path.GetInvalidFileNameChars();
+        var cleaned = new string(rawName.Trim().Select(c => invalid.Contains(c) ? '_' : c).ToArray());
+        return string.IsNullOrWhiteSpace(cleaned) ? fallback : cleaned;
+    }
+
+    private void SetSuccess(string msg)
+    {
+        StatusText.Foreground = (Brush)FindResource("AccentGreenLightBrush");
+        StatusText.Text = msg;
+    }
+
+    private void SetError(string msg)
+    {
+        StatusText.Foreground = (Brush)FindResource("AccentRedLightBrush");
+        StatusText.Text = msg;
+    }
+
+    private async void ExportMarkdown_OnClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var dlg = new SaveFileDialog
+            {
+                Filter = "Markdown Dosyası (*.md)|*.md",
+                FileName = SanitizeFileName(GetTargetNote()?.Title, $"Notum_Yedek_{DateTime.Now:yyyyMMdd}")
+            };
+            if (dlg.ShowDialog() != true) return;
+            await _exportService.ExportMarkdownAsync(dlg.FileName, GetTargetNote());
+            SetSuccess($"Markdown başarıyla dışa aktarıldı: {dlg.FileName}");
+        }
+        catch (Exception ex)
+        {
+            SetError($"Markdown dışa aktarma hatası: {ex.Message}");
+        }
+    }
+
+    private async void ExportPdf_OnClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var dlg = new SaveFileDialog
+            {
+                Filter = "PDF Belgesi (*.pdf)|*.pdf",
+                FileName = SanitizeFileName(GetTargetNote()?.Title, $"Notum_Yedek_{DateTime.Now:yyyyMMdd}")
+            };
+            if (dlg.ShowDialog() != true) return;
+            await _exportService.ExportPdfAsync(dlg.FileName, GetTargetNote());
+            SetSuccess($"PDF başarıyla oluşturuldu: {dlg.FileName}");
+        }
+        catch (Exception ex)
+        {
+            SetError($"PDF oluşturma hatası: {ex.Message}");
+        }
+    }
+
+    private async void ExportJson_OnClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var dlg = new SaveFileDialog
+            {
+                Filter = "JSON Yedeği (*.json)|*.json",
+                FileName = $"Notum_Yedek_{DateTime.Now:yyyyMMdd_HHmm}"
+            };
+            if (dlg.ShowDialog() != true) return;
+            await _exportService.ExportJsonAsync(dlg.FileName, GetTargetNote());
+            SetSuccess($"JSON yedeği kaydedildi: {dlg.FileName}");
+        }
+        catch (Exception ex)
+        {
+            SetError($"JSON yedekleme hatası: {ex.Message}");
+        }
+    }
+
+    private async void ImportJson_OnClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var dlg = new OpenFileDialog
+            {
+                Filter = "JSON Yedeği (*.json)|*.json"
+            };
+            if (dlg.ShowDialog() != true) return;
+            var count = await _exportService.ImportJsonBackupAsync(dlg.FileName);
+            await _onImported();
+            SetSuccess($"{count} not yedekten başarıyla içe aktarıldı.");
+        }
+        catch (Exception ex)
+        {
+            SetError($"Yedek geri yükleme hatası: {ex.Message}");
+        }
+    }
+
+    private void Close_OnClick(object sender, RoutedEventArgs e) => Close();
+}

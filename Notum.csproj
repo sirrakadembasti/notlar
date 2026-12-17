@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+    <CopyBuildOutputToOutputDirectory>false</CopyBuildOutputToOutputDirectory>
+    <CopyOutputSymbolsToOutputDirectory>false</CopyOutputSymbolsToOutputDirectory>
+    <SkipCopyBuildProduct>true</SkipCopyBuildProduct>
+    <IsTestProject>false</IsTestProject>
+    <NoWarn>$(NoWarn);CS2008</NoWarn>
+    <OutputPath>bin\launcher\$(Configuration)\</OutputPath>
+    <RunCommand>$(MSBuildThisFileDirectory)src\Notum.App\bin\$(Configuration)\net9.0-windows\Notum.exe</RunCommand>
+    <RunWorkingDirectory>$(MSBuildThisFileDirectory)src\Notum.App\bin\$(Configuration)\net9.0-windows</RunWorkingDirectory>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="src\Notum.App\Notum.App.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="tests\Notum.Tests\Notum.Tests.csproj" ReferenceOutputAssembly="false" Private="false" />
+  </ItemGroup>
+
+  <Target Name="RunNotumTests" AfterTargets="VSTest">
+    <MSBuild Projects="tests\Notum.Tests\Notum.Tests.csproj"
+             Targets="VSTest"
+             BuildInParallel="false" />
+  </Target>
+
+</Project>

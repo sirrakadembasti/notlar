@@ -1,0 +1,494 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Microsoft.Data.Sqlite;
+using Notum.App.Controls;
+using Notum.App.Converters;
+using Notum.App.Data;
+using Notum.App.Models;
+using Notum.App.Services;
+using Notum.App.ViewModels;
+using Notum.App.Views;
+using Notum.App.Views.Dialogs;
+using Xunit;
+
+namespace Notum.Tests;
+
+internal static class WpfTestHost
+{
+    private static readonly object InitLock = new();
+    private static Dispatcher? _dispatcher;
+
+    public static Task RunAsync(Func<Task> testBody)
+    {
+        var disp = EnsureStarted();
+        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        disp.InvokeAsync(async () =>
+        {
+            try
+            {
+                await testBody();
+                tcs.SetResult();
+            }
+            catch (Exception ex)
+            {
+                tcs.SetException(ex);
+            }
+        });
+
+        return tcs.Task;
+    }
+
+    private static Dispatcher EnsureStarted()
+    {
+        lock (InitLock)
+        {
+            if (_dispatcher is not null && !_dispatcher.HasShutdownStarted)
+            {
+                return _dispatcher;
+            }
+
+            var ready = new ManualResetEventSlim(false);
+            var thread = new Thread(() =>
+            {
+                var disp = Dispatcher.CurrentDispatcher;
+                SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(disp));
+
+                if (Application.Current is null)
+                {
+                    var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                    LoadAppResources(app.Resources);
+                }
+
+                _dispatcher = disp;
+                ready.Set();
+                Dispatcher.Run();
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.IsBackground = true;
+            thread.Start();
+            ready.Wait();
+            return _dispatcher!;
+        }
+    }
+
+    private static void LoadAppResources(ResourceDictionary target)
+    {
+        string[] dictPaths =
+        [
+            "/Notum;component/Styles/Colors.xaml",
+            "/Notum;component/Styles/Typography.xaml",
+            "/Notum;component/Styles/Icons.xaml",
+            "/Notum;component/Styles/Controls.xaml"
+        ];
+
+        foreach (var uriPath in dictPaths)
+        {
+            var dict = new ResourceDictionary { Source = new Uri(uriPath, UriKind.Relative) };
+            target.MergedDictionaries.Add(dict);
+        }
+
+        target["BoolToVisibilityConverter"] = new BoolToVisibilityConverter();
+        target["InverseBoolToVisibilityConverter"] = new InverseBoolToVisibilityConverter();
+        target["NullOrEmptyToVisibilityConverter"] = new NullOrEmptyToVisibilityConverter();
+        target["EnumEqualsConverter"] = new EnumEqualsConverter();
+        target["EnumToVisibilityConverter"] = new EnumToVisibilityConverter();
+        target["HexToBrushConverter"] = new HexToBrushConverter();
+        target["HexToTintedBrushConverter"] = new HexToTintedBrushConverter();
+        target["EqualsMultiConverter"] = new EqualsMultiConverter();
+        target["NoteSelectedMultiConverter"] = new NoteSelectedMultiConverter();
+        target["NotebookSelectedMultiConverter"] = new NotebookSelectedMultiConverter();
+        target["PercentToWidthConverter"] = new PercentToWidthConverter();
+    }
+}
+
+[CollectionDefinition("WpfUi", DisableParallelization = true)]
+public class WpfUiCollectionDefinition;
+
+[Collection("WpfUi")]
+public class WpfUiVerificationTests : IDisposable
+{
+    private readonly string _tempDir;
+    private readonly SqliteConnectionFactory _factory;
+
+    public WpfUiVerificationTests()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), $"NotumWpfTests_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_tempDir);
+        _factory = new SqliteConnectionFactory(Path.Combine(_tempDir, "wpf_ui_test.db"));
+        new DatabaseInitializer(_factory).Initialize(seedIfEmpty: true);
+    }
+
+    private MainViewModel CreateMainViewModel(out AutoSaveService autoSave)
+    {
+        var noteRepo = new NoteRepository(_factory);
+        var nbRepo = new NotebookRepository(_factory);
+        var tagRepo = new TagRepository(_factory);
+        var remRepo = new ReminderRepository(_factory);
+        var attRepo = new AttachmentRepository(_factory);
+        var setRepo = new SettingsRepository(_factory);
+        var themeRepo = new ThemeRepository(_factory);
+        autoSave = new AutoSaveService(10_000);
+        var attService = new AttachmentService(_factory, attRepo);
+        var expService = new ExportService(noteRepo, nbRepo, tagRepo, remRepo, setRepo);
+
+        return new MainViewModel(noteRepo, nbRepo, tagRepo, remRepo, attRepo, setRepo, themeRepo, autoSave, attService, expService);
+    }
+
+    private sealed class BindingErrorCapture : TraceListener
+    {
+        public List<string> Errors { get; } = [];
+        private readonly SourceLevels _prevLevel;
+
+        public BindingErrorCapture()
+        {
+            PresentationTraceSources.Refresh();
+            _prevLevel = PresentationTraceSources.DataBindingSource.Switch.Level;
+            PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Error;
+            PresentationTraceSources.DataBindingSource.Listeners.Add(this);
+        }
+
+        public override void Write(string? message) { }
+
+        public override void WriteLine(string? message)
+        {
+            if (!string.IsNullOrWhiteSpace(message))
+            {
+                Errors.Add(message);
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            PresentationTraceSources.DataBindingSource.Listeners.Remove(this);
+            PresentationTraceSources.DataBindingSource.Switch.Level = _prevLevel;
+            base.Dispose(disposing);
+        }
+    }
+
+    [Fact]
+    public Task GlassComboBoxStyle_DisplaysFriendlyLabels_AndZeroBindingErrors() => WpfTestHost.RunAsync(async () =>
+    {
+        using var bindingGate = new BindingErrorCapture();
+        var vm = CreateMainViewModel(out var autoSave);
+        try
+        {
+            await vm.InitializeAsync();
+
+            var statsView = new StatsHeaderView { DataContext = vm.StatsHeader };
+            statsView.Measure(new Size(980, 120));
+            statsView.Arrange(new Rect(0, 0, 980, 120));
+            statsView.UpdateLayout();
+
+            var sortCombo = FindVisualChildren<ComboBox>(statsView).Single();
+            sortCombo.ApplyTemplate();
+            sortCombo.UpdateLayout();
+
+            var sortPresenter = FindVisualChildren<ContentPresenter>(sortCombo).First(p => p.Name == "ContentSite");
+            var sortTextBlock = FindVisualChildren<TextBlock>(sortPresenter).FirstOrDefault();
+            Assert.NotNull(sortTextBlock);
+            Assert.Equal("Son Düzenlenen ↓", sortTextBlock!.Text);
+
+            vm.StatsHeader.SelectedSortItem = vm.StatsHeader.SortOptions[1];
+            sortCombo.UpdateLayout();
+            sortTextBlock = FindVisualChildren<TextBlock>(sortPresenter).FirstOrDefault();
+            Assert.Equal("A-Z", sortTextBlock?.Text);
+
+            // Notebook (Klasör) ComboBox in simplified NoteEditorView
+            await vm.CreateNewNoteAsync();
+            var editorView = new NoteEditorView { DataContext = vm.Workspace.Editor };
+            editorView.Measure(new Size(800, 600));
+            editorView.Arrange(new Rect(0, 0, 800, 600));
+            editorView.UpdateLayout();
+
+            var nbCombo = FindVisualChildren<ComboBox>(editorView).Single();
+            nbCombo.ApplyTemplate();
+            nbCombo.UpdateLayout();
+
+            var nbPresenter = FindVisualChildren<ContentPresenter>(nbCombo).First(p => p.Name == "ContentSite");
+            var nbTextBlock = FindVisualChildren<TextBlock>(nbPresenter).FirstOrDefault();
+            Assert.NotNull(nbTextBlock);
+            Assert.Equal("Klasör Yok", nbTextBlock!.Text);
+
+            vm.Workspace.Editor.SelectedNotebook = vm.Workspace.Editor.AvailableNotebooks.First(n => n.Name == "İş");
+            nbCombo.UpdateLayout();
+            nbTextBlock = FindVisualChildren<TextBlock>(nbPresenter).FirstOrDefault();
+            Assert.Equal("İş", nbTextBlock?.Text);
+
+            // Verify Yaz / İkili / Önizle buttons are completely removed from NoteEditorView
+            // and header shows Kaydet button instead of auto-save pill
+            var editorButtons = FindVisualChildren<TextBlock>(editorView).Select(t => t.Text).ToList();
+            Assert.DoesNotContain("Önizle", editorButtons);
+            Assert.DoesNotContain("İkili", editorButtons);
+            Assert.Contains("Kaydet", editorButtons);
+            Assert.DoesNotContain("Otomatik kayıt (10 sn)", editorButtons);
+
+            Assert.Empty(bindingGate.Errors);
+        }
+        finally
+        {
+            autoSave.Dispose();
+        }
+    });
+
+    [Fact]
+    public Task NoteListView_And_CalendarAgendaView_WorkEndToEnd_WithZeroBindingErrors() => WpfTestHost.RunAsync(async () =>
+    {
+        using var bindingGate = new BindingErrorCapture();
+        var vm = CreateMainViewModel(out var autoSave);
+        var listView = new NoteListView { DataContext = vm.Workspace };
+        var hostWindow = new Window
+        {
+            Width = 1000,
+            Height = 760,
+            Left = -20000,
+            Top = -20000,
+            ShowInTaskbar = false,
+            WindowStyle = WindowStyle.None,
+            ShowActivated = false,
+            Content = listView
+        };
+        try
+        {
+            await vm.InitializeAsync();
+            hostWindow.Show();
+            listView.UpdateLayout();
+
+            // Starts in SplitEditor with first note loaded; switch to Card to verify card click -> full editor
+            Assert.True(vm.Workspace.ShowSplitView);
+            Assert.NotNull(vm.Workspace.Editor.CurrentNote);
+
+            await vm.Workspace.SwitchViewModeCommand.ExecuteAsync("Card");
+            listView.UpdateLayout();
+
+            var cards = FindVisualChildren<NoteCard>(listView).Where(c => c.IsVisible).ToList();
+            Assert.Equal(6, cards.Count);
+            Assert.All(cards, c => Assert.True(c.Focusable));
+
+            // Click second card
+            var secondCard = cards[1];
+            var secondNote = Assert.IsType<Note>(secondCard.DataContext);
+            secondCard.OpenCommand!.Execute(secondNote);
+            await Task.Delay(80);
+            listView.UpdateLayout();
+
+            Assert.True(vm.Workspace.ShowEditorOnly);
+            Assert.Equal(secondNote.Id, vm.Workspace.Editor.CurrentNote?.Id);
+
+            // Re-clicking Card returns to list
+            await vm.Workspace.SwitchViewModeCommand.ExecuteAsync("Card");
+            listView.UpdateLayout();
+            Assert.True(vm.Workspace.ShowListOnly);
+            Assert.False(vm.Workspace.IsEditorOpen);
+
+            // Open CalendarAgendaView via Sidebar mini calendar & click a NoteCard inside Calendar
+            await vm.OpenCalendarDateAsync(DateTime.Today);
+            Assert.True(vm.IsCalendarViewOpen);
+            Assert.False(vm.StatsHeader.ShowSortPicker);
+
+            var calView = new CalendarAgendaView { DataContext = vm.CalendarAgenda };
+            calView.Measure(new Size(960, 680));
+            calView.Arrange(new Rect(0, 0, 960, 680));
+            calView.UpdateLayout();
+
+            var calCards = FindVisualChildren<NoteCard>(calView).ToList();
+            Assert.NotEmpty(calCards);
+            var firstCalNote = Assert.IsType<Note>(calCards[0].DataContext);
+            calCards[0].OpenCommand!.Execute(firstCalNote);
+            await Task.Delay(100);
+
+            Assert.False(vm.IsCalendarViewOpen);
+            Assert.True(vm.Workspace.IsEditorOpen);
+            Assert.Equal(firstCalNote.Id, vm.Workspace.Editor.CurrentNote?.Id);
+
+            Assert.Empty(bindingGate.Errors);
+        }
+        finally
+        {
+            hostWindow.Close();
+            autoSave.Dispose();
+        }
+    });
+
+    [Fact]
+    public Task NoteListView_EnforcesSplitDefault_CardTwoColumns_AndProportionalRightWidth() => WpfTestHost.RunAsync(async () =>
+    {
+        using var bindingGate = new BindingErrorCapture();
+        var vm = CreateMainViewModel(out var autoSave);
+        var listView = new NoteListView { DataContext = vm.Workspace };
+        var hostWindow = new Window
+        {
+            Width = 1280,
+            Height = 760,
+            Left = -20000,
+            Top = -20000,
+            ShowInTaskbar = false,
+            WindowStyle = WindowStyle.None,
+            ShowActivated = false,
+            Content = listView
+        };
+        try
+        {
+            await vm.InitializeAsync();
+            hostWindow.Show();
+            listView.UpdateLayout();
+
+            // Only 2 view mode buttons exist (Kart Görünümü + Önizlemeli Görünüm; no Liste Görünümü)
+            var viewButtons = FindVisualChildren<Button>(listView)
+                .Where(b => Equals(b.Command, vm.Workspace.SwitchViewModeCommand))
+                .ToList();
+            Assert.Equal(2, viewButtons.Count);
+            Assert.DoesNotContain(viewButtons, b => Equals(b.CommandParameter, "List"));
+
+            // 1) Startup defaults to SplitEditor: left list <= 315px and right editor <= 52% of workAreaWidth
+            Assert.True(vm.Workspace.ShowSplitView);
+            var splitModeCards = FindVisualChildren<NoteCard>(listView).Where(c => c.IsVisible).ToList();
+            Assert.Equal(6, splitModeCards.Count);
+            Assert.All(splitModeCards, c =>
+            {
+                Assert.False(c.IsGridCard);
+                Assert.True(c.IsCompact);
+                Assert.True(c.ActualWidth <= 315.5, $"Split card width {c.ActualWidth} exceeded 315px.");
+            });
+
+            double workW = SystemParameters.WorkArea.Width > 0 ? SystemParameters.WorkArea.Width : 1280;
+            double maxExpectedEditor = Math.Max(560, Math.Floor(workW * 0.52));
+            var editorView = FindVisualChildren<NoteEditorView>(listView).Single();
+            Assert.True(editorView.ActualWidth <= maxExpectedEditor + 1.0, $"Editor width {editorView.ActualWidth} exceeded {maxExpectedEditor}.");
+
+            // 2) Card view: 2 cards per row, stretch responsively
+            await vm.Workspace.SwitchViewModeCommand.ExecuteAsync("Card");
+            listView.UpdateLayout();
+
+            var cardGrid = FindVisualChildren<UniformGrid>(listView).First(u => u.IsVisible);
+            Assert.Equal(2, cardGrid.Columns);
+
+            var cardModeCards = FindVisualChildren<NoteCard>(listView).Where(c => c.IsVisible).ToList();
+            Assert.Equal(6, cardModeCards.Count);
+            Assert.All(cardModeCards, c =>
+            {
+                Assert.True(c.IsGridCard);
+                Assert.False(c.IsCompact);
+            });
+
+            var p0 = cardModeCards[0].TranslatePoint(new Point(0, 0), listView);
+            var p1 = cardModeCards[1].TranslatePoint(new Point(0, 0), listView);
+            var p2 = cardModeCards[2].TranslatePoint(new Point(0, 0), listView);
+            Assert.True(Math.Abs(p0.Y - p1.Y) < 1.0);
+            Assert.True(Math.Abs(cardModeCards[0].ActualWidth - cardModeCards[1].ActualWidth) < 1.0);
+            Assert.True(p2.Y > p0.Y + 50);
+
+            Assert.Empty(bindingGate.Errors);
+        }
+        finally
+        {
+            hostWindow.Close();
+            autoSave.Dispose();
+        }
+    });
+
+    [Fact]
+    public Task MainWindow_SettingsAndReminderDialogs_RenderWithoutBindingErrors() => WpfTestHost.RunAsync(async () =>
+    {
+        using var bindingGate = new BindingErrorCapture();
+        var vm = CreateMainViewModel(out var autoSave);
+        var setRepo = new SettingsRepository(_factory);
+        var window = new Notum.App.MainWindow(vm, setRepo, _factory.DatabasePath)
+        {
+            Left = -20000,
+            Top = -20000,
+            ShowInTaskbar = false,
+            ShowActivated = false,
+            WindowStartupLocation = WindowStartupLocation.Manual
+        };
+        try
+        {
+            await vm.InitializeAsync();
+            window.Show();
+            await Task.Delay(80);
+            window.UpdateWindowSizeConstraints();
+            window.UpdateLayout();
+
+            // Verify Normal-mode MaxWidth cap (<= 1280 and <= 78% of work area)
+            var (workW, _) = Notum.App.MainWindow.GetCurrentWorkAreaDips();
+            double expectedNormalMaxW = Math.Max(window.MinWidth, Math.Min(1280.0, Math.Floor(workW * 0.78)));
+            Assert.True(window.MaxWidth <= expectedNormalMaxW + 0.5);
+            Assert.True(window.ActualWidth <= expectedNormalMaxW + 0.5);
+
+            // Verify at MinHeight, left sidebar has NO vertical scrollbar (ScrollableHeight == 0)
+            window.Height = window.MinHeight;
+            window.UpdateLayout();
+
+            var sidebar = FindVisualChildren<SidebarView>(window).Single();
+            Assert.Equal(Visibility.Visible, sidebar.Visibility);
+            Assert.Equal(264, sidebar.ActualWidth, 1);
+
+            var sidebarScroll = FindVisualChildren<ScrollViewer>(sidebar).Single();
+            Assert.True(sidebarScroll.ScrollableHeight <= 0.5, $"Sidebar showed scrollbar at MinHeight (ScrollableHeight={sidebarScroll.ScrollableHeight}).");
+
+            var sidebarTexts = FindVisualChildren<TextBlock>(sidebar).Select(t => t.Text).ToList();
+            Assert.Contains("Takvim & Ajanda", sidebarTexts);
+            Assert.DoesNotContain("TAKVİM AJANDA", sidebarTexts);
+
+            // Verify Shortcuts
+            await vm.ToggleCommandPaletteCommand.ExecuteAsync(null);
+            Assert.True(vm.IsCommandPaletteOpen);
+            await vm.HandleEscapeCommand.ExecuteAsync(null);
+            Assert.False(vm.IsCommandPaletteOpen);
+
+            // Verify SettingsDialog 4-tab layout builds & binds cleanly
+            var settingsVm = new SettingsViewModel(
+                setRepo, vm.ThemeRepository, vm.NotebookRepository, vm.TagRepository,
+                _factory.DatabasePath, () => Task.CompletedTask);
+            var settingsDlg = new SettingsDialog(settingsVm);
+            await settingsVm.InitializeAsync();
+            settingsDlg.Measure(new Size(760, 560));
+            settingsDlg.Arrange(new Rect(0, 0, 760, 560));
+            settingsDlg.UpdateLayout();
+
+            // Verify ReminderDialog visual calendar & time picker binds cleanly
+            var remDlg = new ReminderDialog(vm.Workspace.Notes[0]);
+            remDlg.Measure(new Size(490, 520));
+            remDlg.Arrange(new Rect(0, 0, 490, 520));
+            remDlg.UpdateLayout();
+
+            Assert.Empty(bindingGate.Errors);
+        }
+        finally
+        {
+            window.Close();
+            autoSave.Dispose();
+        }
+    });
+
+    private static IEnumerable<T> FindVisualChildren<T>(DependencyObject root) where T : DependencyObject
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match)
+            {
+                yield return match;
+            }
+            foreach (var desc in FindVisualChildren<T>(child))
+            {
+                yield return desc;
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        SqliteConnection.ClearAllPools();
+        if (Directory.Exists(_tempDir))
+        {
+            try { Directory.Delete(_tempDir, recursive: true); } catch { }
+        }
+    }
+}

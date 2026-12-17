@@ -1,0 +1,352 @@
+<UserControl x:Class="Notum.App.Views.NoteListView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Notum.App.Controls"
+             xmlns:views="clr-namespace:Notum.App.Views"
+             x:Name="Root">
+    <Grid Margin="22,4,22,14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Row 0: Workspace Toolbar ("Notlar" + Tag Chip + Archive SubTabs + 3 View Mode Icons) -->
+        <Grid Grid.Row="0" Margin="0,4,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="Notlar" Style="{StaticResource SectionTitleStyle}" VerticalAlignment="Center"/>
+
+                <!-- Active Tag Filter Chip -->
+                <Border Background="#263B82F6"
+                        BorderBrush="#5560A5FA"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="8,3"
+                        Margin="10,0,0,0"
+                        Visibility="{Binding HasActiveTagFilter, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{Binding ActiveTagFilter, StringFormat='#{0}'}"
+                                   FontSize="11.5" FontWeight="SemiBold"
+                                   Foreground="{StaticResource AccentBlueLightBrush}"/>
+                        <Button Command="{Binding ClearTagFilterCommand}"
+                                Background="Transparent" BorderThickness="0"
+                                Foreground="{StaticResource TextSecondaryBrush}"
+                                Cursor="Hand" Margin="6,0,0,0">
+                            <TextBlock Text="×" FontSize="12" FontWeight="Bold"/>
+                        </Button>
+                    </StackPanel>
+                </Border>
+
+                <!-- Archive / Trash Sub-Tabs -->
+                <StackPanel Orientation="Horizontal"
+                            Margin="14,0,0,0"
+                            Visibility="{Binding IsArchiveView, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <Button Command="{Binding SwitchArchiveTabCommand}"
+                            CommandParameter="Archived"
+                            Padding="10,4"
+                            Margin="0,0,6,0">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource GlassPillButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ArchiveSubFilter}" Value="Archived">
+                                        <Setter Property="Background" Value="#2E3B82F6"/>
+                                        <Setter Property="BorderBrush" Value="#6660A5FA"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <TextBlock Text="Arşiv" FontSize="11.5"/>
+                    </Button>
+                    <Button Command="{Binding SwitchArchiveTabCommand}"
+                            CommandParameter="Trash"
+                            Padding="10,4"
+                            Margin="0,0,8,0">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource GlassPillButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ArchiveSubFilter}" Value="Trash">
+                                        <Setter Property="Background" Value="#2E3B82F6"/>
+                                        <Setter Property="BorderBrush" Value="#6660A5FA"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <TextBlock Text="Çöp Kutusu" FontSize="11.5"/>
+                    </Button>
+                    <Button Style="{StaticResource GlassPillButtonStyle}"
+                            Command="{Binding EmptyTrashCommand}"
+                            Visibility="{Binding IsTrashTab, Converter={StaticResource BoolToVisibilityConverter}}"
+                            Padding="10,4">
+                        <TextBlock Text="Çöpü Boşalt" FontSize="11.5" Foreground="{StaticResource AccentRedLightBrush}"/>
+                    </Button>
+                </StackPanel>
+            </StackPanel>
+
+            <!-- Right: 2 View Mode Icons (Kart / Önizlemeli) -->
+            <Border Grid.Column="1"
+                    Background="#14FFFFFF"
+                    BorderBrush="{StaticResource DividerBrush}"
+                    BorderThickness="1"
+                    CornerRadius="9"
+                    Padding="3">
+                <StackPanel Orientation="Horizontal">
+                    <Button Command="{Binding SwitchViewModeCommand}"
+                            CommandParameter="Card"
+                            ToolTip="Kart Görünümü"
+                            Cursor="Hand"
+                            Padding="7,5">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource GlassIconButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ViewMode}" Value="Card">
+                                        <Setter Property="Background" Value="#2E3B82F6"/>
+                                        <Setter Property="Foreground" Value="{StaticResource AccentBlueLightBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <Path Data="{StaticResource IconCardView}"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.6"
+                              Width="14" Height="14" Stretch="Uniform"/>
+                    </Button>
+
+                    <Button Command="{Binding SwitchViewModeCommand}"
+                            CommandParameter="SplitEditor"
+                            ToolTip="Önizlemeli Görünüm (Liste + Editör)"
+                            Cursor="Hand"
+                            Padding="7,5">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource GlassIconButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ViewMode}" Value="SplitEditor">
+                                        <Setter Property="Background" Value="#2E3B82F6"/>
+                                        <Setter Property="Foreground" Value="{StaticResource AccentBlueLightBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <Path Data="{StaticResource IconSplitView}"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.6"
+                              Width="14" Height="14" Stretch="Uniform"/>
+                    </Button>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Row 1: Unified Single-Editor Workspace Grid (List Pane + Optional Splitter + Single ActiveEditorView) -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="ListCol" Width="*"/>
+                <ColumnDefinition x:Name="SplitterCol" Width="0"/>
+                <ColumnDefinition x:Name="EditorCol" Width="0"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- List Pane (Card Grid OR Compact List OR Split Left List) -->
+            <Grid x:Name="ListPane"
+                  Grid.Column="0"
+                  Visibility="{Binding ShowListPane, Converter={StaticResource BoolToVisibilityConverter}}">
+
+                <!-- 1) 2-Column Responsive Card Grid (ViewMode == Card && ShowListOnly) -->
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <ScrollViewer.Style>
+                        <Style TargetType="ScrollViewer">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding HasNotes}" Value="True"/>
+                                        <Condition Binding="{Binding IsCardGridMode}" Value="True"/>
+                                        <Condition Binding="{Binding ShowListOnly}" Value="True"/>
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </MultiDataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ScrollViewer.Style>
+                    <ItemsControl x:Name="CardGridItemsControl" ItemsSource="{Binding Notes}" Margin="-5,0,-5,0">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="2" VerticalAlignment="Top"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <controls:NoteCard IsGridCard="True"
+                                                   IsCompact="False"
+                                                   OpenCommand="{Binding DataContext.OpenNoteCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteListView}}}"
+                                                   TogglePinCommand="{Binding DataContext.TogglePinCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteListView}}}">
+                                    <controls:NoteCard.IsSelected>
+                                        <MultiBinding Converter="{StaticResource NoteSelectedMultiConverter}">
+                                            <Binding/>
+                                            <Binding Path="DataContext.SelectedNote" RelativeSource="{RelativeSource AncestorType={x:Type views:NoteListView}}"/>
+                                        </MultiBinding>
+                                    </controls:NoteCard.IsSelected>
+                                </controls:NoteCard>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <!-- 2) Split Left Compact List (ViewMode == SplitEditor, MaxWidth = 315px) -->
+                <ScrollViewer x:Name="SplitListScrollViewer"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <ScrollViewer.Style>
+                        <Style TargetType="ScrollViewer">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding HasNotes}" Value="True"/>
+                                        <Condition Binding="{Binding ShowSplitView}" Value="True"/>
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </MultiDataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ScrollViewer.Style>
+                    <ItemsControl ItemsSource="{Binding Notes}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <controls:NoteCard IsGridCard="False"
+                                                   IsCompact="True"
+                                                   OpenCommand="{Binding DataContext.OpenNoteCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteListView}}}"
+                                                   TogglePinCommand="{Binding DataContext.TogglePinCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteListView}}}">
+                                    <controls:NoteCard.IsSelected>
+                                        <MultiBinding Converter="{StaticResource NoteSelectedMultiConverter}">
+                                            <Binding/>
+                                            <Binding Path="DataContext.SelectedNote" RelativeSource="{RelativeSource AncestorType={x:Type views:NoteListView}}"/>
+                                        </MultiBinding>
+                                    </controls:NoteCard.IsSelected>
+                                </controls:NoteCard>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <!-- Empty State (Works in Card, List, and SplitEditor) -->
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
+                            Visibility="{Binding HasNotes, Converter={StaticResource InverseBoolToVisibilityConverter}}">
+                    <Path Data="{StaticResource IconAllNotes}"
+                          Stroke="{StaticResource TextMutedBrush}"
+                          StrokeThickness="1.4"
+                          Width="36" Height="36" Stretch="Uniform"
+                          HorizontalAlignment="Center"
+                          Margin="0,0,0,10"/>
+                    <TextBlock Text="Bu görünümde henüz not yok"
+                               FontSize="14" FontWeight="Medium"
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               HorizontalAlignment="Center"/>
+                    <TextBlock Text="Aşağıdaki hızlı giriş çubuğundan veya + Yeni Not butonundan hemen başlayın."
+                               FontSize="12"
+                               Foreground="{StaticResource TextMutedBrush}"
+                               TextWrapping="Wrap"
+                               TextAlignment="Center"
+                               Margin="8,4,8,0"
+                               HorizontalAlignment="Center"/>
+                </StackPanel>
+            </Grid>
+
+            <GridSplitter x:Name="WorkspaceSplitter"
+                          Grid.Column="1"
+                          Width="8"
+                          HorizontalAlignment="Center"
+                          VerticalAlignment="Stretch"
+                          Background="Transparent"
+                          Cursor="SizeWE"
+                          Visibility="{Binding ShowSplitView, Converter={StaticResource BoolToVisibilityConverter}}"/>
+
+            <!-- Single Unified NoteEditorView Instance -->
+            <views:NoteEditorView x:Name="ActiveEditorView"
+                                  Grid.Column="2"
+                                  DataContext="{Binding Editor}"
+                                  Visibility="{Binding DataContext.ShowEditorPane, RelativeSource={RelativeSource AncestorType={x:Type views:NoteListView}}, Converter={StaticResource BoolToVisibilityConverter}}"/>
+        </Grid>
+
+        <!-- Row 2: Bottom Quick Add Input Bar (Hidden in Full Editor mode) -->
+        <Border Grid.Row="2"
+                Background="{StaticResource BgSurfaceBrush}"
+                BorderBrush="{StaticResource BorderCardBrush}"
+                BorderThickness="1"
+                CornerRadius="12"
+                Padding="12,8"
+                Margin="0,10,0,8"
+                Visibility="{Binding ShowQuickAddBar, Converter={StaticResource BoolToVisibilityConverter}}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <Path Grid.Column="0"
+                      Data="{StaticResource IconPlus}"
+                      Stroke="{StaticResource TextMutedBrush}"
+                      StrokeThickness="1.8"
+                      Width="14" Height="14" Stretch="Uniform"
+                      Margin="2,0,10,0"
+                      VerticalAlignment="Center"/>
+
+                <Grid Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="Hızlı not al veya başlık yaz..."
+                               FontSize="13.5"
+                               Foreground="{StaticResource TextMutedBrush}"
+                               IsHitTestVisible="False"
+                               VerticalAlignment="Center"
+                               Visibility="{Binding QuickAddText, Converter={StaticResource NullOrEmptyToVisibilityConverter}, ConverterParameter=Invert}"/>
+                    <TextBox x:Name="QuickAddBox"
+                             Text="{Binding QuickAddText, UpdateSourceTrigger=PropertyChanged}"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             Foreground="{StaticResource TextPrimaryBrush}"
+                             CaretBrush="{StaticResource AccentBlueLightBrush}"
+                             FontSize="13.5"
+                             VerticalAlignment="Center"
+                             KeyDown="QuickAddBox_OnKeyDown"/>
+                </Grid>
+
+                <Border Grid.Column="2"
+                        Background="#18FFFFFF"
+                        BorderBrush="{StaticResource BorderSubtleBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="8,3"
+                        VerticalAlignment="Center">
+                    <TextBlock Text="Ctrl + N" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- Row 3: Bottom Status Bar -->
+        <Grid Grid.Row="3" Margin="2,0,2,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                <Ellipse Width="9" Height="9"
+                         Fill="{Binding AutoSaveStatusColorHex, Converter={StaticResource HexToBrushConverter}}"
+                         Margin="0,0,8,0"/>
+                <TextBlock Text="{Binding AutoSaveStatusText}"
+                           FontSize="12"
+                           Foreground="{StaticResource TextSecondaryBrush}"/>
+            </StackPanel>
+
+            <TextBlock Grid.Column="1"
+                       Text="{Binding StatusSummaryText}"
+                       FontSize="12"
+                       Foreground="{StaticResource TextMutedBrush}"
+                       VerticalAlignment="Center"/>
+        </Grid>
+    </Grid>
+</UserControl>

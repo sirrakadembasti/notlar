@@ -1,0 +1,166 @@
+<Window x:Class="Notum.App.Views.Dialogs.ReminderDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Hatırlatıcı / Alarm Ekle"
+        Width="490"
+        SizeToContent="Height"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize">
+    <Border Background="{StaticResource BgPanelBrush}"
+            BorderBrush="{StaticResource BorderHoverBrush}"
+            BorderThickness="1"
+            CornerRadius="16"
+            Padding="22">
+        <StackPanel>
+            <TextBlock Text="Zamanlı Hatırlatıcı / Alarm Ekle"
+                       FontSize="17" FontWeight="SemiBold"
+                       Foreground="{StaticResource TextPrimaryBrush}"
+                       Margin="0,0,0,12"/>
+
+            <TextBlock Text="Hatırlatıcı Başlığı" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,5"/>
+            <TextBox x:Name="TitleBox" Style="{StaticResource GlassTextBoxStyle}" Margin="0,0,0,12"/>
+
+            <TextBlock Text="Hızlı Zaman Seçimi" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6"/>
+            <WrapPanel Orientation="Horizontal" Margin="0,0,0,14">
+                <Button Content="+30 dk" Style="{StaticResource GlassPillButtonStyle}" Click="Preset30Min_OnClick" Margin="0,0,6,6"/>
+                <Button Content="+1 Saat" Style="{StaticResource GlassPillButtonStyle}" Click="Preset1Hour_OnClick" Margin="0,0,6,6"/>
+                <Button Content="Bu Akşam 20:00" Style="{StaticResource GlassPillButtonStyle}" Click="PresetTonight_OnClick" Margin="0,0,6,6"/>
+                <Button Content="Yarın 09:00" Style="{StaticResource GlassPillButtonStyle}" Click="PresetTomorrow_OnClick" Margin="0,0,6,6"/>
+                <Button Content="Gelecek Pzt 09:00" Style="{StaticResource GlassPillButtonStyle}" Click="PresetNextMonday_OnClick" Margin="0,0,0,6"/>
+            </WrapPanel>
+
+            <!-- Interactive Date + Time Split Panel -->
+            <Grid Margin="0,0,0,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.2*"/>
+                    <ColumnDefinition Width="14"/>
+                    <ColumnDefinition Width="0.9*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Left: Dark Visual Monthly Calendar -->
+                <Border Grid.Column="0"
+                        Background="{StaticResource BgSurfaceBrush}"
+                        BorderBrush="{StaticResource BorderCardBrush}"
+                        BorderThickness="1"
+                        CornerRadius="12"
+                        Padding="10">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,6">
+                            <Button Style="{StaticResource GlassIconButtonStyle}" Click="PrevMonth_OnClick" HorizontalAlignment="Left" Padding="6,2">
+                                <TextBlock Text="‹" FontSize="14" FontWeight="Bold"/>
+                            </Button>
+                            <TextBlock x:Name="MonthTitleText"
+                                       FontSize="12.5" FontWeight="SemiBold"
+                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Button Style="{StaticResource GlassIconButtonStyle}" Click="NextMonth_OnClick" HorizontalAlignment="Right" Padding="6,2">
+                                <TextBlock Text="›" FontSize="14" FontWeight="Bold"/>
+                            </Button>
+                        </Grid>
+
+                        <UniformGrid Columns="7" Margin="0,0,0,4">
+                            <TextBlock Text="Pt" FontSize="10" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Sa" FontSize="10" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Ça" FontSize="10" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Pe" FontSize="10" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Cu" FontSize="10" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Ct" FontSize="10" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Pz" FontSize="10" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                        </UniformGrid>
+
+                        <UniformGrid x:Name="CalendarGrid" Columns="7" Rows="6"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Right: Hour & Minute Stepper + Quick Time Chips -->
+                <Border Grid.Column="2"
+                        Background="{StaticResource BgSurfaceBrush}"
+                        BorderBrush="{StaticResource BorderCardBrush}"
+                        BorderThickness="1"
+                        CornerRadius="12"
+                        Padding="12">
+                    <StackPanel>
+                        <TextBlock Text="Saat &amp; Dakika" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,10"/>
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Hour Stepper -->
+                            <StackPanel Grid.Column="0" HorizontalAlignment="Center">
+                                <Button Style="{StaticResource GlassIconButtonStyle}" Click="HourUp_OnClick" Padding="10,3">
+                                    <TextBlock Text="▲" FontSize="10"/>
+                                </Button>
+                                <ComboBox x:Name="HourCombo"
+                                          Style="{StaticResource GlassComboBoxStyle}"
+                                          MinWidth="60"
+                                          Margin="0,4"
+                                          SelectionChanged="TimeCombo_OnSelectionChanged"/>
+                                <Button Style="{StaticResource GlassIconButtonStyle}" Click="HourDown_OnClick" Padding="10,3">
+                                    <TextBlock Text="▼" FontSize="10"/>
+                                </Button>
+                            </StackPanel>
+
+                            <TextBlock Grid.Column="1" Text=":" FontSize="20" FontWeight="Bold"
+                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                       VerticalAlignment="Center" Margin="6,0"/>
+
+                            <!-- Minute Stepper -->
+                            <StackPanel Grid.Column="2" HorizontalAlignment="Center">
+                                <Button Style="{StaticResource GlassIconButtonStyle}" Click="MinUp_OnClick" Padding="10,3">
+                                    <TextBlock Text="▲" FontSize="10"/>
+                                </Button>
+                                <ComboBox x:Name="MinuteCombo"
+                                          Style="{StaticResource GlassComboBoxStyle}"
+                                          MinWidth="60"
+                                          Margin="0,4"
+                                          SelectionChanged="TimeCombo_OnSelectionChanged"/>
+                                <Button Style="{StaticResource GlassIconButtonStyle}" Click="MinDown_OnClick" Padding="10,3">
+                                    <TextBlock Text="▼" FontSize="10"/>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+
+                        <TextBlock Text="Hızlı Saatler" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,5"/>
+                        <WrapPanel Orientation="Horizontal">
+                            <Button Content="09:00" Style="{StaticResource GlassPillButtonStyle}" Click="QuickTime_OnClick" Tag="09:00" Padding="7,3" Margin="0,0,4,4"/>
+                            <Button Content="12:00" Style="{StaticResource GlassPillButtonStyle}" Click="QuickTime_OnClick" Tag="12:00" Padding="7,3" Margin="0,0,4,4"/>
+                            <Button Content="15:00" Style="{StaticResource GlassPillButtonStyle}" Click="QuickTime_OnClick" Tag="15:00" Padding="7,3" Margin="0,0,4,4"/>
+                            <Button Content="18:00" Style="{StaticResource GlassPillButtonStyle}" Click="QuickTime_OnClick" Tag="18:00" Padding="7,3" Margin="0,0,4,4"/>
+                            <Button Content="20:00" Style="{StaticResource GlassPillButtonStyle}" Click="QuickTime_OnClick" Tag="20:00" Padding="7,3" Margin="0,0,0,4"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Live Turkish Summary Banner -->
+            <Border Background="#183B82F6"
+                    BorderBrush="#4060A5FA"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="12,8"
+                    Margin="0,0,0,8">
+                <TextBlock x:Name="SummaryText"
+                           FontSize="12" FontWeight="Medium"
+                           Foreground="{StaticResource AccentBlueLightBrush}"/>
+            </Border>
+
+            <TextBlock x:Name="ErrorText"
+                       FontSize="11.5"
+                       Foreground="{StaticResource AccentRedLightBrush}"
+                       Visibility="Collapsed"
+                       Margin="0,0,0,8"/>
+
+            <Grid Margin="0,6,0,0">
+                <Button Content="İptal" IsCancel="True" Style="{StaticResource GlassPillButtonStyle}" Click="Cancel_OnClick" HorizontalAlignment="Left" Padding="18,8"/>
+                <Button Content="Hatırlatıcı Ekle" IsDefault="True" Style="{StaticResource GradientPrimaryButtonStyle}" Click="Save_OnClick" HorizontalAlignment="Right" Padding="20,8"/>
+            </Grid>
+        </StackPanel>
+    </Border>
+</Window>

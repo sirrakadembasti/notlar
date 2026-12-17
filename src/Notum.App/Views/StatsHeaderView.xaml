@@ -1,0 +1,25 @@
+<UserControl x:Class="Notum.App.Views.StatsHeaderView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Margin="22,14,22,8">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+
+        <StackPanel Grid.Column="0" Margin="0,0,12,0">
+            <TextBlock Text="{Binding ViewTitle}" Style="{StaticResource HeaderTitleStyle}" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Text="{Binding SyncSubtitle}" Style="{StaticResource SubtitleTextStyle}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+
+        <!-- Right: Sort Picker (hidden in Calendar view) -->
+        <ComboBox Grid.Column="1"
+                  Style="{StaticResource GlassComboBoxStyle}"
+                  ItemsSource="{Binding SortOptions}"
+                  SelectedItem="{Binding SelectedSortItem}"
+                  DisplayMemberPath="Label"
+                  MinWidth="160"
+                  VerticalAlignment="Center"
+                  Visibility="{Binding ShowSortPicker, Converter={StaticResource BoolToVisibilityConverter}}"/>
+    </Grid>
+</UserControl>

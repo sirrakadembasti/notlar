@@ -1,0 +1,250 @@
+using System.IO;
+using Microsoft.Data.Sqlite;
+using Notum.App.Data;
+using Notum.App.Models;
+using Notum.App.Services;
+using Notum.App.ViewModels;
+using Xunit;
+
+namespace Notum.Tests;
+
+public class MainViewModelTests : IDisposable
+{
+    private readonly string _tempDir;
+    private readonly SqliteConnectionFactory _factory;
+    private readonly NoteRepository _noteRepo;
+    private readonly AutoSaveService _autoSave;
+    private readonly MainViewModel _vm;
+
+    public MainViewModelTests()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), $"NotumVmTests_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_tempDir);
+        _factory = new SqliteConnectionFactory(Path.Combine(_tempDir, "vm_test.db"));
+        new DatabaseInitializer(_factory).Initialize(seedIfEmpty: true);
+
+        _noteRepo = new NoteRepository(_factory);
+        var nbRepo = new NotebookRepository(_factory);
+        var tagRepo = new TagRepository(_factory);
+        var remRepo = new ReminderRepository(_factory);
+        var attRepo = new AttachmentRepository(_factory);
+        var setRepo = new SettingsRepository(_factory);
+        var themeRepo = new ThemeRepository(_factory);
+        _autoSave = new AutoSaveService(10_000);
+        var attService = new AttachmentService(_factory, attRepo);
+        var expService = new ExportService(_noteRepo, nbRepo, tagRepo, remRepo, setRepo);
+
+        _vm = new MainViewModel(_noteRepo, nbRepo, tagRepo, remRepo, attRepo, setRepo, themeRepo, _autoSave, attService, expService);
+    }
+
+    [Fact]
+    public async Task Initialize_LoadsNotesNotebooksAndTagsInSidebar_AndDefaultsToSplitView()
+    {
+        await _vm.InitializeAsync();
+
+        Assert.Equal(6, _vm.Workspace.Notes.Count);
+        Assert.Equal(4, _vm.Sidebar.Notebooks.Count);
+        Assert.True(_vm.Sidebar.TagCloud.Count >= 4);
+        Assert.Equal(10, _autoSave.DelaySeconds);
+        Assert.Equal(WorkspaceViewMode.SplitEditor, _vm.Workspace.ViewMode);
+        Assert.True(_vm.Workspace.ShowSplitView);
+        Assert.NotNull(_vm.Workspace.Editor.CurrentNote);
+    }
+
+    [Fact]
+    public async Task CreateEditSaveAndReopenNote_PreservesTitleContentAndNotebook()
+    {
+        await _vm.InitializeAsync();
+
+        await _vm.CreateNewNoteAsync();
+        Assert.True(_vm.Workspace.IsEditorOpen);
+        Assert.NotNull(_vm.Workspace.Editor.CurrentNote);
+        var noteId = _vm.Workspace.Editor.CurrentNote!.Id;
+
+        var targetNotebook = _vm.Workspace.Editor.AvailableNotebooks.First(n => n.Name == "İş");
+        _vm.Workspace.Editor.Title = "Kalıcı Başlık";
+        _vm.Workspace.Editor.Content = "Kalıcı içerik metni şğüöçı.";
+        _vm.Workspace.Editor.SelectedNotebook = targetNotebook;
+
+        // Pending 10s auto-save should not lose edits when saving or refreshing notebooks
+        Assert.Equal(AutoSaveState.Pending, _autoSave.State);
+        await _vm.SaveActiveNoteAsync();
+        Assert.Equal(AutoSaveState.Saved, _autoSave.State);
+
+        // Regression check: UpdateNotebooks must NOT wipe SelectedNotebook
+        Assert.NotNull(_vm.Workspace.Editor.SelectedNotebook);
+        Assert.Equal(targetNotebook.Id, _vm.Workspace.Editor.SelectedNotebook!.Id);
+
+        // Close editor and reopen note from list
+        await _vm.Workspace.Editor.CloseEditorCommand.ExecuteAsync(null);
+        Assert.False(_vm.Workspace.IsEditorOpen);
+
+        await _vm.OpenNoteByIdAsync(noteId);
+        Assert.True(_vm.Workspace.IsEditorOpen);
+        Assert.Equal("Kalıcı Başlık", _vm.Workspace.Editor.Title);
+        Assert.Equal("Kalıcı içerik metni şğüöçı.", _vm.Workspace.Editor.Content);
+        Assert.Equal(targetNotebook.Id, _vm.Workspace.Editor.SelectedNotebook?.Id);
+
+        var dbNote = await _noteRepo.GetByIdAsync(noteId);
+        Assert.NotNull(dbNote);
+        Assert.Equal("Kalıcı Başlık", dbNote!.Title);
+        Assert.Equal(targetNotebook.Id, dbNote.NotebookId);
+    }
+
+    [Fact]
+    public async Task NavigationAndViewSwitch_FlushesPendingEditsAndReturnsToList()
+    {
+        await _vm.InitializeAsync();
+
+        // Startup is SplitEditor -> switch to Card list mode, open a note in full editor, then filter
+        await _vm.Workspace.SwitchViewModeCommand.ExecuteAsync("Card");
+        Assert.True(_vm.Workspace.ShowListOnly);
+
+        var firstNote = _vm.Workspace.Notes[0];
+        _vm.Workspace.OpenNoteCommand.Execute(firstNote);
+        await Task.Delay(80);
+        Assert.True(_vm.Workspace.IsEditorOpen);
+
+        // Edit without manual save, then click Sidebar filter -> must flush and exit full editor
+        _vm.Workspace.Editor.Title = "Otomatik Kaydedilen Başlık";
+        _vm.Sidebar.SelectFilterCommand.Execute("Pinned");
+        await Task.Delay(120);
+
+        Assert.False(_vm.Workspace.IsEditorOpen);
+        Assert.Equal("Sabitlenenler", _vm.StatsHeader.ViewTitle);
+
+        var persisted = await _noteRepo.GetByIdAsync(firstNote.Id);
+        Assert.Equal("Otomatik Kaydedilen Başlık", persisted?.Title);
+
+        // Switch back to SplitEditor -> opens right editor automatically
+        await _vm.Workspace.SwitchViewModeCommand.ExecuteAsync("SplitEditor");
+        Assert.True(_vm.Workspace.ShowSplitView);
+    }
+
+    [Fact]
+    public async Task SidebarTagFilter_FiltersNotesListAndClearsCleanly()
+    {
+        await _vm.InitializeAsync();
+
+        var kodTag = _vm.Sidebar.TagCloud.First(t => t.Name == "kod");
+        _vm.Sidebar.FilterByTagCommand.Execute(kodTag);
+        await Task.Delay(100);
+
+        Assert.Equal("kod", _vm.Sidebar.ActiveTagFilter);
+        Assert.True(_vm.Workspace.HasActiveTagFilter);
+        Assert.True(_vm.Workspace.Notes.Count < 6);
+        Assert.All(_vm.Workspace.Notes, n => Assert.Contains(n.Tags, t => t.Name == "kod"));
+
+        _vm.Workspace.ClearTagFilterCommand.Execute(null);
+        await Task.Delay(100);
+
+        Assert.False(_vm.Workspace.HasActiveTagFilter);
+        Assert.Equal(6, _vm.Workspace.Notes.Count);
+    }
+
+    [Fact]
+    public async Task QuickAddAndCommandPalette_CreateSearchAndOpenNotes()
+    {
+        await _vm.InitializeAsync();
+
+        _vm.Workspace.QuickAddText = "Hızlı Eklenen Not";
+        _vm.Workspace.SubmitQuickAddCommand.Execute(null);
+        await Task.Delay(120);
+
+        Assert.Contains(_vm.Workspace.Notes, n => n.Title == "Hızlı Eklenen Not");
+
+        await _vm.ToggleCommandPaletteAsync();
+        Assert.True(_vm.IsCommandPaletteOpen);
+
+        await _vm.CommandPalette.RunSearchAsync("FTS5");
+        Assert.Single(_vm.CommandPalette.Results);
+        Assert.Contains("SQLite FTS5", _vm.CommandPalette.Results[0].Title);
+
+        _vm.CommandPalette.ConfirmSelectionCommand.Execute(null);
+        await Task.Delay(120);
+        Assert.False(_vm.IsCommandPaletteOpen);
+        Assert.True(_vm.Workspace.IsEditorOpen);
+        Assert.Contains("SQLite FTS5", _vm.Workspace.Editor.Title);
+    }
+
+    [Fact]
+    public async Task Editor_TagsAttachmentsChecklistAndRapidLoad_WorkWithoutStaleState()
+    {
+        await _vm.InitializeAsync();
+
+        var checklistNote = _vm.Workspace.Notes.First(n => n.HasChecklist);
+        var otherNote = _vm.Workspace.Notes.First(n => n.Id != checklistNote.Id);
+
+        // Rapid note switching: fire LoadNoteAsync(other) then immediately LoadNoteAsync(checklistNote)
+        var t1 = _vm.Workspace.Editor.LoadNoteAsync(otherNote);
+        var t2 = _vm.Workspace.Editor.LoadNoteAsync(checklistNote);
+        await Task.WhenAll(t1, t2);
+        Assert.Equal(checklistNote.Id, _vm.Workspace.Editor.CurrentNote?.Id);
+
+        // Add & remove tag
+        _vm.Workspace.Editor.NewTagText = "qa-test";
+        await _vm.Workspace.Editor.AddTagCommand.ExecuteAsync(null);
+        Assert.Contains(_vm.Workspace.Editor.Tags, t => t.Name == "qa-test");
+        var addedTag = _vm.Workspace.Editor.Tags.First(t => t.Name == "qa-test");
+        await _vm.Workspace.Editor.RemoveTagCommand.ExecuteAsync(addedTag);
+        Assert.DoesNotContain(_vm.Workspace.Editor.Tags, t => t.Name == "qa-test");
+
+        // Toggle checklist item
+        int beforeDone = _vm.Workspace.Editor.ChecklistCompleted;
+        var uncheckedItem = _vm.Workspace.Editor.ChecklistItems.First(i => !i.IsChecked);
+        _vm.Workspace.Editor.ToggleChecklistItem(uncheckedItem.LineIndex, true);
+        Assert.Equal(beforeDone + 1, _vm.Workspace.Editor.ChecklistCompleted);
+
+        // Attach & remove real temp file
+        var sampleFile = Path.Combine(_tempDir, "sample.txt");
+        await File.WriteAllTextAsync(sampleFile, "Merhaba Notum");
+        await _vm.Workspace.Editor.AttachFileFromPathAsync(sampleFile);
+        Assert.Single(_vm.Workspace.Editor.Attachments, a => a.FileName == "sample.txt");
+        var att = _vm.Workspace.Editor.Attachments.First(a => a.FileName == "sample.txt");
+        await _vm.Workspace.Editor.RemoveAttachmentCommand.ExecuteAsync(att);
+        Assert.DoesNotContain(_vm.Workspace.Editor.Attachments, a => a.FileName == "sample.txt");
+    }
+
+    [Fact]
+    public async Task SplitEditor_MoveToTrash_AdvancesToNextNoteInsteadOfKeepingDeletedNote()
+    {
+        await _vm.InitializeAsync();
+
+        await _vm.Workspace.SwitchViewModeCommand.ExecuteAsync("SplitEditor");
+        Assert.True(_vm.Workspace.ShowSplitView);
+        var deletedId = _vm.Workspace.Editor.CurrentNote!.Id;
+
+        await _vm.Workspace.Editor.MoveToTrashCommand.ExecuteAsync(null);
+        await Task.Delay(120);
+
+        Assert.NotNull(_vm.Workspace.Editor.CurrentNote);
+        Assert.NotEqual(deletedId, _vm.Workspace.Editor.CurrentNote!.Id);
+        Assert.DoesNotContain(_vm.Workspace.Notes, n => n.Id == deletedId);
+    }
+
+    [Fact]
+    public async Task NewNote_UsesNoneNotebookPlaceholder_AndEscapeClosesFullEditor()
+    {
+        await _vm.InitializeAsync();
+        await _vm.Workspace.SwitchViewModeCommand.ExecuteAsync("Card");
+
+        await _vm.TriggerNewNoteShortcutCommand.ExecuteAsync(null);
+        Assert.True(_vm.Workspace.ShowEditorOnly);
+        Assert.Equal(NoteEditorViewModel.NoneNotebook.Id, _vm.Workspace.Editor.SelectedNotebook?.Id);
+        Assert.Equal("Klasör Yok", _vm.Workspace.Editor.SelectedNotebook?.Name);
+
+        await _vm.HandleEscapeCommand.ExecuteAsync(null);
+        Assert.False(_vm.Workspace.IsEditorOpen);
+        Assert.Null(_vm.Workspace.SelectedNote);
+    }
+
+    public void Dispose()
+    {
+        _autoSave.Dispose();
+        SqliteConnection.ClearAllPools();
+        if (Directory.Exists(_tempDir))
+        {
+            try { Directory.Delete(_tempDir, recursive: true); } catch { }
+        }
+    }
+}

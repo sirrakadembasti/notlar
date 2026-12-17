@@ -1,0 +1,81 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Base Dark Navy / Anthracite Surfaces -->
+    <Color x:Key="BgDeepColor">#080D18</Color>
+    <Color x:Key="BgPrimaryColor">#0B101D</Color>
+    <Color x:Key="BgPanelColor">#0E1525</Color>
+    <Color x:Key="BgSurfaceColor">#131A2A</Color>
+    <Color x:Key="BgSurfaceElevatedColor">#182236</Color>
+    <Color x:Key="BgSurfaceHoverColor">#1D2940</Color>
+
+    <SolidColorBrush x:Key="BgDeepBrush" Color="{StaticResource BgDeepColor}"/>
+    <SolidColorBrush x:Key="BgPrimaryBrush" Color="{StaticResource BgPrimaryColor}"/>
+    <SolidColorBrush x:Key="BgPanelBrush" Color="#D80D1424"/>
+    <SolidColorBrush x:Key="BgCenterGlassBrush" Color="#A60B101D"/>
+    <SolidColorBrush x:Key="BgSurfaceBrush" Color="#D9131A2A"/>
+    <SolidColorBrush x:Key="BgSurfaceElevatedBrush" Color="#E6182236"/>
+    <SolidColorBrush x:Key="BgSurfaceHoverBrush" Color="#EB1E2B44"/>
+    <SolidColorBrush x:Key="BgInputBrush" Color="#BF101727"/>
+
+    <!-- Subtle 1px Glass Borders -->
+    <SolidColorBrush x:Key="BorderSubtleBrush" Color="#1AFFFFFF"/>
+    <SolidColorBrush x:Key="BorderCardBrush" Color="#22FFFFFF"/>
+    <SolidColorBrush x:Key="BorderHoverBrush" Color="#3BFFFFFF"/>
+    <SolidColorBrush x:Key="DividerBrush" Color="#14FFFFFF"/>
+
+    <!-- Text Hierarchy -->
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F8FAFC"/>
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#94A3B8"/>
+    <SolidColorBrush x:Key="TextMutedBrush" Color="#64748B"/>
+    <SolidColorBrush x:Key="TextSubtleBrush" Color="#475569"/>
+
+    <!-- Brand & Primary Gradients (Blue -> Purple) -->
+    <Color x:Key="BrandBlueColor">#4F7BFF</Color>
+    <Color x:Key="BrandPurpleColor">#8B5CF6</Color>
+
+    <LinearGradientBrush x:Key="PrimaryGradientBrush" StartPoint="0,0" EndPoint="1,0.5">
+        <GradientStop Color="#4F7BFF" Offset="0"/>
+        <GradientStop Color="#7C5CFF" Offset="0.55"/>
+        <GradientStop Color="#9353FF" Offset="1"/>
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="PrimaryGradientHoverBrush" StartPoint="0,0" EndPoint="1,0.5">
+        <GradientStop Color="#6088FF" Offset="0"/>
+        <GradientStop Color="#8C6DFF" Offset="0.55"/>
+        <GradientStop Color="#A266FF" Offset="1"/>
+    </LinearGradientBrush>
+
+    <!-- 4 Accent Colors -->
+    <SolidColorBrush x:Key="AccentBlueBrush" Color="#3B82F6"/>
+    <SolidColorBrush x:Key="AccentBlueLightBrush" Color="#60A5FA"/>
+    <SolidColorBrush x:Key="AccentBlueBgBrush" Color="#243B82F6"/>
+
+    <SolidColorBrush x:Key="AccentPurpleBrush" Color="#8B5CF6"/>
+    <SolidColorBrush x:Key="AccentPurpleLightBrush" Color="#C084FC"/>
+    <SolidColorBrush x:Key="AccentPurpleBgBrush" Color="#248B5CF6"/>
+
+    <SolidColorBrush x:Key="AccentGreenBrush" Color="#10B981"/>
+    <SolidColorBrush x:Key="AccentGreenLightBrush" Color="#34D399"/>
+    <SolidColorBrush x:Key="AccentGreenBgBrush" Color="#2410B981"/>
+
+    <SolidColorBrush x:Key="AccentOrangeBrush" Color="#F59E0B"/>
+    <SolidColorBrush x:Key="AccentOrangeLightBrush" Color="#FB923C"/>
+    <SolidColorBrush x:Key="AccentOrangeBgBrush" Color="#24F59E0B"/>
+
+    <SolidColorBrush x:Key="AccentRedBrush" Color="#EF4444"/>
+    <SolidColorBrush x:Key="AccentRedLightBrush" Color="#F87171"/>
+
+    <!-- Active Card Blue Highlight (Layer 4) -->
+    <LinearGradientBrush x:Key="SelectedCardBgBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#33234B8E" Offset="0"/>
+        <GradientStop Color="#2B182E57" Offset="1"/>
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="SelectedCardBorderBrush" Color="#994F8BFF"/>
+
+    <!-- Nav Item Active -->
+    <SolidColorBrush x:Key="NavActiveBgBrush" Color="#2E3B5B8F"/>
+    <SolidColorBrush x:Key="NavBadgeBgBrush" Color="#24FFFFFF"/>
+    <SolidColorBrush x:Key="NavBadgeActiveBgBrush" Color="#383B82F6"/>
+
+</ResourceDictionary>

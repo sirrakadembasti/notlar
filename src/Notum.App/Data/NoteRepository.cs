@@ -1,0 +1,723 @@
+using System.Globalization;
+using Microsoft.Data.Sqlite;
+using Notum.App.Models;
+using Notum.App.Services;
+
+namespace Notum.App.Data;
+
+public class NoteRepository
+{
+    private static readonly CultureInfo TrCulture = new("tr-TR");
+    private readonly SqliteConnectionFactory _factory;
+
+    public NoteRepository(SqliteConnectionFactory factory)
+    {
+        _factory = factory;
+    }
+
+    public async Task<List<Note>> QueryNotesAsync(
+        NavigationFilter filter,
+        long? notebookId = null,
+        string? tagFilter = null,
+        ArchiveSubFilter archiveSubFilter = ArchiveSubFilter.Archived,
+        NoteSortOption sortOption = NoteSortOption.LastModifiedDesc)
+    {
+        await using var conn = _factory.CreateConnection();
+        await using var cmd = conn.CreateCommand();
+
+        var whereClauses = new List<string>();
+        switch (filter)
+        {
+            case NavigationFilter.AllNotes:
+                whereClauses.Add("n.IsDeleted = 0 AND n.IsArchived = 0");
+                break;
+            case NavigationFilter.Pinned:
+                whereClauses.Add("n.IsDeleted = 0 AND n.IsArchived = 0 AND n.IsPinned = 1");
+                break;
+            case NavigationFilter.Favorites:
+                whereClauses.Add("n.IsDeleted = 0 AND n.IsArchived = 0 AND n.IsFavorite = 1");
+                break;
+            case NavigationFilter.WithReminders:
+                whereClauses.Add("n.IsDeleted = 0 AND n.IsArchived = 0 AND EXISTS (SELECT 1 FROM Reminders r WHERE r.NoteId = n.Id AND r.IsCompleted = 0)");
+                break;
+            case NavigationFilter.ArchiveTrash:
+                if (archiveSubFilter == ArchiveSubFilter.Archived)
+                {
+                    whereClauses.Add("n.IsDeleted = 0 AND n.IsArchived = 1");
+                }
+                else
+                {
+                    whereClauses.Add("n.IsDeleted = 1");
+                }
+                break;
+            case NavigationFilter.Notebook:
+                whereClauses.Add("n.IsDeleted = 0 AND n.IsArchived = 0");
+                if (notebookId.HasValue)
+                {
+                    whereClauses.Add("n.NotebookId = $nbId");
+                    cmd.Parameters.AddWithValue("$nbId", notebookId.Value);
+                }
+                break;
+        }
+
+        if (!string.IsNullOrWhiteSpace(tagFilter))
+        {
+            var cleanTag = tagFilter.Trim().TrimStart('#');
+            whereClauses.Add("""
+                EXISTS (
+                    SELECT 1 FROM NoteTags nt
+                    INNER JOIN Tags t ON t.Id = nt.TagId
+                    WHERE nt.NoteId = n.Id AND t.Name = $tagName COLLATE NOCASE
+                )
+                """);
+            cmd.Parameters.AddWithValue("$tagName", cleanTag);
+        }
+
+        var orderClause = sortOption switch
+        {
+            NoteSortOption.TitleAsc => "n.IsPinned DESC, n.Title COLLATE NOCASE ASC",
+            NoteSortOption.CreatedDesc => "n.IsPinned DESC, n.CreatedAt DESC",
+            _ => "n.IsPinned DESC, n.UpdatedAt DESC"
+        };
+
+        cmd.CommandText = $"""
+            SELECT n.Id, n.NotebookId, nb.Name, nb.ColorHex,
+                   n.Title, n.Content, n.Excerpt, n.NoteType,
+                   n.IsPinned, n.IsFavorite, n.IsArchived, n.IsDeleted, n.DeletedAt,
+                   n.WordCount, n.CharCount, n.ReadingMinutes,
+                   n.ChecklistTotal, n.ChecklistCompleted,
+                   n.LastOpenedAt, n.CreatedAt, n.UpdatedAt,
+                   (SELECT COUNT(*) FROM Attachments a WHERE a.NoteId = n.Id) AS AttachmentCount,
+                   (SELECT MIN(r.RemindAt) FROM Reminders r WHERE r.NoteId = n.Id AND r.IsCompleted = 0) AS NextReminderAt
+            FROM Notes n
+            LEFT JOIN Notebooks nb ON nb.Id = n.NotebookId
+            WHERE {string.Join(" AND ", whereClauses)}
+            ORDER BY {orderClause};
+            """;
+
+        var notes = await ReadNotesAsync(cmd);
+        await HydrateTagsAsync(conn, notes);
+        return notes;
+    }
+
+    public async Task<List<Note>> SearchAsync(string query, int limit = 25)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return [];
+        }
+
+        var trimmed = query.Trim();
+        await using var conn = _factory.CreateConnection();
+        await using var cmd = conn.CreateCommand();
+
+        var ftsTerms = trimmed
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(t => $"\"{t.Replace("\"", "\"\"")}\"*");
+        var ftsQuery = string.Join(" AND ", ftsTerms);
+
+        var escapedLike = trimmed
+            .Replace("\\", "\\\\")
+            .Replace("%", "\\%")
+            .Replace("_", "\\_");
+
+        cmd.CommandText = """
+            SELECT n.Id, n.NotebookId, nb.Name, nb.ColorHex,
+                   n.Title, n.Content, n.Excerpt, n.NoteType,
+                   n.IsPinned, n.IsFavorite, n.IsArchived, n.IsDeleted, n.DeletedAt,
+                   n.WordCount, n.CharCount, n.ReadingMinutes,
+                   n.ChecklistTotal, n.ChecklistCompleted,
+                   n.LastOpenedAt, n.CreatedAt, n.UpdatedAt,
+                   (SELECT COUNT(*) FROM Attachments a WHERE a.NoteId = n.Id) AS AttachmentCount,
+                   (SELECT MIN(r.RemindAt) FROM Reminders r WHERE r.NoteId = n.Id AND r.IsCompleted = 0) AS NextReminderAt
+            FROM Notes n
+            LEFT JOIN Notebooks nb ON nb.Id = n.NotebookId
+            WHERE n.IsDeleted = 0
+              AND (
+                    n.Id IN (SELECT rowid FROM NotesFts WHERE NotesFts MATCH $fts)
+                    OR n.Title LIKE $like ESCAPE '\'
+                    OR n.Content LIKE $like ESCAPE '\'
+                    OR COALESCE(nb.Name, '') LIKE $like ESCAPE '\'
+                    OR EXISTS (
+                        SELECT 1 FROM NoteTags nt
+                        INNER JOIN Tags t ON t.Id = nt.TagId
+                        WHERE nt.NoteId = n.Id AND t.Name LIKE $like ESCAPE '\'
+                    )
+                  )
+            ORDER BY CASE WHEN n.Title LIKE $like ESCAPE '\' THEN 0 ELSE 1 END, n.IsPinned DESC, n.UpdatedAt DESC
+            LIMIT $limit;
+            """;
+
+        cmd.Parameters.AddWithValue("$fts", string.IsNullOrWhiteSpace(ftsQuery) ? "\"\"" : ftsQuery);
+        cmd.Parameters.AddWithValue("$like", $"%{escapedLike}%");
+        cmd.Parameters.AddWithValue("$limit", limit);
+
+        var notes = await ReadNotesAsync(cmd);
+        await HydrateTagsAsync(conn, notes);
+        return notes;
+    }
+
+    public async Task<Note?> GetByIdAsync(long id)
+    {
+        await using var conn = _factory.CreateConnection();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT n.Id, n.NotebookId, nb.Name, nb.ColorHex,
+                   n.Title, n.Content, n.Excerpt, n.NoteType,
+                   n.IsPinned, n.IsFavorite, n.IsArchived, n.IsDeleted, n.DeletedAt,
+                   n.WordCount, n.CharCount, n.ReadingMinutes,
+                   n.ChecklistTotal, n.ChecklistCompleted,
+                   n.LastOpenedAt, n.CreatedAt, n.UpdatedAt,
+                   (SELECT COUNT(*) FROM Attachments a WHERE a.NoteId = n.Id) AS AttachmentCount,
+                   (SELECT MIN(r.RemindAt) FROM Reminders r WHERE r.NoteId = n.Id AND r.IsCompleted = 0) AS NextReminderAt
+            FROM Notes n
+            LEFT JOIN Notebooks nb ON nb.Id = n.NotebookId
+            WHERE n.Id = $id;
+            """;
+        cmd.Parameters.AddWithValue("$id", id);
+
+        var notes = await ReadNotesAsync(cmd);
+        if (notes.Count == 0)
+        {
+            return null;
+        }
+
+        var note = notes[0];
+        note.Tags = await TagRepository.GetByNoteIdInternalAsync(conn, id);
+        return note;
+    }
+
+    public async Task<Note> CreateAsync(string title, string content = "", long? notebookId = null, bool isPinned = false, bool isFavorite = false)
+    {
+        var now = DateTime.Now;
+        var cleanTitle = string.IsNullOrWhiteSpace(title) ? "Adsız Not" : title.Trim();
+        var metrics = MarkdownMetricsService.Analyze(content);
+
+        await using var conn = _factory.CreateConnection();
+        await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync();
+
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            INSERT INTO Notes (
+                NotebookId, Title, Content, Excerpt, NoteType,
+                IsPinned, IsFavorite, IsArchived, IsDeleted,
+                WordCount, CharCount, ReadingMinutes,
+                ChecklistTotal, ChecklistCompleted,
+                LastOpenedAt, CreatedAt, UpdatedAt
+            ) VALUES (
+                $nbId, $title, $content, $excerpt, $type,
+                $pinned, $fav, 0, 0,
+                $words, $chars, $readMin,
+                $chkTotal, $chkDone,
+                $opened, $created, $updated
+            );
+            SELECT last_insert_rowid();
+            """;
+        cmd.Parameters.AddWithValue("$nbId", (object?)notebookId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$title", cleanTitle);
+        cmd.Parameters.AddWithValue("$content", content);
+        cmd.Parameters.AddWithValue("$excerpt", metrics.Excerpt);
+        cmd.Parameters.AddWithValue("$type", metrics.NoteType);
+        cmd.Parameters.AddWithValue("$pinned", isPinned ? 1 : 0);
+        cmd.Parameters.AddWithValue("$fav", isFavorite ? 1 : 0);
+        cmd.Parameters.AddWithValue("$words", metrics.WordCount);
+        cmd.Parameters.AddWithValue("$chars", metrics.CharCount);
+        cmd.Parameters.AddWithValue("$readMin", metrics.ReadingMinutes);
+        cmd.Parameters.AddWithValue("$chkTotal", metrics.ChecklistTotal);
+        cmd.Parameters.AddWithValue("$chkDone", metrics.ChecklistCompleted);
+        cmd.Parameters.AddWithValue("$opened", now.ToString("O"));
+        cmd.Parameters.AddWithValue("$created", now.ToString("O"));
+        cmd.Parameters.AddWithValue("$updated", now.ToString("O"));
+
+        var id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
+        await UpsertTodayActivityAsync(conn, tx, Math.Max(0, metrics.WordCount), 1);
+        await tx.CommitAsync();
+
+        return (await GetByIdAsync(id))!;
+    }
+
+    public async Task<Note?> UpdateContentAsync(long id, string title, string content, long? notebookId)
+    {
+        var now = DateTime.Now;
+        var cleanTitle = string.IsNullOrWhiteSpace(title) ? "Adsız Not" : title.Trim();
+        var metrics = MarkdownMetricsService.Analyze(content);
+
+        await using var conn = _factory.CreateConnection();
+        await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync();
+
+        int prevWordCount = 0;
+        await using (var prevCmd = conn.CreateCommand())
+        {
+            prevCmd.Transaction = tx;
+            prevCmd.CommandText = "SELECT WordCount FROM Notes WHERE Id = $id;";
+            prevCmd.Parameters.AddWithValue("$id", id);
+            var prevObj = await prevCmd.ExecuteScalarAsync();
+            if (prevObj is null || prevObj == DBNull.Value)
+            {
+                await tx.RollbackAsync();
+                return null;
+            }
+            prevWordCount = Convert.ToInt32(prevObj);
+        }
+
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            UPDATE Notes
+            SET NotebookId = $nbId,
+                Title = $title,
+                Content = $content,
+                Excerpt = $excerpt,
+                NoteType = $type,
+                WordCount = $words,
+                CharCount = $chars,
+                ReadingMinutes = $readMin,
+                ChecklistTotal = $chkTotal,
+                ChecklistCompleted = $chkDone,
+                UpdatedAt = $updated
+            WHERE Id = $id;
+            """;
+        cmd.Parameters.AddWithValue("$id", id);
+        cmd.Parameters.AddWithValue("$nbId", (object?)notebookId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$title", cleanTitle);
+        cmd.Parameters.AddWithValue("$content", content);
+        cmd.Parameters.AddWithValue("$excerpt", metrics.Excerpt);
+        cmd.Parameters.AddWithValue("$type", metrics.NoteType);
+        cmd.Parameters.AddWithValue("$words", metrics.WordCount);
+        cmd.Parameters.AddWithValue("$chars", metrics.CharCount);
+        cmd.Parameters.AddWithValue("$readMin", metrics.ReadingMinutes);
+        cmd.Parameters.AddWithValue("$chkTotal", metrics.ChecklistTotal);
+        cmd.Parameters.AddWithValue("$chkDone", metrics.ChecklistCompleted);
+        cmd.Parameters.AddWithValue("$updated", now.ToString("O"));
+        await cmd.ExecuteNonQueryAsync();
+
+        var wordDelta = Math.Max(0, metrics.WordCount - prevWordCount);
+        await UpsertTodayActivityAsync(conn, tx, wordDelta, 0);
+        await tx.CommitAsync();
+
+        return await GetByIdAsync(id);
+    }
+
+    public async Task TogglePinAsync(long id)
+    {
+        await ExecuteFlagSqlAsync("UPDATE Notes SET IsPinned = CASE WHEN IsPinned = 0 THEN 1 ELSE 0 END WHERE Id = $id;", id);
+    }
+
+    public async Task ToggleFavoriteAsync(long id)
+    {
+        await ExecuteFlagSqlAsync("UPDATE Notes SET IsFavorite = CASE WHEN IsFavorite = 0 THEN 1 ELSE 0 END WHERE Id = $id;", id);
+    }
+
+    public async Task SetArchivedAsync(long id, bool isArchived)
+    {
+        await using var conn = _factory.CreateConnection();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE Notes SET IsArchived = $val, IsPinned = CASE WHEN $val = 1 THEN 0 ELSE IsPinned END, UpdatedAt = $now WHERE Id = $id;";
+        cmd.Parameters.AddWithValue("$val", isArchived ? 1 : 0);
+        cmd.Parameters.AddWithValue("$now", DateTime.Now.ToString("O"));
+        cmd.Parameters.AddWithValue("$id", id);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task SoftDeleteAsync(long id)
+    {
+        await using var conn = _factory.CreateConnection();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE Notes SET IsDeleted = 1, IsPinned = 0, DeletedAt = $now WHERE Id = $id;";
+        cmd.Parameters.AddWithValue("$now", DateTime.Now.ToString("O"));
+        cmd.Parameters.AddWithValue("$id", id);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task RestoreAsync(long id)
+    {
+        await using var conn = _factory.CreateConnection();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE Notes SET IsDeleted = 0, IsArchived = 0, DeletedAt = NULL, UpdatedAt = $now WHERE Id = $id;";
+        cmd.Parameters.AddWithValue("$now", DateTime.Now.ToString("O"));
+        cmd.Parameters.AddWithValue("$id", id);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task PermanentDeleteAsync(long id)
+    {
+        await ExecuteFlagSqlAsync("DELETE FROM Notes WHERE Id = $id;", id);
+        DeleteAttachmentFolder(id);
+    }
+
+    public async Task EmptyTrashAsync()
+    {
+        var deletedIds = new List<long>();
+        await using var conn = _factory.CreateConnection();
+        await using (var selectCmd = conn.CreateCommand())
+        {
+            selectCmd.CommandText = "SELECT Id FROM Notes WHERE IsDeleted = 1;";
+            await using var reader = await selectCmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                deletedIds.Add(reader.GetInt64(0));
+            }
+        }
+        await using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "DELETE FROM Notes WHERE IsDeleted = 1;";
+            await cmd.ExecuteNonQueryAsync();
+        }
+        foreach (var id in deletedIds)
+        {
+            DeleteAttachmentFolder(id);
+        }
+    }
+
+    private void DeleteAttachmentFolder(long noteId)
+    {
+        try
+        {
+            var dir = System.IO.Path.Combine(_factory.AttachmentsRoot, noteId.ToString(CultureInfo.InvariantCulture));
+            if (System.IO.Directory.Exists(dir))
+            {
+                System.IO.Directory.Delete(dir, recursive: true);
+            }
+        }
+        catch
+        {
+            // Ignore file locks during cleanup
+        }
+    }
+
+    public async Task TouchLastOpenedAsync(long id)
+    {
+        await using var conn = _factory.CreateConnection();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE Notes SET LastOpenedAt = $now WHERE Id = $id;";
+        cmd.Parameters.AddWithValue("$now", DateTime.Now.ToString("O"));
+        cmd.Parameters.AddWithValue("$id", id);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task<List<Note>> GetRecentOpenedAsync(int limit = 5)
+    {
+        await using var conn = _factory.CreateConnection();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT n.Id, n.NotebookId, nb.Name, nb.ColorHex,
+                   n.Title, n.Content, n.Excerpt, n.NoteType,
+                   n.IsPinned, n.IsFavorite, n.IsArchived, n.IsDeleted, n.DeletedAt,
+                   n.WordCount, n.CharCount, n.ReadingMinutes,
+                   n.ChecklistTotal, n.ChecklistCompleted,
+                   n.LastOpenedAt, n.CreatedAt, n.UpdatedAt,
+                   0 AS AttachmentCount,
+                   NULL AS NextReminderAt
+            FROM Notes n
+            LEFT JOIN Notebooks nb ON nb.Id = n.NotebookId
+            WHERE n.IsDeleted = 0 AND n.IsArchived = 0
+            ORDER BY COALESCE(n.LastOpenedAt, n.UpdatedAt) DESC
+            LIMIT $limit;
+            """;
+        cmd.Parameters.AddWithValue("$limit", limit);
+        return await ReadNotesAsync(cmd);
+    }
+
+    public async Task<DashboardStats> GetDashboardStatsAsync()
+    {
+        var today = DateTime.Today;
+        var todayStr = today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var weekStart = today.AddDays(-(((int)today.DayOfWeek + 6) % 7)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+        await using var conn = _factory.CreateConnection();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT
+                (SELECT COUNT(*) FROM Notes WHERE IsDeleted = 0 AND IsArchived = 0) AS TotalActive,
+                (SELECT COUNT(*) FROM Notes WHERE IsDeleted = 0 AND substr(CreatedAt, 1, 10) = $today) AS AddedToday,
+                (SELECT COUNT(*) FROM Notes WHERE IsDeleted = 0 AND IsArchived = 0 AND IsPinned = 1) AS PinnedCount,
+                (SELECT COUNT(*) FROM Notes WHERE IsDeleted = 0 AND IsArchived = 0 AND IsFavorite = 1) AS FavCount,
+                (SELECT COUNT(*) FROM Notes WHERE IsDeleted = 0 AND EXISTS (SELECT 1 FROM Reminders r WHERE r.NoteId = Notes.Id AND r.IsCompleted = 0)) AS ReminderNotesCount,
+                (SELECT COUNT(*) FROM Notes WHERE IsDeleted = 1 OR IsArchived = 1) AS ArchiveTrashCount,
+                (SELECT COUNT(*) FROM Notes WHERE IsDeleted = 0 AND substr(UpdatedAt, 1, 10) >= $weekStart) AS UpdatedWeek,
+                (SELECT COALESCE(SUM(WordsWritten), 0) FROM WritingActivity WHERE ActivityDate >= $weekStart) AS WordsWeek,
+                (SELECT COUNT(*) FROM Reminders r INNER JOIN Notes n ON n.Id = r.NoteId AND n.IsDeleted = 0 WHERE r.IsCompleted = 0) AS UpcomingReminders,
+                (SELECT COUNT(*) FROM Reminders r INNER JOIN Notes n ON n.Id = r.NoteId AND n.IsDeleted = 0 WHERE r.IsCompleted = 0 AND substr(r.RemindAt, 1, 10) = $today) AS TodayReminders,
+                (SELECT COALESCE(WordsWritten, 0) FROM WritingActivity WHERE ActivityDate = $today) AS TodayWords,
+                (SELECT COALESCE(NotesTouched, 0) FROM WritingActivity WHERE ActivityDate = $today) AS TodayNotes;
+            """;
+        cmd.Parameters.AddWithValue("$today", todayStr);
+        cmd.Parameters.AddWithValue("$weekStart", weekStart);
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        await reader.ReadAsync();
+        return new DashboardStats
+        {
+            TotalNotes = reader.GetInt32(0),
+            AllNotesCount = reader.GetInt32(0),
+            AddedTodayCount = reader.GetInt32(1),
+            PinnedCount = reader.GetInt32(2),
+            FavoritesCount = reader.GetInt32(3),
+            RemindersNotesCount = reader.GetInt32(4),
+            ArchiveTrashCount = reader.GetInt32(5),
+            UpdatedThisWeekCount = reader.GetInt32(6),
+            WordsThisWeek = reader.GetInt32(7),
+            UpcomingRemindersCount = reader.GetInt32(8),
+            TodayActiveRemindersCount = reader.GetInt32(9),
+            TodayWordsWritten = reader.IsDBNull(10) ? 0 : reader.GetInt32(10),
+            TodayNotesTouched = reader.IsDBNull(11) ? 0 : reader.GetInt32(11)
+        };
+    }
+
+    public async Task<List<WritingActivity>> GetWeeklyActivityAsync()
+    {
+        var today = DateTime.Today;
+        var mondayOffset = ((int)today.DayOfWeek + 6) % 7;
+        var monday = today.AddDays(-mondayOffset);
+        var sunday = monday.AddDays(6);
+
+        var dbMap = new Dictionary<string, (int Words, int Notes)>();
+        await using var conn = _factory.CreateConnection();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT ActivityDate, WordsWritten, NotesTouched
+            FROM WritingActivity
+            WHERE ActivityDate >= $start AND ActivityDate <= $end;
+            """;
+        cmd.Parameters.AddWithValue("$start", monday.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        cmd.Parameters.AddWithValue("$end", sunday.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            dbMap[reader.GetString(0)] = (reader.GetInt32(1), reader.GetInt32(2));
+        }
+
+        string[] trDays = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
+        var result = new List<WritingActivity>(7);
+        for (int i = 0; i < 7; i++)
+        {
+            var date = monday.AddDays(i);
+            var key = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            dbMap.TryGetValue(key, out var val);
+            result.Add(new WritingActivity
+            {
+                ActivityDate = key,
+                DayShortLabel = trDays[i],
+                WordsWritten = val.Words,
+                NotesTouched = val.Notes,
+                IsToday = date == today
+            });
+        }
+        return result;
+    }
+
+    public async Task<List<Note>> GetAllForExportAsync()
+    {
+        await using var conn = _factory.CreateConnection();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT n.Id, n.NotebookId, nb.Name, nb.ColorHex,
+                   n.Title, n.Content, n.Excerpt, n.NoteType,
+                   n.IsPinned, n.IsFavorite, n.IsArchived, n.IsDeleted, n.DeletedAt,
+                   n.WordCount, n.CharCount, n.ReadingMinutes,
+                   n.ChecklistTotal, n.ChecklistCompleted,
+                   n.LastOpenedAt, n.CreatedAt, n.UpdatedAt,
+                   (SELECT COUNT(*) FROM Attachments a WHERE a.NoteId = n.Id) AS AttachmentCount,
+                   (SELECT MIN(r.RemindAt) FROM Reminders r WHERE r.NoteId = n.Id AND r.IsCompleted = 0) AS NextReminderAt
+            FROM Notes n
+            LEFT JOIN Notebooks nb ON nb.Id = n.NotebookId
+            WHERE n.IsDeleted = 0
+            ORDER BY n.UpdatedAt DESC;
+            """;
+        var notes = await ReadNotesAsync(cmd);
+        await HydrateTagsAsync(conn, notes);
+        return notes;
+    }
+
+    public async Task<Dictionary<string, (int NoteCount, int ReminderCount)>> GetCalendarMonthCountsAsync(int year, int month)
+    {
+        var monthPrefix = $"{year:D4}-{month:D2}-";
+        var map = new Dictionary<string, (int NoteCount, int ReminderCount)>();
+
+        await using var conn = _factory.CreateConnection();
+
+        // Count notes created or updated on each day of the month (distinct per day+note)
+        await using (var nCmd = conn.CreateCommand())
+        {
+            nCmd.CommandText = """
+                SELECT DayKey, COUNT(DISTINCT NoteId) AS Cnt
+                FROM (
+                    SELECT substr(CreatedAt, 1, 10) AS DayKey, Id AS NoteId
+                    FROM Notes
+                    WHERE IsDeleted = 0 AND substr(CreatedAt, 1, 7) = $ym
+                    UNION
+                    SELECT substr(UpdatedAt, 1, 10) AS DayKey, Id AS NoteId
+                    FROM Notes
+                    WHERE IsDeleted = 0 AND substr(UpdatedAt, 1, 7) = $ym
+                )
+                GROUP BY DayKey;
+                """;
+            nCmd.Parameters.AddWithValue("$ym", $"{year:D4}-{month:D2}");
+            await using var reader = await nCmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                var day = reader.GetString(0);
+                var count = reader.GetInt32(1);
+                map[day] = (count, 0);
+            }
+        }
+
+        // Count active reminders per day of the month
+        await using (var rCmd = conn.CreateCommand())
+        {
+            rCmd.CommandText = """
+                SELECT substr(r.RemindAt, 1, 10) AS DayKey, COUNT(*) AS Cnt
+                FROM Reminders r
+                INNER JOIN Notes n ON n.Id = r.NoteId AND n.IsDeleted = 0
+                WHERE r.IsCompleted = 0 AND substr(r.RemindAt, 1, 10) LIKE $prefix
+                GROUP BY DayKey;
+                """;
+            rCmd.Parameters.AddWithValue("$prefix", $"{monthPrefix}%");
+            await using var reader = await rCmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                var day = reader.GetString(0);
+                var rCount = reader.GetInt32(1);
+                map.TryGetValue(day, out var cur);
+                map[day] = (cur.NoteCount, rCount);
+            }
+        }
+
+        return map;
+    }
+
+    public async Task<List<Note>> GetNotesForDateAsync(DateTime date)
+    {
+        var dayStr = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        await using var conn = _factory.CreateConnection();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT n.Id, n.NotebookId, nb.Name, nb.ColorHex,
+                   n.Title, n.Content, n.Excerpt, n.NoteType,
+                   n.IsPinned, n.IsFavorite, n.IsArchived, n.IsDeleted, n.DeletedAt,
+                   n.WordCount, n.CharCount, n.ReadingMinutes,
+                   n.ChecklistTotal, n.ChecklistCompleted,
+                   n.LastOpenedAt, n.CreatedAt, n.UpdatedAt,
+                   (SELECT COUNT(*) FROM Attachments a WHERE a.NoteId = n.Id) AS AttachmentCount,
+                   (SELECT MIN(r.RemindAt) FROM Reminders r WHERE r.NoteId = n.Id AND r.IsCompleted = 0) AS NextReminderAt
+            FROM Notes n
+            LEFT JOIN Notebooks nb ON nb.Id = n.NotebookId
+            WHERE n.IsDeleted = 0
+              AND (
+                    substr(n.CreatedAt, 1, 10) = $day
+                    OR substr(n.UpdatedAt, 1, 10) = $day
+                    OR EXISTS (
+                        SELECT 1 FROM Reminders r
+                        WHERE r.NoteId = n.Id AND r.IsCompleted = 0 AND substr(r.RemindAt, 1, 10) = $day
+                    )
+                  )
+            ORDER BY n.IsPinned DESC, n.UpdatedAt DESC;
+            """;
+        cmd.Parameters.AddWithValue("$day", dayStr);
+
+        var notes = await ReadNotesAsync(cmd);
+        await HydrateTagsAsync(conn, notes);
+        return notes;
+    }
+
+    private async Task ExecuteFlagSqlAsync(string sql, long id)
+    {
+        await using var conn = _factory.CreateConnection();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = sql;
+        cmd.Parameters.AddWithValue("$id", id);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    private static async Task UpsertTodayActivityAsync(SqliteConnection conn, SqliteTransaction tx, int wordsDelta, int notesDelta)
+    {
+        var today = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            INSERT INTO WritingActivity (ActivityDate, WordsWritten, NotesTouched)
+            VALUES ($date, $words, $notes)
+            ON CONFLICT(ActivityDate) DO UPDATE SET
+                WordsWritten = WordsWritten + excluded.WordsWritten,
+                NotesTouched = NotesTouched + excluded.NotesTouched;
+            """;
+        cmd.Parameters.AddWithValue("$date", today);
+        cmd.Parameters.AddWithValue("$words", Math.Max(0, wordsDelta));
+        cmd.Parameters.AddWithValue("$notes", Math.Max(0, notesDelta));
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    private static async Task<List<Note>> ReadNotesAsync(SqliteCommand cmd)
+    {
+        var list = new List<Note>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            list.Add(new Note
+            {
+                Id = reader.GetInt64(0),
+                NotebookId = reader.IsDBNull(1) ? null : reader.GetInt64(1),
+                NotebookName = reader.IsDBNull(2) ? null : reader.GetString(2),
+                NotebookColorHex = reader.IsDBNull(3) ? null : reader.GetString(3),
+                Title = reader.GetString(4),
+                Content = reader.GetString(5),
+                Excerpt = reader.GetString(6),
+                NoteType = reader.GetString(7),
+                IsPinned = reader.GetInt32(8) == 1,
+                IsFavorite = reader.GetInt32(9) == 1,
+                IsArchived = reader.GetInt32(10) == 1,
+                IsDeleted = reader.GetInt32(11) == 1,
+                DeletedAt = reader.IsDBNull(12) ? null : DateTime.Parse(reader.GetString(12), TrCulture),
+                WordCount = reader.GetInt32(13),
+                CharCount = reader.GetInt32(14),
+                ReadingMinutes = reader.GetInt32(15),
+                ChecklistTotal = reader.GetInt32(16),
+                ChecklistCompleted = reader.GetInt32(17),
+                LastOpenedAt = reader.IsDBNull(18) ? null : DateTime.Parse(reader.GetString(18), TrCulture),
+                CreatedAt = DateTime.Parse(reader.GetString(19), TrCulture),
+                UpdatedAt = DateTime.Parse(reader.GetString(20), TrCulture),
+                AttachmentCount = reader.GetInt32(21),
+                NextReminderAt = reader.IsDBNull(22) ? null : DateTime.Parse(reader.GetString(22), TrCulture)
+            });
+        }
+        return list;
+    }
+
+    private static async Task HydrateTagsAsync(SqliteConnection conn, List<Note> notes)
+    {
+        if (notes.Count == 0)
+        {
+            return;
+        }
+
+        var map = notes.ToDictionary(n => n.Id);
+        var ids = string.Join(",", map.Keys);
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"""
+            SELECT nt.NoteId, t.Id, t.Name, t.ColorHex, t.CreatedAt
+            FROM NoteTags nt
+            INNER JOIN Tags t ON t.Id = nt.TagId
+            WHERE nt.NoteId IN ({ids})
+            ORDER BY t.Name COLLATE NOCASE ASC;
+            """;
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            var noteId = reader.GetInt64(0);
+            if (map.TryGetValue(noteId, out var note))
+            {
+                note.Tags.Add(new Tag
+                {
+                    Id = reader.GetInt64(1),
+                    Name = reader.GetString(2),
+                    ColorHex = reader.GetString(3),
+                    CreatedAt = DateTime.Parse(reader.GetString(4), TrCulture)
+                });
+            }
+        }
+    }
+}

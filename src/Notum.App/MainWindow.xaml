@@ -1,0 +1,249 @@
+<Window x:Class="Notum.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:Notum.App.Controls"
+        xmlns:views="clr-namespace:Notum.App.Views"
+        xmlns:dialogs="clr-namespace:Notum.App.Views.Dialogs"
+        Title="Notum — Yaz. Düzenle. Hatırla."
+        Width="1280" Height="820"
+        MinWidth="920" MinHeight="650"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="CanResize"
+        WindowStartupLocation="CenterScreen">
+
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="0"
+                      ResizeBorderThickness="6"
+                      GlassFrameThickness="0"
+                      CornerRadius="16"
+                      UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+
+    <Window.InputBindings>
+        <KeyBinding Key="N" Modifiers="Control" Command="{Binding TriggerNewNoteShortcutCommand}"/>
+        <KeyBinding Key="K" Modifiers="Control" Command="{Binding ToggleCommandPaletteCommand}"/>
+        <KeyBinding Key="S" Modifiers="Control" Command="{Binding SaveActiveNoteCommand}"/>
+        <KeyBinding Key="Escape" Command="{Binding HandleEscapeCommand}"/>
+    </Window.InputBindings>
+
+    <Border x:Name="WindowOuterBorder"
+            CornerRadius="16"
+            BorderBrush="{StaticResource BorderCardBrush}"
+            BorderThickness="1"
+            ClipToBounds="True">
+
+        <Grid>
+            <!-- Ambient Aurora Background -->
+            <controls:AuroraBackground/>
+
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="52"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Top Frameless Title Bar -->
+                <Border Grid.Row="0"
+                        Background="#CC0C1220"
+                        BorderBrush="{StaticResource DividerBrush}"
+                        BorderThickness="0,0,0,1"
+                        MouseLeftButtonDown="TitleBar_OnMouseLeftButtonDown">
+                    <Grid Margin="12,0,12,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Brand Logo & Slogan -->
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,0,0">
+
+                            <Border Width="30" Height="30"
+                                    CornerRadius="9"
+                                    Background="{StaticResource PrimaryGradientBrush}"
+                                    Margin="0,0,11,0">
+                                <Path Data="{StaticResource IconNotePen}"
+                                      Stroke="{StaticResource TextPrimaryBrush}"
+                                      StrokeThickness="1.8"
+                                      Width="15" Height="15"
+                                      Stretch="Uniform"
+                                      HorizontalAlignment="Center"
+                                      VerticalAlignment="Center"/>
+                            </Border>
+
+                            <TextBlock Text="Notum"
+                                       FontSize="16.5"
+                                       FontWeight="Bold"
+                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,12,0"/>
+
+                            <TextBlock Text="Yaz. Düzenle. Hatırla."
+                                       FontSize="12.5"
+                                       Foreground="{StaticResource TextMutedBrush}"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+
+                        <!-- Top-Right Window & Utility Controls -->
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <!-- Search (Ctrl+K) -->
+                            <Button Style="{StaticResource GlassIconButtonStyle}"
+                                    Command="{Binding ToggleCommandPaletteCommand}"
+                                    ToolTip="Hızlı Arama (Ctrl + K)"
+                                    Margin="0,0,4,0">
+                                <Path Data="{StaticResource IconSearch}"
+                                      Stroke="{StaticResource TextSecondaryBrush}"
+                                      StrokeThickness="1.7"
+                                      Width="15" Height="15" Stretch="Uniform"/>
+                            </Button>
+
+                            <!-- Notification Bell -->
+                            <Grid Margin="0,0,10,0">
+                                <Button x:Name="BellButton"
+                                        Style="{StaticResource GlassIconButtonStyle}"
+                                        Command="{Binding ToggleNotificationsCommand}"
+                                        ToolTip="Hatırlatıcı Bildirimleri">
+                                    <Path Data="{StaticResource IconBell}"
+                                          Stroke="{StaticResource TextSecondaryBrush}"
+                                          StrokeThickness="1.7"
+                                          Width="15" Height="15" Stretch="Uniform"/>
+                                </Button>
+                                <Border Width="8" Height="8"
+                                        CornerRadius="4"
+                                        Background="{StaticResource AccentOrangeLightBrush}"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Top"
+                                        Margin="0,5,5,0"
+                                        IsHitTestVisible="False"
+                                        Visibility="{Binding HasDueNotifications, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                            </Grid>
+
+                            <!-- Window Minimize, Maximize, Close -->
+                            <Button Style="{StaticResource GlassIconButtonStyle}"
+                                    Click="Minimize_OnClick"
+                                    ToolTip="Küçült"
+                                    Padding="9,7">
+                                <Path Data="{StaticResource IconMinimize}"
+                                      Stroke="{StaticResource TextSecondaryBrush}"
+                                      StrokeThickness="1.6"
+                                      Width="11" Height="11" Stretch="Uniform"/>
+                            </Button>
+                            <Button Style="{StaticResource GlassIconButtonStyle}"
+                                    Click="Maximize_OnClick"
+                                    ToolTip="Ekranı Kapla"
+                                    Padding="9,7">
+                                <Path Data="{StaticResource IconMaximize}"
+                                      Stroke="{StaticResource TextSecondaryBrush}"
+                                      StrokeThickness="1.5"
+                                      Width="11" Height="11" Stretch="Uniform"/>
+                            </Button>
+                            <Button Style="{StaticResource GlassIconButtonStyle}"
+                                    Click="Close_OnClick"
+                                    ToolTip="Kapat"
+                                    Padding="9,7">
+                                <Path Data="{StaticResource IconClose}"
+                                      Stroke="{StaticResource TextSecondaryBrush}"
+                                      StrokeThickness="1.7"
+                                      Width="11" Height="11" Stretch="Uniform"/>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- 2-Column Desktop Body (Fixed Left Sidebar + Main Workspace) -->
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="264"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Column 0: Fixed Left Sidebar -->
+                    <views:SidebarView x:Name="LeftSidebar"
+                                       Grid.Column="0"
+                                       Width="264"
+                                       DataContext="{Binding Sidebar}"/>
+
+                    <!-- Column 1: Stats Header + Note Workspace -->
+                    <Grid Grid.Column="1" Background="{StaticResource BgCenterGlassBrush}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <views:StatsHeaderView Grid.Row="0"
+                                               DataContext="{Binding StatsHeader}"/>
+
+                        <views:NoteListView x:Name="WorkspaceView"
+                                            Grid.Row="1"
+                                            DataContext="{Binding Workspace}"
+                                            Visibility="{Binding DataContext.IsCalendarViewOpen, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBoolToVisibilityConverter}}"/>
+
+                        <views:CalendarAgendaView Grid.Row="1"
+                                                  DataContext="{Binding CalendarAgenda}"
+                                                  Visibility="{Binding DataContext.IsCalendarViewOpen, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                    </Grid>
+                </Grid>
+            </Grid>
+
+            <!-- Notifications Popup (Closes automatically on outside click) -->
+            <Popup PlacementTarget="{Binding ElementName=BellButton}"
+                   Placement="Bottom"
+                   HorizontalOffset="-260"
+                   VerticalOffset="6"
+                   AllowsTransparency="True"
+                   StaysOpen="False"
+                   IsOpen="{Binding IsNotificationsOpen, Mode=TwoWay}">
+                <Border Width="310"
+                        Background="#F5101727"
+                        BorderBrush="{StaticResource BorderHoverBrush}"
+                        BorderThickness="1"
+                        CornerRadius="12"
+                        Padding="14">
+                    <StackPanel>
+                        <TextBlock Text="Yaklaşan Hatırlatıcılar"
+                                   FontSize="13.5" FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                   Margin="0,0,0,8"/>
+                        <ItemsControl ItemsSource="{Binding UpcomingReminders}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Command="{Binding DataContext.OpenNotificationNoteCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding NoteId}"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            Padding="0"
+                                            HorizontalContentAlignment="Stretch"
+                                            Cursor="Hand"
+                                            Margin="0,0,0,6">
+                                        <Border Background="#14FFFFFF" CornerRadius="8" Padding="9,7">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="Medium" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                                    <TextBlock Text="{Binding NoteTitle}" FontSize="11" Foreground="{StaticResource TextMutedBrush}"/>
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="1" Text="{Binding TimeBadgeText}" FontSize="11" Foreground="{StaticResource AccentOrangeLightBrush}" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </Border>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="Yaklaşan hatırlatıcı bulunmuyor."
+                                   FontSize="12" Foreground="{StaticResource TextMutedBrush}"
+                                   Visibility="{Binding HasUpcomingReminders, Converter={StaticResource InverseBoolToVisibilityConverter}}"/>
+                    </StackPanel>
+                </Border>
+            </Popup>
+
+            <!-- Command Palette Overlay (Ctrl + K) -->
+            <dialogs:CommandPaletteOverlay DataContext="{Binding CommandPalette}"
+                                           Visibility="{Binding DataContext.IsCommandPaletteOpen, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibilityConverter}}"/>
+        </Grid>
+    </Border>
+</Window>

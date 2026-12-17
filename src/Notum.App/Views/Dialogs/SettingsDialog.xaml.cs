@@ -1,0 +1,30 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using Notum.App.ViewModels;
+
+namespace Notum.App.Views.Dialogs;
+
+public partial class SettingsDialog : Window
+{
+    private readonly SettingsViewModel _viewModel;
+
+    public SettingsDialog(SettingsViewModel viewModel)
+    {
+        InitializeComponent();
+        _viewModel = viewModel;
+        DataContext = _viewModel;
+        Loaded += async (_, _) => await _viewModel.InitializeAsync();
+    }
+
+    private void OpenDbFolder_OnClick(object sender, RoutedEventArgs e)
+    {
+        var dir = Path.GetDirectoryName(_viewModel.DatabasePath);
+        if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", dir) { UseShellExecute = true });
+        }
+    }
+
+    private void Close_OnClick(object sender, RoutedEventArgs e) => Close();
+}

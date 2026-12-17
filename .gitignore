@@ -1,0 +1,8 @@
+bin/
+obj/
+.nuget/
+.vs/
+*.db
+*.db-wal
+*.db-shm
+*.user
