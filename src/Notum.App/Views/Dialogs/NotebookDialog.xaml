@@ -9,8 +9,8 @@
         Background="Transparent"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize">
-    <Border Background="#F7101727"
-            BorderBrush="{StaticResource BorderHoverBrush}"
+    <Border Background="{DynamicResource BgPopupBrush}"
+            BorderBrush="{DynamicResource BorderHoverBrush}"
             BorderThickness="1"
             CornerRadius="16"
             Padding="20">
@@ -18,19 +18,19 @@
             <TextBlock x:Name="DialogHeading"
                        Text="Yeni Klasör Oluştur"
                        FontSize="17" FontWeight="SemiBold"
-                       Foreground="{StaticResource TextPrimaryBrush}"
+                       Foreground="{DynamicResource TextPrimaryBrush}"
                        Margin="0,0,0,14"/>
 
-            <TextBlock Text="Klasör Adı" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6"/>
+            <TextBlock Text="Klasör Adı" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6"/>
             <TextBox x:Name="NameBox" Style="{StaticResource GlassTextBoxStyle}" Margin="0,0,0,6"/>
 
             <TextBlock x:Name="ErrorText"
                        FontSize="11.5"
-                       Foreground="{StaticResource AccentRedLightBrush}"
+                       Foreground="{DynamicResource AccentRedLightBrush}"
                        Visibility="Collapsed"
                        Margin="0,0,0,10"/>
 
-            <TextBlock Text="Renk Etiketi" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,6,0,8"/>
+            <TextBlock Text="Renk Etiketi" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,8"/>
             <StackPanel x:Name="ColorSwatchesPanel" Orientation="Horizontal" Margin="0,0,0,18"/>
 
             <Grid>

@@ -12,8 +12,8 @@
 
         <!-- Left: Monthly Interactive Calendar Grid -->
         <Border Grid.Column="0"
-                Background="{StaticResource BgSurfaceBrush}"
-                BorderBrush="{StaticResource BorderCardBrush}"
+                Background="{DynamicResource BgSurfaceBrush}"
+                BorderBrush="{DynamicResource BorderCardBrush}"
                 BorderThickness="1"
                 CornerRadius="14"
                 Padding="16,14">
@@ -28,7 +28,7 @@
                 <Grid Grid.Row="0" Margin="0,0,0,12">
                     <TextBlock Text="{Binding MonthTitle}"
                                FontSize="17" FontWeight="SemiBold"
-                               Foreground="{StaticResource TextPrimaryBrush}"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
                                VerticalAlignment="Center"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Button Style="{StaticResource GlassPillButtonStyle}"
@@ -51,13 +51,13 @@
 
                 <!-- Weekday Column Headers -->
                 <UniformGrid Grid.Row="1" Columns="7" Margin="0,0,0,8">
-                    <TextBlock Text="Pzt" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center"/>
-                    <TextBlock Text="Sal" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center"/>
-                    <TextBlock Text="Çar" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center"/>
-                    <TextBlock Text="Per" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center"/>
-                    <TextBlock Text="Cum" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center"/>
-                    <TextBlock Text="Cmt" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center"/>
-                    <TextBlock Text="Paz" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="Pzt" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="Sal" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="Çar" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="Per" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="Cum" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="Cmt" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="Paz" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
                 </UniformGrid>
 
                 <!-- 6x7 Day Cells -->
@@ -83,19 +83,19 @@
                                                 Padding="7,6">
                                             <Border.Style>
                                                 <Style TargetType="Border">
-                                                    <Setter Property="Background" Value="#10FFFFFF"/>
-                                                    <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}"/>
+                                                    <Setter Property="Background" Value="{DynamicResource GlassFillBrush}"/>
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding IsCurrentMonth}" Value="False">
                                                             <Setter Property="Opacity" Value="0.42"/>
                                                         </DataTrigger>
                                                         <DataTrigger Binding="{Binding IsToday}" Value="True">
-                                                            <Setter Property="BorderBrush" Value="{StaticResource AccentBlueLightBrush}"/>
-                                                            <Setter Property="Background" Value="#1E3B82F6"/>
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBlueLightBrush}"/>
+                                                            <Setter Property="Background" Value="{DynamicResource AccentBlueBgBrush}"/>
                                                         </DataTrigger>
                                                         <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                                                            <Setter Property="Background" Value="{StaticResource SelectedCardBgBrush}"/>
-                                                            <Setter Property="BorderBrush" Value="{StaticResource SelectedCardBorderBrush}"/>
+                                                            <Setter Property="Background" Value="{DynamicResource SelectedCardBgBrush}"/>
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource SelectedCardBorderBrush}"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
@@ -108,28 +108,28 @@
                                                 <TextBlock Grid.Row="0"
                                                            Text="{Binding DayNumber}"
                                                            FontSize="12.5" FontWeight="SemiBold"
-                                                           Foreground="{StaticResource TextPrimaryBrush}"/>
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
 
                                                 <StackPanel Grid.Row="1" VerticalAlignment="Bottom" Margin="0,4,0,0">
                                                     <!-- Note count badge -->
-                                                    <Border Background="#2A3B82F6"
+                                                    <Border Background="{DynamicResource AccentBlueBgBrush}"
                                                             CornerRadius="4"
                                                             Padding="4,1"
                                                             Margin="0,0,0,2"
                                                             Visibility="{Binding HasNotes, Converter={StaticResource BoolToVisibilityConverter}}">
                                                         <TextBlock Text="{Binding DayBadgeText}"
                                                                    FontSize="9.5" FontWeight="SemiBold"
-                                                                   Foreground="{StaticResource AccentBlueLightBrush}"
+                                                                   Foreground="{DynamicResource AccentBlueLightBrush}"
                                                                    TextTrimming="CharacterEllipsis"/>
                                                     </Border>
                                                     <!-- Reminder count badge -->
-                                                    <Border Background="#2AF59E0B"
+                                                    <Border Background="{DynamicResource AccentOrangeBgBrush}"
                                                             CornerRadius="4"
                                                             Padding="4,1"
                                                             Visibility="{Binding HasReminders, Converter={StaticResource BoolToVisibilityConverter}}">
                                                         <TextBlock Text="{Binding ReminderBadgeText}"
                                                                    FontSize="9.5" FontWeight="SemiBold"
-                                                                   Foreground="{StaticResource AccentOrangeLightBrush}"
+                                                                   Foreground="{DynamicResource AccentOrangeLightBrush}"
                                                                    TextTrimming="CharacterEllipsis"/>
                                                     </Border>
                                                 </StackPanel>
@@ -137,7 +137,7 @@
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="CellBorder" Property="BorderBrush" Value="{StaticResource AccentBlueLightBrush}"/>
+                                                <Setter TargetName="CellBorder" Property="BorderBrush" Value="{DynamicResource AccentBlueLightBrush}"/>
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
@@ -151,8 +151,8 @@
 
         <!-- Right: Selected Day Agenda (Note Cards + Reminders) -->
         <Border Grid.Column="2"
-                Background="{StaticResource BgSurfaceBrush}"
-                BorderBrush="{StaticResource BorderCardBrush}"
+                Background="{DynamicResource BgSurfaceBrush}"
+                BorderBrush="{DynamicResource BorderCardBrush}"
                 BorderThickness="1"
                 CornerRadius="14"
                 Padding="16,14">
@@ -172,7 +172,7 @@
                     <TextBlock Grid.Column="0"
                                Text="{Binding SelectedDateTitle}"
                                FontSize="15.5" FontWeight="SemiBold"
-                               Foreground="{StaticResource TextPrimaryBrush}"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
                                TextTrimming="CharacterEllipsis"
                                VerticalAlignment="Center"/>
                     <Button Grid.Column="1"
@@ -190,8 +190,8 @@
                             <Style TargetType="Button" BasedOn="{StaticResource GlassPillButtonStyle}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding ActiveAgendaFilter}" Value="All">
-                                        <Setter Property="Background" Value="#2E3B82F6"/>
-                                        <Setter Property="BorderBrush" Value="#6660A5FA"/>
+                                        <Setter Property="Background" Value="{DynamicResource AccentBlueBgBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBlueBorderBrush}"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -203,8 +203,8 @@
                             <Style TargetType="Button" BasedOn="{StaticResource GlassPillButtonStyle}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding ActiveAgendaFilter}" Value="Notes">
-                                        <Setter Property="Background" Value="#2E3B82F6"/>
-                                        <Setter Property="BorderBrush" Value="#6660A5FA"/>
+                                        <Setter Property="Background" Value="{DynamicResource AccentBlueBgBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBlueBorderBrush}"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -216,8 +216,8 @@
                             <Style TargetType="Button" BasedOn="{StaticResource GlassPillButtonStyle}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding ActiveAgendaFilter}" Value="Reminders">
-                                        <Setter Property="Background" Value="#2E3B82F6"/>
-                                        <Setter Property="BorderBrush" Value="#6660A5FA"/>
+                                        <Setter Property="Background" Value="{DynamicResource AccentBlueBgBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBlueBorderBrush}"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -264,8 +264,8 @@
                             <ItemsControl ItemsSource="{Binding SelectedDayReminders}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Background="#18F59E0B"
-                                                BorderBrush="#40F59E0B"
+                                        <Border Background="{DynamicResource AccentOrangeBgBrush}"
+                                                BorderBrush="{DynamicResource AccentOrangeBorderBrush}"
                                                 BorderThickness="1"
                                                 CornerRadius="10"
                                                 Padding="10,8"
@@ -288,14 +288,14 @@
                                                         Background="Transparent" BorderThickness="0"
                                                         HorizontalContentAlignment="Left" Cursor="Hand" Padding="0">
                                                     <StackPanel>
-                                                        <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                                                        <TextBlock Text="{Binding NoteTitle}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                                        <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                        <TextBlock Text="{Binding NoteTitle}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                                     </StackPanel>
                                                 </Button>
                                                 <TextBlock Grid.Column="2"
                                                            Text="{Binding TimeBadgeText}"
                                                            FontSize="11.5" FontWeight="SemiBold"
-                                                           Foreground="{StaticResource AccentOrangeLightBrush}"
+                                                           Foreground="{DynamicResource AccentOrangeLightBrush}"
                                                            VerticalAlignment="Center"/>
                                             </Grid>
                                         </Border>
@@ -309,18 +309,18 @@
                                     HorizontalAlignment="Center"
                                     Visibility="{Binding ShowEmptyAgenda, Converter={StaticResource BoolToVisibilityConverter}}">
                             <Path Data="{StaticResource IconCalendar}"
-                                  Stroke="{StaticResource TextMutedBrush}"
+                                  Stroke="{DynamicResource TextMutedBrush}"
                                   StrokeThickness="1.4"
                                   Width="32" Height="32" Stretch="Uniform"
                                   HorizontalAlignment="Center"
                                   Margin="0,0,0,10"/>
                             <TextBlock Text="Seçili tarihte not veya hatırlatıcı yok"
                                        FontSize="13.5" FontWeight="Medium"
-                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
                                        HorizontalAlignment="Center"/>
                             <TextBlock Text="Sağ üstteki + Yeni Not butonuyla bu güne hemen not ekleyebilirsiniz."
                                        FontSize="11.5"
-                                       Foreground="{StaticResource TextMutedBrush}"
+                                       Foreground="{DynamicResource TextMutedBrush}"
                                        TextWrapping="Wrap"
                                        TextAlignment="Center"
                                        Margin="12,4,12,0"

@@ -11,8 +11,8 @@
             MouseLeftButtonUp="CardRoot_OnMouseLeftButtonUp">
         <Border.Style>
             <Style TargetType="Border">
-                <Setter Property="Background" Value="{StaticResource BgSurfaceBrush}"/>
-                <Setter Property="BorderBrush" Value="{StaticResource BorderCardBrush}"/>
+                <Setter Property="Background" Value="{DynamicResource BgSurfaceBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource BorderCardBrush}"/>
                 <Setter Property="Padding" Value="14,12"/>
                 <Setter Property="Margin" Value="0,0,0,9"/>
                 <Style.Triggers>
@@ -27,15 +27,15 @@
                         <Setter Property="Margin" Value="0,0,0,6"/>
                     </DataTrigger>
                     <Trigger Property="IsMouseOver" Value="True">
-                        <Setter Property="BorderBrush" Value="#5560A5FA"/>
+                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBlueBorderBrush}"/>
                     </Trigger>
                     <DataTrigger Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}" Value="True">
-                        <Setter Property="BorderBrush" Value="#8860A5FA"/>
+                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBlueLightBrush}"/>
                     </DataTrigger>
                     <!-- Selected style placed AFTER IsMouseOver so selection border persists on hover -->
                     <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}" Value="True">
-                        <Setter Property="Background" Value="{StaticResource SelectedCardBgBrush}"/>
-                        <Setter Property="BorderBrush" Value="{StaticResource SelectedCardBorderBrush}"/>
+                        <Setter Property="Background" Value="{DynamicResource SelectedCardBgBrush}"/>
+                        <Setter Property="BorderBrush" Value="{DynamicResource SelectedCardBorderBrush}"/>
                     </DataTrigger>
                 </Style.Triggers>
             </Style>
@@ -63,12 +63,12 @@
                                 BorderThickness="1">
                             <Border.Style>
                                 <Style TargetType="Border">
-                                    <Setter Property="Background" Value="#14FFFFFF"/>
-                                    <Setter Property="BorderBrush" Value="{StaticResource BorderCardBrush}"/>
+                                    <Setter Property="Background" Value="{DynamicResource GlassFillBrush}"/>
+                                    <Setter Property="BorderBrush" Value="{DynamicResource BorderCardBrush}"/>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsPinned}" Value="True">
-                                            <Setter Property="Background" Value="#2E8B5CF6"/>
-                                            <Setter Property="BorderBrush" Value="#88A855F7"/>
+                                            <Setter Property="Background" Value="{DynamicResource AccentPurpleBgBrush}"/>
+                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentPurpleLightBrush}"/>
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -77,7 +77,7 @@
                                 <Path.Style>
                                     <Style TargetType="Path">
                                         <Setter Property="Data" Value="{StaticResource IconNotePen}"/>
-                                        <Setter Property="Stroke" Value="{StaticResource TextSecondaryBrush}"/>
+                                        <Setter Property="Stroke" Value="{DynamicResource TextSecondaryBrush}"/>
                                         <Setter Property="StrokeThickness" Value="1.5"/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding NoteType}" Value="checklist">
@@ -88,7 +88,7 @@
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding IsPinned}" Value="True">
                                                 <Setter Property="Data" Value="{StaticResource IconPin}"/>
-                                                <Setter Property="Fill" Value="{StaticResource AccentPurpleLightBrush}"/>
+                                                <Setter Property="Fill" Value="{DynamicResource AccentPurpleLightBrush}"/>
                                                 <Setter Property="StrokeThickness" Value="0"/>
                                             </DataTrigger>
                                         </Style.Triggers>
@@ -118,11 +118,11 @@
                                Text="{Binding Title}"
                                FontSize="14"
                                FontWeight="SemiBold"
-                               Foreground="{StaticResource TextPrimaryBrush}"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
                                TextTrimming="CharacterEllipsis"/>
                     <Path Grid.Column="1"
                           Data="{StaticResource IconStar}"
-                          Fill="{StaticResource AccentOrangeLightBrush}"
+                          Fill="{DynamicResource AccentOrangeLightBrush}"
                           Width="12" Height="12"
                           Stretch="Uniform"
                           Margin="6,0,0,0"
@@ -135,7 +135,7 @@
                            Text="{Binding Excerpt}"
                            FontSize="12"
                            LineHeight="17"
-                           Foreground="{StaticResource TextSecondaryBrush}"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
                            TextWrapping="Wrap"
                            TextTrimming="CharacterEllipsis"
                            MaxHeight="35"
@@ -160,14 +160,14 @@
                     <!-- Last edited time -->
                     <StackPanel Orientation="Horizontal" Margin="0,1,8,1" VerticalAlignment="Center">
                         <Path Data="{StaticResource IconClock}"
-                              Stroke="{StaticResource TextMutedBrush}"
+                              Stroke="{DynamicResource TextMutedBrush}"
                               StrokeThickness="1.5"
                               Width="11" Height="11"
                               Stretch="Uniform"
                               Margin="0,0,4,0"/>
                         <TextBlock Text="{Binding FormattedUpdatedTime}"
                                    FontSize="11"
-                                   Foreground="{StaticResource TextSecondaryBrush}"/>
+                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
                     </StackPanel>
 
                     <!-- Notebook Badge -->
@@ -188,20 +188,20 @@
                                 VerticalAlignment="Center"
                                 Visibility="{Binding HasAttachments, Converter={StaticResource BoolToVisibilityConverter}}">
                         <Path Data="{StaticResource IconPaperclip}"
-                              Stroke="{StaticResource AccentBlueLightBrush}"
+                              Stroke="{DynamicResource AccentBlueLightBrush}"
                               StrokeThickness="1.5"
                               Width="11" Height="11"
                               Stretch="Uniform"
                               Margin="0,0,3,0"/>
                         <TextBlock Text="{Binding AttachmentLabel}"
                                    FontSize="11"
-                                   Foreground="{StaticResource AccentBlueLightBrush}"/>
+                                   Foreground="{DynamicResource AccentBlueLightBrush}"/>
                     </StackPanel>
 
                     <!-- Reading Time -->
                     <TextBlock Text="{Binding ReadingTimeLabel}"
                                FontSize="11"
-                               Foreground="{StaticResource TextMutedBrush}"
+                               Foreground="{DynamicResource TextMutedBrush}"
                                Margin="0,1,6,1"
                                VerticalAlignment="Center"/>
 
@@ -214,7 +214,7 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Background="#18FFFFFF"
+                                <Border Background="{DynamicResource GlassFillBrush}"
                                         CornerRadius="5"
                                         Padding="5,1"
                                         Margin="0,1,4,1">
@@ -246,18 +246,18 @@
                         <TextBlock Text="{Binding ChecklistProgressLabel}"
                                    FontSize="11.5"
                                    FontWeight="SemiBold"
-                                   Foreground="{StaticResource AccentBlueLightBrush}"
+                                   Foreground="{DynamicResource AccentBlueLightBrush}"
                                    HorizontalAlignment="Right"
                                    Margin="0,0,0,4"/>
                         <Border x:Name="ProgressTrack"
                                 Height="5"
                                 CornerRadius="2.5"
-                                Background="#263B598E"
+                                Background="{DynamicResource GlassFillBrush}"
                                 ClipToBounds="True">
                             <Border Height="5"
                                     CornerRadius="2.5"
                                     HorizontalAlignment="Left"
-                                    Background="{StaticResource AccentBlueLightBrush}">
+                                    Background="{DynamicResource AccentBlueLightBrush}">
                                 <Border.Width>
                                     <MultiBinding Converter="{StaticResource PercentToWidthConverter}">
                                         <Binding Path="ChecklistProgressPercent"/>
@@ -269,8 +269,8 @@
                     </StackPanel>
 
                     <!-- Compact Pill (Compact List / Split View) -->
-                    <Border Background="#243B82F6"
-                            BorderBrush="#4460A5FA"
+                    <Border Background="{DynamicResource AccentBlueBgBrush}"
+                            BorderBrush="{DynamicResource AccentBlueBorderBrush}"
                             BorderThickness="1"
                             CornerRadius="6"
                             Padding="6,2">
@@ -287,13 +287,13 @@
                         <TextBlock Text="{Binding ChecklistProgressLabel}"
                                    FontSize="10.5"
                                    FontWeight="SemiBold"
-                                   Foreground="{StaticResource AccentBlueLightBrush}"/>
+                                   Foreground="{DynamicResource AccentBlueLightBrush}"/>
                     </Border>
                 </Grid>
 
                 <!-- Arrow when no checklist -->
                 <Path Data="{StaticResource IconArrowRight}"
-                      Stroke="{StaticResource TextMutedBrush}"
+                      Stroke="{DynamicResource TextMutedBrush}"
                       StrokeThickness="1.7"
                       Width="14" Height="14"
                       Stretch="Uniform"

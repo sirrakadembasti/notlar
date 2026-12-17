@@ -3,8 +3,9 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:views="clr-namespace:Notum.App.Views"
              x:Name="Root">
-    <Border Background="{StaticResource BgSurfaceBrush}"
-            BorderBrush="{StaticResource BorderCardBrush}"
+    <Border x:Name="EditorRootBorder"
+            Background="{DynamicResource BgSurfaceBrush}"
+            BorderBrush="{DynamicResource BorderCardBrush}"
             BorderThickness="1"
             CornerRadius="14"
             Padding="16,12">
@@ -24,31 +25,37 @@
                         VerticalAlignment="Center" HorizontalAlignment="Center"
                         Visibility="{Binding HasNote, Converter={StaticResource InverseBoolToVisibilityConverter}}">
                 <Path Data="{StaticResource IconNotePen}"
-                      Stroke="{StaticResource TextMutedBrush}"
+                      Stroke="{DynamicResource TextMutedBrush}"
                       StrokeThickness="1.4"
                       Width="36" Height="36" Stretch="Uniform"
                       HorizontalAlignment="Center"
                       Margin="0,0,0,10"/>
                 <TextBlock Text="Düzenlemek için bir not seçin veya yeni not oluşturun"
-                           FontSize="13.5" Foreground="{StaticResource TextSecondaryBrush}"/>
+                           FontSize="13.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
             </StackPanel>
 
-            <!-- Row 0: Responsive Top Action & Navigation Bar (Simplified: no Yaz/İkili/Önizle switcher) -->
-            <Grid Grid.Row="0" Margin="0,0,0,10"
+            <!-- Row 0: Single-Row Top Action & Navigation Bar (Never wraps icons to a 2nd row) -->
+            <Grid x:Name="EditorHeaderGrid" Grid.Row="0" Margin="0,0,0,10"
                   Visibility="{Binding HasNote, Converter={StaticResource BoolToVisibilityConverter}}">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
-                    <Button Style="{StaticResource GlassIconButtonStyle}"
+                <Grid x:Name="LeftHeaderPanel" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Button Grid.Column="0"
+                            Style="{StaticResource GlassIconButtonStyle}"
                             Command="{Binding CloseEditorCommand}"
                             ToolTip="Listeye Dön"
+                            Padding="6,5"
                             Margin="0,0,6,0">
                         <StackPanel Orientation="Horizontal">
                             <Path Data="{StaticResource IconArrowLeft}"
-                                  Stroke="{StaticResource TextSecondaryBrush}"
+                                  Stroke="{DynamicResource TextSecondaryBrush}"
                                   StrokeThickness="1.8"
                                   Width="13" Height="13" Stretch="Uniform"
                                   Margin="0,0,5,0"/>
@@ -57,29 +64,32 @@
                     </Button>
 
                     <!-- Folder (Klasör) Selector -->
-                    <ComboBox Style="{StaticResource GlassComboBoxStyle}"
+                    <ComboBox Grid.Column="1"
+                              Style="{StaticResource GlassComboBoxStyle}"
                               ItemsSource="{Binding AvailableNotebooks}"
                               SelectedItem="{Binding SelectedNotebook}"
                               DisplayMemberPath="Name"
-                              MinWidth="112"
-                              MaxWidth="165"
+                              MinWidth="86"
+                              MaxWidth="156"
+                              HorizontalAlignment="Left"
                               ToolTip="Klasör Seç"/>
-                </StackPanel>
+                </Grid>
 
-                <!-- Right Action Buttons -->
-                <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <!-- Right Action Buttons (Always single horizontal row) -->
+                <StackPanel x:Name="RightActionsPanel" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <!-- Pin -->
                     <Button Style="{StaticResource GlassIconButtonStyle}"
                             Command="{Binding TogglePinCommand}"
                             ToolTip="Sabitle"
-                            Margin="2,2">
+                            Padding="6"
+                            Margin="1,2">
                         <Path Data="{StaticResource IconPin}" Width="14" Height="14" Stretch="Uniform">
                             <Path.Style>
                                 <Style TargetType="Path">
-                                    <Setter Property="Fill" Value="{StaticResource TextSecondaryBrush}"/>
+                                    <Setter Property="Fill" Value="{DynamicResource TextSecondaryBrush}"/>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsPinned}" Value="True">
-                                            <Setter Property="Fill" Value="{StaticResource AccentPurpleLightBrush}"/>
+                                            <Setter Property="Fill" Value="{DynamicResource AccentPurpleLightBrush}"/>
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -91,16 +101,17 @@
                     <Button Style="{StaticResource GlassIconButtonStyle}"
                             Command="{Binding ToggleFavoriteCommand}"
                             ToolTip="Favorilere Ekle"
-                            Margin="2,2">
+                            Padding="6"
+                            Margin="1,2">
                         <Path Data="{StaticResource IconStar}" Width="14" Height="14" Stretch="Uniform" StrokeThickness="1.6">
                             <Path.Style>
                                 <Style TargetType="Path">
-                                    <Setter Property="Stroke" Value="{StaticResource TextSecondaryBrush}"/>
+                                    <Setter Property="Stroke" Value="{DynamicResource TextSecondaryBrush}"/>
                                     <Setter Property="Fill" Value="Transparent"/>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsFavorite}" Value="True">
-                                            <Setter Property="Stroke" Value="{StaticResource AccentOrangeLightBrush}"/>
-                                            <Setter Property="Fill" Value="{StaticResource AccentOrangeLightBrush}"/>
+                                            <Setter Property="Stroke" Value="{DynamicResource AccentOrangeLightBrush}"/>
+                                            <Setter Property="Fill" Value="{DynamicResource AccentOrangeLightBrush}"/>
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -112,9 +123,10 @@
                     <Button Style="{StaticResource GlassIconButtonStyle}"
                             Command="{Binding RequestAddReminderCommand}"
                             ToolTip="Hatırlatıcı / Alarm Ekle"
-                            Margin="2,2">
+                            Padding="6"
+                            Margin="1,2">
                         <Path Data="{StaticResource IconBell}"
-                              Stroke="{StaticResource TextSecondaryBrush}"
+                              Stroke="{DynamicResource TextSecondaryBrush}"
                               StrokeThickness="1.6"
                               Width="14" Height="14" Stretch="Uniform"/>
                     </Button>
@@ -123,9 +135,10 @@
                     <Button Style="{StaticResource GlassIconButtonStyle}"
                             Click="AttachFileButton_OnClick"
                             ToolTip="Dosya Ekle"
-                            Margin="2,2">
+                            Padding="6"
+                            Margin="1,2">
                         <Path Data="{StaticResource IconPaperclip}"
-                              Stroke="{StaticResource TextSecondaryBrush}"
+                              Stroke="{DynamicResource TextSecondaryBrush}"
                               StrokeThickness="1.6"
                               Width="14" Height="14" Stretch="Uniform"/>
                     </Button>
@@ -134,9 +147,10 @@
                     <Button Style="{StaticResource GlassIconButtonStyle}"
                             Command="{Binding ToggleArchiveCommand}"
                             ToolTip="Arşivle / Arşivden Çıkar"
-                            Margin="2,2">
+                            Padding="6"
+                            Margin="1,2">
                         <Path Data="{StaticResource IconArchive}"
-                              Stroke="{StaticResource TextSecondaryBrush}"
+                              Stroke="{DynamicResource TextSecondaryBrush}"
                               StrokeThickness="1.6"
                               Width="14" Height="14" Stretch="Uniform"/>
                     </Button>
@@ -146,9 +160,10 @@
                             Command="{Binding MoveToTrashCommand}"
                             ToolTip="Çöp Kutusuna Taşı"
                             Visibility="{Binding IsDeleted, Converter={StaticResource InverseBoolToVisibilityConverter}}"
-                            Margin="2,2,6,2">
+                            Padding="6"
+                            Margin="1,2,4,2">
                         <Path Data="{StaticResource IconTrash}"
-                              Stroke="{StaticResource TextSecondaryBrush}"
+                              Stroke="{DynamicResource TextSecondaryBrush}"
                               StrokeThickness="1.6"
                               Width="14" Height="14" Stretch="Uniform"/>
                     </Button>
@@ -166,23 +181,25 @@
                             Visibility="{Binding IsDeleted, Converter={StaticResource BoolToVisibilityConverter}}"
                             Margin="2,2,6,2">
                         <Path Data="{StaticResource IconClose}"
-                              Stroke="{StaticResource AccentRedLightBrush}"
+                              Stroke="{DynamicResource AccentRedLightBrush}"
                               StrokeThickness="1.8"
                               Width="13" Height="13" Stretch="Uniform"/>
                     </Button>
 
                     <!-- Manual Save Button (Next to Trash) -->
-                    <Button Command="{Binding SaveNowCommand}"
+                    <Button x:Name="SaveNoteButton"
+                            Command="{Binding SaveNowCommand}"
                             IsEnabled="{Binding IsEditable}"
                             ToolTip="Notu Şimdi Kaydet (Ctrl + S)"
-                            Padding="10,5"
+                            MinWidth="74"
+                            Padding="9,5"
                             Margin="0,2">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource GlassPillButtonStyle}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsSavePending}" Value="True">
-                                        <Setter Property="Background" Value="#2E3B82F6"/>
-                                        <Setter Property="BorderBrush" Value="#6660A5FA"/>
+                                        <Setter Property="Background" Value="{DynamicResource AccentBlueBgBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBlueBorderBrush}"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -196,13 +213,13 @@
                             <TextBlock Text="Kaydet" FontSize="11.5" FontWeight="SemiBold"/>
                         </StackPanel>
                     </Button>
-                </WrapPanel>
+                </StackPanel>
             </Grid>
 
             <!-- Row 1: Trashed Read-Only Notice -->
             <Border Grid.Row="1"
-                    Background="#26EF4444"
-                    BorderBrush="#55F87171"
+                    Background="{DynamicResource AccentRedBgBrush}"
+                    BorderBrush="{DynamicResource AccentRedBorderBrush}"
                     BorderThickness="1"
                     CornerRadius="8"
                     Padding="10,6"
@@ -210,25 +227,28 @@
                     Visibility="{Binding IsDeleted, Converter={StaticResource BoolToVisibilityConverter}}">
                 <TextBlock Text="Bu not çöp kutusunda salt-okunur durumdadır. Düzenlemek için Geri Yükle'ye tıklayın."
                            FontSize="12"
-                           Foreground="{StaticResource AccentRedLightBrush}"/>
+                           Foreground="{DynamicResource AccentRedLightBrush}"/>
             </Border>
 
-            <!-- Row 2: Title Input with Placeholder -->
+            <!-- Row 2: Title Input with Auto-Clearing Ghost Placeholder -->
             <Grid Grid.Row="2" Margin="0,0,0,6"
                   Visibility="{Binding HasNote, Converter={StaticResource BoolToVisibilityConverter}}">
-                <TextBlock Text="Not başlığı..."
+                <TextBlock Text="Yeni Not Başlığı"
                            FontSize="20" FontWeight="Bold"
-                           Foreground="{StaticResource TextMutedBrush}"
+                           Foreground="{DynamicResource TextMutedBrush}"
                            IsHitTestVisible="False"
                            Padding="2,4"
                            Visibility="{Binding Title, Converter={StaticResource NullOrEmptyToVisibilityConverter}, ConverterParameter=Invert}"/>
                 <TextBox x:Name="TitleTextBox"
                          Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}"
                          IsReadOnly="{Binding IsDeleted}"
+                         GotKeyboardFocus="TitleTextBox_OnGotKeyboardFocus"
+                         PreviewMouseLeftButtonDown="TitleTextBox_OnPreviewMouseLeftButtonDown"
+                         PreviewTextInput="TitleTextBox_OnPreviewTextInput"
                          Background="Transparent"
                          BorderThickness="0"
-                         Foreground="{StaticResource TextPrimaryBrush}"
-                         CaretBrush="{StaticResource AccentBlueLightBrush}"
+                         Foreground="{DynamicResource TextPrimaryBrush}"
+                         CaretBrush="{DynamicResource AccentBlueLightBrush}"
                          FontSize="20"
                          FontWeight="Bold"
                          Padding="2,4"/>
@@ -259,7 +279,7 @@
                                     <Button Command="{Binding DataContext.RemoveTagCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
                                             CommandParameter="{Binding}"
                                             Background="Transparent" BorderThickness="0"
-                                            Foreground="{StaticResource TextMutedBrush}"
+                                            Foreground="{DynamicResource TextMutedBrush}"
                                             Cursor="Hand"
                                             Margin="5,0,0,0"
                                             Padding="2,0">
@@ -272,11 +292,11 @@
                 </ItemsControl>
 
                 <!-- Add Tag Box -->
-                <Border Background="#14FFFFFF" CornerRadius="7" Padding="7,3" Margin="0,0,0,4">
+                <Border Background="{DynamicResource GlassFillBrush}" CornerRadius="7" Padding="7,3" Margin="0,0,0,4">
                     <Grid>
                         <TextBlock Text="#etiket..."
                                    FontSize="11.5"
-                                   Foreground="{StaticResource TextMutedBrush}"
+                                   Foreground="{DynamicResource TextMutedBrush}"
                                    IsHitTestVisible="False"
                                    VerticalAlignment="Center"
                                    Visibility="{Binding NewTagText, Converter={StaticResource NullOrEmptyToVisibilityConverter}, ConverterParameter=Invert}"/>
@@ -284,8 +304,8 @@
                                  Text="{Binding NewTagText, UpdateSourceTrigger=PropertyChanged}"
                                  Background="Transparent"
                                  BorderThickness="0"
-                                 Foreground="{StaticResource TextPrimaryBrush}"
-                                 CaretBrush="{StaticResource AccentBlueLightBrush}"
+                                 Foreground="{DynamicResource TextPrimaryBrush}"
+                                 CaretBrush="{DynamicResource AccentBlueLightBrush}"
                                  FontSize="11.5"
                                  MinWidth="85"
                                  VerticalAlignment="Center"
@@ -298,14 +318,14 @@
                         Padding="6,3"
                         Margin="4,0,0,4"
                         ToolTip="Etiket Ekle">
-                    <TextBlock Text="+ Etiket" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <TextBlock Text="+ Etiket" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 </Button>
             </WrapPanel>
 
             <!-- Row 4: Formatting Toolbar -->
             <Border Grid.Row="4"
-                    Background="#10FFFFFF"
-                    BorderBrush="{StaticResource DividerBrush}"
+                    Background="{DynamicResource GlassFillBrush}"
+                    BorderBrush="{DynamicResource DividerBrush}"
                     BorderThickness="1"
                     CornerRadius="9"
                     Padding="6,4"
@@ -344,7 +364,7 @@
                 <TextBlock Text="Notunuzu buraya yazın..."
                            FontFamily="{Binding EditorFontFamily}"
                            FontSize="{Binding EditorFontSize}"
-                           Foreground="{StaticResource TextMutedBrush}"
+                           Foreground="{DynamicResource TextMutedBrush}"
                            IsHitTestVisible="False"
                            Padding="5,6"
                            Visibility="{Binding Content, Converter={StaticResource NullOrEmptyToVisibilityConverter}, ConverterParameter=Invert}"/>
@@ -353,8 +373,8 @@
                          IsReadOnly="{Binding IsDeleted}"
                          FontFamily="{Binding EditorFontFamily}"
                          FontSize="{Binding EditorFontSize}"
-                         Foreground="{StaticResource TextPrimaryBrush}"
-                         CaretBrush="{StaticResource AccentBlueLightBrush}"
+                         Foreground="{DynamicResource TextPrimaryBrush}"
+                         CaretBrush="{DynamicResource AccentBlueLightBrush}"
                          Background="Transparent"
                          BorderThickness="0"
                          AcceptsReturn="True"
@@ -369,8 +389,8 @@
                         Visibility="{Binding HasNote, Converter={StaticResource BoolToVisibilityConverter}}">
 
                 <!-- Interactive Checklist Items (when note contains tasks) -->
-                <Border Background="#10FFFFFF"
-                        BorderBrush="{StaticResource DividerBrush}"
+                <Border Background="{DynamicResource GlassFillBrush}"
+                        BorderBrush="{DynamicResource DividerBrush}"
                         BorderThickness="1"
                         CornerRadius="9"
                         Padding="10,6"
@@ -379,7 +399,7 @@
                     <StackPanel>
                         <TextBlock Text="{Binding ChecklistCompleted, StringFormat='Kontrol Listesi ({0} tamamlandı)'}"
                                    FontSize="11" FontWeight="SemiBold"
-                                   Foreground="{StaticResource AccentBlueLightBrush}"
+                                   Foreground="{DynamicResource AccentBlueLightBrush}"
                                    Margin="0,0,0,4"/>
                         <ItemsControl ItemsSource="{Binding ChecklistItems}" MaxHeight="90">
                             <ItemsControl.ItemTemplate>
@@ -389,7 +409,7 @@
                                               CommandParameter="{Binding}"
                                               Margin="0,1.5"
                                               Cursor="Hand">
-                                        <TextBlock Text="{Binding Text}" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding Text}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
                                     </CheckBox>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
@@ -408,8 +428,8 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border Background="#183B82F6"
-                                    BorderBrush="#3860A5FA"
+                            <Border Background="{DynamicResource AccentBlueBgBrush}"
+                                    BorderBrush="{DynamicResource AccentBlueBorderBrush}"
                                     BorderThickness="1"
                                     CornerRadius="8"
                                     Padding="8,4"
@@ -418,22 +438,22 @@
                                     <Button Command="{Binding DataContext.OpenAttachmentCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
                                             CommandParameter="{Binding}"
                                             Background="Transparent" BorderThickness="0" Cursor="Hand"
-                                            Foreground="{StaticResource AccentBlueLightBrush}">
+                                            Foreground="{DynamicResource AccentBlueLightBrush}">
                                         <StackPanel Orientation="Horizontal">
                                             <Path Data="{StaticResource IconPaperclip}"
-                                                  Stroke="{StaticResource AccentBlueLightBrush}"
+                                                  Stroke="{DynamicResource AccentBlueLightBrush}"
                                                   StrokeThickness="1.5"
                                                   Width="11" Height="11" Stretch="Uniform"
                                                   Margin="0,0,5,0"/>
                                             <TextBlock Text="{Binding FileName}" FontSize="11.5"/>
                                             <TextBlock Text="{Binding FormattedSize, StringFormat=' ({0})'}"
-                                                       FontSize="10.5" Foreground="{StaticResource TextMutedBrush}"/>
+                                                       FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}"/>
                                         </StackPanel>
                                     </Button>
                                     <Button Command="{Binding DataContext.RemoveAttachmentCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
                                             CommandParameter="{Binding}"
                                             Background="Transparent" BorderThickness="0" Cursor="Hand"
-                                            Foreground="{StaticResource TextMutedBrush}" Margin="6,0,0,0">
+                                            Foreground="{DynamicResource TextMutedBrush}" Margin="6,0,0,0">
                                         <TextBlock Text="×" FontSize="12" FontWeight="Bold"/>
                                     </Button>
                                 </StackPanel>
@@ -452,8 +472,8 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border Background="#1AF59E0B"
-                                    BorderBrush="#40F59E0B"
+                            <Border Background="{DynamicResource AccentOrangeBgBrush}"
+                                    BorderBrush="{DynamicResource AccentOrangeBorderBrush}"
                                     BorderThickness="1"
                                     CornerRadius="8"
                                     Padding="8,4"
@@ -464,12 +484,12 @@
                                               CommandParameter="{Binding}"
                                               Margin="0,0,5,0"
                                               VerticalAlignment="Center"/>
-                                    <TextBlock Text="{Binding Title}" FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
-                                    <TextBlock Text="{Binding TimeBadgeText, StringFormat=' • {0}'}" FontSize="11" Foreground="{StaticResource AccentOrangeLightBrush}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding Title}" FontSize="11.5" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding TimeBadgeText, StringFormat=' • {0}'}" FontSize="11" Foreground="{DynamicResource AccentOrangeLightBrush}" VerticalAlignment="Center"/>
                                     <Button Command="{Binding DataContext.DeleteReminderCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
                                             CommandParameter="{Binding}"
                                             Background="Transparent" BorderThickness="0" Cursor="Hand"
-                                            Foreground="{StaticResource TextMutedBrush}" Margin="6,0,0,0">
+                                            Foreground="{DynamicResource TextMutedBrush}" Margin="6,0,0,0">
                                         <TextBlock Text="×" FontSize="12" FontWeight="Bold"/>
                                     </Button>
                                 </StackPanel>
@@ -480,7 +500,7 @@
 
                 <TextBlock Text="{Binding LiveStatsText}"
                            FontSize="11"
-                           Foreground="{StaticResource TextMutedBrush}"
+                           Foreground="{DynamicResource TextMutedBrush}"
                            HorizontalAlignment="Right"
                            Margin="0,4,2,0"/>
             </StackPanel>

@@ -6,7 +6,7 @@
         xmlns:dialogs="clr-namespace:Notum.App.Views.Dialogs"
         Title="Notum — Yaz. Düzenle. Hatırla."
         Width="1280" Height="820"
-        MinWidth="920" MinHeight="650"
+        MinWidth="1080" MinHeight="650"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -30,7 +30,7 @@
 
     <Border x:Name="WindowOuterBorder"
             CornerRadius="16"
-            BorderBrush="{StaticResource BorderCardBrush}"
+            BorderBrush="{DynamicResource BorderCardBrush}"
             BorderThickness="1"
             ClipToBounds="True">
 
@@ -45,9 +45,10 @@
                 </Grid.RowDefinitions>
 
                 <!-- Top Frameless Title Bar -->
-                <Border Grid.Row="0"
-                        Background="#CC0C1220"
-                        BorderBrush="{StaticResource DividerBrush}"
+                <Border x:Name="TitleBarBorder"
+                        Grid.Row="0"
+                        Background="{DynamicResource BgTitleBarBrush}"
+                        BorderBrush="{DynamicResource DividerBrush}"
                         BorderThickness="0,0,0,1"
                         MouseLeftButtonDown="TitleBar_OnMouseLeftButtonDown">
                     <Grid Margin="12,0,12,0">
@@ -62,10 +63,10 @@
 
                             <Border Width="30" Height="30"
                                     CornerRadius="9"
-                                    Background="{StaticResource PrimaryGradientBrush}"
+                                    Background="{DynamicResource PrimaryGradientBrush}"
                                     Margin="0,0,11,0">
                                 <Path Data="{StaticResource IconNotePen}"
-                                      Stroke="{StaticResource TextPrimaryBrush}"
+                                      Stroke="{DynamicResource AccentForegroundBrush}"
                                       StrokeThickness="1.8"
                                       Width="15" Height="15"
                                       Stretch="Uniform"
@@ -76,13 +77,13 @@
                             <TextBlock Text="Notum"
                                        FontSize="16.5"
                                        FontWeight="Bold"
-                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
                                        VerticalAlignment="Center"
                                        Margin="0,0,12,0"/>
 
                             <TextBlock Text="Yaz. Düzenle. Hatırla."
                                        FontSize="12.5"
-                                       Foreground="{StaticResource TextMutedBrush}"
+                                       Foreground="{DynamicResource TextMutedBrush}"
                                        VerticalAlignment="Center"/>
                         </StackPanel>
 
@@ -94,7 +95,7 @@
                                     ToolTip="Hızlı Arama (Ctrl + K)"
                                     Margin="0,0,4,0">
                                 <Path Data="{StaticResource IconSearch}"
-                                      Stroke="{StaticResource TextSecondaryBrush}"
+                                      Stroke="{DynamicResource TextSecondaryBrush}"
                                       StrokeThickness="1.7"
                                       Width="15" Height="15" Stretch="Uniform"/>
                             </Button>
@@ -106,13 +107,13 @@
                                         Command="{Binding ToggleNotificationsCommand}"
                                         ToolTip="Hatırlatıcı Bildirimleri">
                                     <Path Data="{StaticResource IconBell}"
-                                          Stroke="{StaticResource TextSecondaryBrush}"
+                                          Stroke="{DynamicResource TextSecondaryBrush}"
                                           StrokeThickness="1.7"
                                           Width="15" Height="15" Stretch="Uniform"/>
                                 </Button>
                                 <Border Width="8" Height="8"
                                         CornerRadius="4"
-                                        Background="{StaticResource AccentOrangeLightBrush}"
+                                        Background="{DynamicResource AccentOrangeLightBrush}"
                                         HorizontalAlignment="Right"
                                         VerticalAlignment="Top"
                                         Margin="0,5,5,0"
@@ -126,7 +127,7 @@
                                     ToolTip="Küçült"
                                     Padding="9,7">
                                 <Path Data="{StaticResource IconMinimize}"
-                                      Stroke="{StaticResource TextSecondaryBrush}"
+                                      Stroke="{DynamicResource TextSecondaryBrush}"
                                       StrokeThickness="1.6"
                                       Width="11" Height="11" Stretch="Uniform"/>
                             </Button>
@@ -135,7 +136,7 @@
                                     ToolTip="Ekranı Kapla"
                                     Padding="9,7">
                                 <Path Data="{StaticResource IconMaximize}"
-                                      Stroke="{StaticResource TextSecondaryBrush}"
+                                      Stroke="{DynamicResource TextSecondaryBrush}"
                                       StrokeThickness="1.5"
                                       Width="11" Height="11" Stretch="Uniform"/>
                             </Button>
@@ -144,7 +145,7 @@
                                     ToolTip="Kapat"
                                     Padding="9,7">
                                 <Path Data="{StaticResource IconClose}"
-                                      Stroke="{StaticResource TextSecondaryBrush}"
+                                      Stroke="{DynamicResource TextSecondaryBrush}"
                                       StrokeThickness="1.7"
                                       Width="11" Height="11" Stretch="Uniform"/>
                             </Button>
@@ -166,7 +167,7 @@
                                        DataContext="{Binding Sidebar}"/>
 
                     <!-- Column 1: Stats Header + Note Workspace -->
-                    <Grid Grid.Column="1" Background="{StaticResource BgCenterGlassBrush}">
+                    <Grid Grid.Column="1" Background="{DynamicResource BgCenterGlassBrush}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
@@ -196,15 +197,15 @@
                    StaysOpen="False"
                    IsOpen="{Binding IsNotificationsOpen, Mode=TwoWay}">
                 <Border Width="310"
-                        Background="#F5101727"
-                        BorderBrush="{StaticResource BorderHoverBrush}"
+                        Background="{DynamicResource BgPopupBrush}"
+                        BorderBrush="{DynamicResource BorderHoverBrush}"
                         BorderThickness="1"
                         CornerRadius="12"
                         Padding="14">
                     <StackPanel>
                         <TextBlock Text="Yaklaşan Hatırlatıcılar"
                                    FontSize="13.5" FontWeight="SemiBold"
-                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
                                    Margin="0,0,0,8"/>
                         <ItemsControl ItemsSource="{Binding UpcomingReminders}">
                             <ItemsControl.ItemTemplate>
@@ -217,17 +218,17 @@
                                             HorizontalContentAlignment="Stretch"
                                             Cursor="Hand"
                                             Margin="0,0,0,6">
-                                        <Border Background="#14FFFFFF" CornerRadius="8" Padding="9,7">
+                                        <Border Background="{DynamicResource GlassFillBrush}" CornerRadius="8" Padding="9,7">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*"/>
                                                     <ColumnDefinition Width="Auto"/>
                                                 </Grid.ColumnDefinitions>
                                                 <StackPanel>
-                                                    <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="Medium" Foreground="{StaticResource TextPrimaryBrush}"/>
-                                                    <TextBlock Text="{Binding NoteTitle}" FontSize="11" Foreground="{StaticResource TextMutedBrush}"/>
+                                                    <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                    <TextBlock Text="{Binding NoteTitle}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"/>
                                                 </StackPanel>
-                                                <TextBlock Grid.Column="1" Text="{Binding TimeBadgeText}" FontSize="11" Foreground="{StaticResource AccentOrangeLightBrush}" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding TimeBadgeText}" FontSize="11" Foreground="{DynamicResource AccentOrangeLightBrush}" VerticalAlignment="Center"/>
                                             </Grid>
                                         </Border>
                                     </Button>
@@ -235,7 +236,7 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                         <TextBlock Text="Yaklaşan hatırlatıcı bulunmuyor."
-                                   FontSize="12" Foreground="{StaticResource TextMutedBrush}"
+                                   FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
                                    Visibility="{Binding HasUpcomingReminders, Converter={StaticResource InverseBoolToVisibilityConverter}}"/>
                     </StackPanel>
                 </Border>

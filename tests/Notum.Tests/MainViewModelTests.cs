@@ -238,6 +238,75 @@ public class MainViewModelTests : IDisposable
         Assert.Null(_vm.Workspace.SelectedNote);
     }
 
+    [Fact]
+    public async Task FutureCalendarDate_CreateNewNote_AutoCreatesReminder_AndSwitchesToWithReminders()
+    {
+        await _vm.InitializeAsync();
+        await _vm.OpenCalendarDateAsync(DateTime.Today.AddDays(10));
+        Assert.True(_vm.IsCalendarViewOpen);
+
+        int remindersBefore = _vm.Sidebar.RemindersCount;
+        var futureDate = DateTime.Today.AddDays(10);
+        await _vm.CalendarAgenda.SelectDateAndRefreshAsync(futureDate);
+        await _vm.CreateNewNoteForDateAsync(futureDate);
+
+        Assert.False(_vm.IsCalendarViewOpen);
+        Assert.Equal(NavigationFilter.WithReminders, _vm.Sidebar.ActiveFilter);
+        Assert.Equal("Hatırlatıcılı Notlar", _vm.StatsHeader.ViewTitle);
+        Assert.True(_vm.Workspace.IsEditorOpen);
+        Assert.Single(_vm.Workspace.Editor.Reminders, r => r.RemindAt.Date == futureDate);
+        Assert.True(_vm.Sidebar.RemindersCount >= remindersBefore + 1);
+
+        // Today / non-future date stays in normal AllNotes without creating an unsolicited reminder
+        await _vm.OpenCalendarDateAsync(DateTime.Today);
+        await _vm.CreateNewNoteForDateAsync(DateTime.Today);
+        Assert.Equal(NavigationFilter.AllNotes, _vm.Sidebar.ActiveFilter);
+        Assert.Empty(_vm.Workspace.Editor.Reminders);
+    }
+
+    [Fact]
+    public async Task NewNote_UsesGhostPlaceholderTitle_AndSavesFallbackIfEmpty()
+    {
+        await _vm.InitializeAsync();
+        await _vm.CreateNewNoteAsync();
+
+        var noteId = _vm.Workspace.Editor.CurrentNote!.Id;
+        // Ghost placeholder active in Editor.Title -> empty textbox so typing starts cleanly without prefix
+        Assert.Equal(string.Empty, _vm.Workspace.Editor.Title);
+
+        // Saving while empty preserves default placeholder title in DB
+        await _vm.SaveActiveNoteAsync();
+        var dbFallback = await _noteRepo.GetByIdAsync(noteId);
+        Assert.Equal(NoteEditorViewModel.DefaultNewNoteTitle, dbFallback?.Title);
+
+        // Typing first title saves exact user title
+        _vm.Workspace.Editor.Title = "Toplantı Özeti";
+        await _vm.SaveActiveNoteAsync();
+        var dbCustom = await _noteRepo.GetByIdAsync(noteId);
+        Assert.Equal("Toplantı Özeti", dbCustom?.Title);
+    }
+
+    [Fact]
+    public async Task AttachmentSizeLimit_DefaultsTo3Mb_AndRespectsSettingsUpdate()
+    {
+        await _vm.InitializeAsync();
+        await _vm.CreateNewNoteAsync();
+
+        var largeFile = Path.Combine(_tempDir, "large_doc.bin");
+        await File.WriteAllBytesAsync(largeFile, new byte[(int)(3.2 * 1024 * 1024)]);
+
+        // Under default 3 MB limit, attaching a 3.2 MB file must fail clearly
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            _vm.Workspace.Editor.AttachFileFromPathAsync(largeFile));
+
+        // Increase limit via Settings (e.g., 5 MB) and reload settings -> attachment now succeeds
+        await _vm.SettingsRepository.SetAsync("MaxAttachmentSizeMb", "5");
+        await _vm.LoadSettingsAsync();
+
+        await _vm.Workspace.Editor.AttachFileFromPathAsync(largeFile);
+        Assert.Single(_vm.Workspace.Editor.Attachments, a => a.FileName == "large_doc.bin");
+    }
+
     public void Dispose()
     {
         _autoSave.Dispose();

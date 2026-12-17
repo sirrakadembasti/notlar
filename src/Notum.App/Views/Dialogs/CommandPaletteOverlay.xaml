@@ -3,13 +3,13 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Name="Root"
              PreviewKeyDown="Root_OnPreviewKeyDown">
-    <Grid Background="#99050811" MouseLeftButtonDown="Backdrop_OnMouseLeftButtonDown">
+    <Grid Background="{DynamicResource BackdropOverlayBrush}" MouseLeftButtonDown="Backdrop_OnMouseLeftButtonDown">
         <Border Width="620"
                 MaxHeight="490"
                 VerticalAlignment="Top"
                 Margin="0,78,0,0"
-                Background="#F5111829"
-                BorderBrush="#4060A5FA"
+                Background="{DynamicResource BgPopupBrush}"
+                BorderBrush="{DynamicResource AccentBlueBorderBrush}"
                 BorderThickness="1"
                 CornerRadius="16"
                 Padding="16"
@@ -24,8 +24,8 @@
 
                 <!-- Search Input Bar -->
                 <Border Grid.Row="0"
-                        Background="#18FFFFFF"
-                        BorderBrush="{StaticResource BorderHoverBrush}"
+                        Background="{DynamicResource GlassFillBrush}"
+                        BorderBrush="{DynamicResource BorderHoverBrush}"
                         BorderThickness="1"
                         CornerRadius="11"
                         Padding="12,9"
@@ -39,7 +39,7 @@
 
                         <Path Grid.Column="0"
                               Data="{StaticResource IconSearch}"
-                              Stroke="{StaticResource AccentBlueLightBrush}"
+                              Stroke="{DynamicResource AccentBlueLightBrush}"
                               StrokeThickness="1.8"
                               Width="16" Height="16" Stretch="Uniform"
                               Margin="0,0,10,0"/>
@@ -47,20 +47,20 @@
                         <Grid Grid.Column="1" VerticalAlignment="Center">
                             <TextBlock Text="Not başlıklarında ve içeriklerinde ara..."
                                        FontSize="14"
-                                       Foreground="{StaticResource TextMutedBrush}"
+                                       Foreground="{DynamicResource TextMutedBrush}"
                                        IsHitTestVisible="False"
                                        Visibility="{Binding SearchQuery, Converter={StaticResource NullOrEmptyToVisibilityConverter}, ConverterParameter=Invert}"/>
                             <TextBox x:Name="SearchInputBox"
                                      Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}"
                                      Background="Transparent"
                                      BorderThickness="0"
-                                     Foreground="{StaticResource TextPrimaryBrush}"
-                                     CaretBrush="{StaticResource AccentBlueLightBrush}"
+                                     Foreground="{DynamicResource TextPrimaryBrush}"
+                                     CaretBrush="{DynamicResource AccentBlueLightBrush}"
                                      FontSize="14"/>
                         </Grid>
 
-                        <Border Grid.Column="2" Background="#1CFFFFFF" CornerRadius="6" Padding="7,2">
-                            <TextBlock Text="ESC" FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}"/>
+                        <Border Grid.Column="2" Background="{DynamicResource GlassFillBrush}" CornerRadius="6" Padding="7,2">
+                            <TextBlock Text="ESC" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
                         </Border>
                     </Grid>
                 </Border>
@@ -94,11 +94,11 @@
                                             </Border>
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="Bd" Property="Background" Value="#14FFFFFF"/>
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource GlassHoverBrush}"/>
                                                 </Trigger>
                                                 <Trigger Property="IsSelected" Value="True">
-                                                    <Setter TargetName="Bd" Property="Background" Value="#2E3B82F6"/>
-                                                    <Setter TargetName="Bd" Property="BorderBrush" Value="#6660A5FA"/>
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentBlueBgBrush}"/>
+                                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBlueBorderBrush}"/>
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
@@ -116,11 +116,11 @@
                                     <StackPanel Grid.Column="0">
                                         <TextBlock Text="{Binding Title}"
                                                    FontSize="13.5" FontWeight="SemiBold"
-                                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"
                                                    TextTrimming="CharacterEllipsis"/>
                                         <TextBlock Text="{Binding Excerpt}"
                                                    FontSize="11.5"
-                                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
                                                    TextTrimming="CharacterEllipsis"
                                                    Margin="0,2,0,0"/>
                                     </StackPanel>
@@ -131,7 +131,7 @@
                                             <TextBlock Text="{Binding NotebookName}" FontSize="11"
                                                        Foreground="{Binding NotebookColorHex, Converter={StaticResource HexToBrushConverter}}"/>
                                         </Border>
-                                        <TextBlock Text="{Binding FormattedUpdatedTime}" FontSize="11" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding FormattedUpdatedTime}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Grid>
                             </DataTemplate>
@@ -140,8 +140,8 @@
 
                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,26"
                                 Visibility="{Binding ShowEmptyState, Converter={StaticResource BoolToVisibilityConverter}}">
-                        <TextBlock Text="Eşleşen not bulunamadı" FontSize="13.5" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
-                        <TextBlock Text="Farklı bir anahtar kelime deneyin." FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" Margin="0,4,0,0" HorizontalAlignment="Center"/>
+                        <TextBlock Text="Eşleşen not bulunamadı" FontSize="13.5" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
+                        <TextBlock Text="Farklı bir anahtar kelime deneyin." FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,0" HorizontalAlignment="Center"/>
                     </StackPanel>
                 </Grid>
 
@@ -149,7 +149,7 @@
                 <Grid Grid.Row="2" Margin="2,10,2,0">
                     <TextBlock Text="↑↓ Gezin  •  Tıkla veya Enter ile aç  •  Esc ile kapat"
                                FontSize="11"
-                               Foreground="{StaticResource TextMutedBrush}"/>
+                               Foreground="{DynamicResource TextMutedBrush}"/>
                     <Button Content="Kapat"
                             Style="{StaticResource GlassPillButtonStyle}"
                             Command="{Binding CloseCommand}"

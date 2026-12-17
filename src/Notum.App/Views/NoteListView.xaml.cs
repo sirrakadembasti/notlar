@@ -53,10 +53,14 @@ public partial class NoteListView : UserControl
 
         if (_vm.ShowSplitView)
         {
-            ListCol.MinWidth = 230;
+            double availableWorkspace = ActualWidth > 0 ? Math.Max(0, ActualWidth - 44) : 960;
+            double targetListWidth = Math.Clamp(availableWorkspace - 8 - 480, 235, 315);
+
+            ListCol.MinWidth = 235;
             ListCol.MaxWidth = 315;
-            ListCol.Width = new GridLength(315);
+            ListCol.Width = new GridLength(targetListWidth);
             SplitterCol.Width = new GridLength(8);
+            EditorCol.MinWidth = 480;
             EditorCol.Width = new GridLength(1, GridUnitType.Star);
             EditorCol.MaxWidth = editorMaxWidth;
         }
@@ -66,6 +70,7 @@ public partial class NoteListView : UserControl
             ListCol.MaxWidth = double.PositiveInfinity;
             ListCol.Width = new GridLength(0);
             SplitterCol.Width = new GridLength(0);
+            EditorCol.MinWidth = 0;
             EditorCol.Width = new GridLength(1, GridUnitType.Star);
             EditorCol.MaxWidth = Math.Max(700, Math.Floor(screenWorkWidth * 0.65));
         }
@@ -75,6 +80,7 @@ public partial class NoteListView : UserControl
             ListCol.MaxWidth = Math.Max(900, Math.Floor(screenWorkWidth * 0.72));
             ListCol.Width = new GridLength(1, GridUnitType.Star);
             SplitterCol.Width = new GridLength(0);
+            EditorCol.MinWidth = 0;
             EditorCol.Width = new GridLength(0);
             EditorCol.MaxWidth = double.PositiveInfinity;
         }

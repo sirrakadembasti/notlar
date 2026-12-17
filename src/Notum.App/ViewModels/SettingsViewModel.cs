@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Data.Sqlite;
@@ -32,6 +33,7 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private double _editorFontSize = 14;
     [ObservableProperty] private string _selectedFontFamily = "Segoe UI Variable";
     [ObservableProperty] private int _autoSaveSeconds = 10;
+    [ObservableProperty] private int _maxAttachmentSizeMb = 3;
     [ObservableProperty] private ViewModeOptionItem _selectedDefaultViewMode;
     [ObservableProperty] private SortOptionItem _selectedDefaultSort;
 
@@ -168,6 +170,11 @@ public partial class SettingsViewModel : ObservableObject
             AutoSaveSeconds = Math.Clamp((int)Math.Round(delayMs / 1000.0), 5, 60);
         }
 
+        if (double.TryParse(all.GetValueOrDefault("MaxAttachmentSizeMb", "3"), NumberStyles.Float, CultureInfo.InvariantCulture, out var maxMb))
+        {
+            MaxAttachmentSizeMb = Math.Clamp((int)Math.Round(maxMb), 1, 100);
+        }
+
         if (Enum.TryParse<WorkspaceViewMode>(all.GetValueOrDefault("DefaultViewMode", "SplitEditor"), out var vmMode))
         {
             SelectedDefaultViewMode = ViewModeOptions.FirstOrDefault(v => v.Mode == vmMode) ?? ViewModeOptions[0];
@@ -232,10 +239,12 @@ public partial class SettingsViewModel : ObservableObject
     {
         var clampedSize = Math.Clamp(EditorFontSize, 10, 28);
         var clampedSec = Math.Clamp(AutoSaveSeconds, 5, 60);
+        var clampedMaxMb = Math.Clamp(MaxAttachmentSizeMb, 1, 100);
 
         await _settingsRepo.SetAsync("EditorFontSize", clampedSize.ToString("0.#", CultureInfo.InvariantCulture));
         await _settingsRepo.SetAsync("EditorFontFamily", SelectedFontFamily);
         await _settingsRepo.SetAsync("AutoSaveDelayMs", (clampedSec * 1000).ToString(CultureInfo.InvariantCulture));
+        await _settingsRepo.SetAsync("MaxAttachmentSizeMb", clampedMaxMb.ToString(CultureInfo.InvariantCulture));
         await _settingsRepo.SetAsync("DefaultViewMode", SelectedDefaultViewMode.Mode.ToString());
         await _settingsRepo.SetAsync("DefaultSortOption", SelectedDefaultSort.Option.ToString());
 
@@ -254,10 +263,10 @@ public partial class SettingsViewModel : ObservableObject
         BgPrimaryHex = "#0B101D";
         BgPanelHex = "#0E1525";
         BgSurfaceHex = "#131A2A";
-        AccentPrimaryHex = "#4F7BFF";
-        AccentSecondaryHex = "#9353FF";
+        AccentPrimaryHex = "#3662E8";
+        AccentSecondaryHex = "#7C3AED";
         TextPrimaryHex = "#F8FAFC";
-        TextSecondaryHex = "#94A3B8";
+        TextSecondaryHex = "#A8B7CC";
         IsLightTheme = false;
         SetSuccess("Yeni özel tema taslağı hazır.");
     }
@@ -271,6 +280,10 @@ public partial class SettingsViewModel : ObservableObject
             return;
         }
 
+        var bgPrimaryColor = ThemeService.ParseColorSafe(BgPrimaryHex, Color.FromRgb(0x0B, 0x10, 0x1D));
+        var autoIsLight = ThemeService.IsLightColor(bgPrimaryColor);
+        IsLightTheme = autoIsLight;
+
         var draft = new AppTheme
         {
             Id = EditingThemeId,
@@ -283,7 +296,7 @@ public partial class SettingsViewModel : ObservableObject
             AccentSecondaryHex = AccentSecondaryHex.Trim(),
             TextPrimaryHex = TextPrimaryHex.Trim(),
             TextSecondaryHex = TextSecondaryHex.Trim(),
-            IsLightTheme = IsLightTheme
+            IsLightTheme = autoIsLight
         };
 
         try

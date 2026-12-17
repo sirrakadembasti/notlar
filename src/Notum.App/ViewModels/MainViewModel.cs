@@ -19,6 +19,7 @@ public partial class MainViewModel : ObservableObject
     private readonly SettingsRepository _settingsRepo;
     private readonly ThemeRepository _themeRepo;
     private readonly AutoSaveService _autoSaveService;
+    private readonly AttachmentService _attachmentService;
 
     private bool _initialSettingsApplied;
 
@@ -72,6 +73,7 @@ public partial class MainViewModel : ObservableObject
         _settingsRepo = settingsRepo;
         _themeRepo = themeRepo;
         _autoSaveService = autoSaveService;
+        _attachmentService = attachmentService;
         ExportService = exportService;
 
         Sidebar = new SidebarViewModel();
@@ -184,9 +186,9 @@ public partial class MainViewModel : ObservableObject
         {
             await OpenNoteByIdAsync(noteId);
         };
-        CalendarAgenda.CreateNoteForDateRequested += async (_, _) =>
+        CalendarAgenda.CreateNoteForDateRequested += async (_, date) =>
         {
-            await CreateNewNoteAsync();
+            await CreateNewNoteForDateAsync(date);
         };
         CalendarAgenda.TogglePinRequested += async (_, note) =>
         {
@@ -341,6 +343,11 @@ public partial class MainViewModel : ObservableObject
             Workspace.Editor.EditorFontFamily = fontFamily;
         }
 
+        if (double.TryParse(all.GetValueOrDefault("MaxAttachmentSizeMb", "3"), NumberStyles.Float, CultureInfo.InvariantCulture, out var maxMb))
+        {
+            _attachmentService.UpdateMaxFileSizeMb(maxMb);
+        }
+
         if (!_initialSettingsApplied)
         {
             _initialSettingsApplied = true;
@@ -433,13 +440,49 @@ public partial class MainViewModel : ObservableObject
         }
 
         var created = await _noteRepo.CreateAsync(
-            "Yeni Not",
+            NoteEditorViewModel.DefaultNewNoteTitle,
             "",
             nbId,
             isPinned: Sidebar.ActiveFilter == NavigationFilter.Pinned,
             isFavorite: Sidebar.ActiveFilter == NavigationFilter.Favorites);
 
         await RefreshAllAsync(reloadEditor: false);
+        Workspace.SelectedNote = Workspace.Notes.FirstOrDefault(n => n.Id == created.Id) ?? created;
+        Workspace.IsEditorOpen = true;
+        await Workspace.Editor.LoadNoteAsync(created);
+        FocusEditorTitleRequested?.Invoke();
+    }
+
+    public async Task CreateNewNoteForDateAsync(DateTime targetDate)
+    {
+        if (targetDate.Date <= DateTime.Today)
+        {
+            await CreateNewNoteAsync();
+            return;
+        }
+
+        await _autoSaveService.FlushAsync();
+        IsCalendarViewOpen = false;
+
+        if (!string.IsNullOrWhiteSpace(Workspace.ActiveTagFilter))
+        {
+            Workspace.ActiveTagFilter = null;
+            Sidebar.ActiveTagFilter = string.Empty;
+        }
+
+        var created = await _noteRepo.CreateAsync(NoteEditorViewModel.DefaultNewNoteTitle, "");
+        await _reminderRepo.CreateAsync(
+            created.Id,
+            $"Planlı Hatırlatıcı ({targetDate:dd.MM.yyyy})",
+            targetDate.Date.AddHours(9));
+
+        Sidebar.SelectedNotebook = null;
+        Sidebar.ActiveFilter = NavigationFilter.WithReminders;
+        Workspace.IsArchiveView = false;
+        StatsHeader.UpdateHeader(NavigationFilter.WithReminders, null);
+
+        await RefreshAllAsync(reloadEditor: false);
+        await RefreshNotificationsAsync();
         Workspace.SelectedNote = Workspace.Notes.FirstOrDefault(n => n.Id == created.Id) ?? created;
         Workspace.IsEditorOpen = true;
         await Workspace.Editor.LoadNoteAsync(created);

@@ -79,13 +79,13 @@ public partial class ReminderDialog : Window
                 Background = isSelected
                     ? (Brush)FindResource("AccentBlueBgBrush")
                     : isToday
-                        ? new SolidColorBrush(Color.FromArgb(0x1E, 0x60, 0xA5, 0xFA))
+                        ? (Brush)FindResource("GlassFillBrush")
                         : Brushes.Transparent,
                 BorderThickness = new Thickness(1),
                 BorderBrush = isSelected
                     ? (Brush)FindResource("AccentBlueLightBrush")
                     : isToday
-                        ? new SolidColorBrush(Color.FromArgb(0x66, 0x60, 0xA5, 0xFA))
+                        ? (Brush)FindResource("AccentBlueBorderBrush")
                         : Brushes.Transparent
             };
 

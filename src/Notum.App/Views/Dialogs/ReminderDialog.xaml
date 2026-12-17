@@ -9,21 +9,21 @@
         Background="Transparent"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize">
-    <Border Background="{StaticResource BgPanelBrush}"
-            BorderBrush="{StaticResource BorderHoverBrush}"
+    <Border Background="{DynamicResource BgPanelBrush}"
+            BorderBrush="{DynamicResource BorderHoverBrush}"
             BorderThickness="1"
             CornerRadius="16"
             Padding="22">
         <StackPanel>
             <TextBlock Text="Zamanlı Hatırlatıcı / Alarm Ekle"
                        FontSize="17" FontWeight="SemiBold"
-                       Foreground="{StaticResource TextPrimaryBrush}"
+                       Foreground="{DynamicResource TextPrimaryBrush}"
                        Margin="0,0,0,12"/>
 
-            <TextBlock Text="Hatırlatıcı Başlığı" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,5"/>
+            <TextBlock Text="Hatırlatıcı Başlığı" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,5"/>
             <TextBox x:Name="TitleBox" Style="{StaticResource GlassTextBoxStyle}" Margin="0,0,0,12"/>
 
-            <TextBlock Text="Hızlı Zaman Seçimi" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6"/>
+            <TextBlock Text="Hızlı Zaman Seçimi" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6"/>
             <WrapPanel Orientation="Horizontal" Margin="0,0,0,14">
                 <Button Content="+30 dk" Style="{StaticResource GlassPillButtonStyle}" Click="Preset30Min_OnClick" Margin="0,0,6,6"/>
                 <Button Content="+1 Saat" Style="{StaticResource GlassPillButtonStyle}" Click="Preset1Hour_OnClick" Margin="0,0,6,6"/>
@@ -42,8 +42,8 @@
 
                 <!-- Left: Dark Visual Monthly Calendar -->
                 <Border Grid.Column="0"
-                        Background="{StaticResource BgSurfaceBrush}"
-                        BorderBrush="{StaticResource BorderCardBrush}"
+                        Background="{DynamicResource BgSurfaceBrush}"
+                        BorderBrush="{DynamicResource BorderCardBrush}"
                         BorderThickness="1"
                         CornerRadius="12"
                         Padding="10">
@@ -54,7 +54,7 @@
                             </Button>
                             <TextBlock x:Name="MonthTitleText"
                                        FontSize="12.5" FontWeight="SemiBold"
-                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             <Button Style="{StaticResource GlassIconButtonStyle}" Click="NextMonth_OnClick" HorizontalAlignment="Right" Padding="6,2">
                                 <TextBlock Text="›" FontSize="14" FontWeight="Bold"/>
@@ -62,13 +62,13 @@
                         </Grid>
 
                         <UniformGrid Columns="7" Margin="0,0,0,4">
-                            <TextBlock Text="Pt" FontSize="10" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Sa" FontSize="10" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Ça" FontSize="10" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Pe" FontSize="10" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Cu" FontSize="10" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Ct" FontSize="10" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Pz" FontSize="10" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Pt" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Sa" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Ça" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Pe" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Cu" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Ct" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Pz" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
                         </UniformGrid>
 
                         <UniformGrid x:Name="CalendarGrid" Columns="7" Rows="6"/>
@@ -77,13 +77,13 @@
 
                 <!-- Right: Hour & Minute Stepper + Quick Time Chips -->
                 <Border Grid.Column="2"
-                        Background="{StaticResource BgSurfaceBrush}"
-                        BorderBrush="{StaticResource BorderCardBrush}"
+                        Background="{DynamicResource BgSurfaceBrush}"
+                        BorderBrush="{DynamicResource BorderCardBrush}"
                         BorderThickness="1"
                         CornerRadius="12"
                         Padding="12">
                     <StackPanel>
-                        <TextBlock Text="Saat &amp; Dakika" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,10"/>
+                        <TextBlock Text="Saat &amp; Dakika" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,10"/>
 
                         <Grid Margin="0,0,0,10">
                             <Grid.ColumnDefinitions>
@@ -108,7 +108,7 @@
                             </StackPanel>
 
                             <TextBlock Grid.Column="1" Text=":" FontSize="20" FontWeight="Bold"
-                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
                                        VerticalAlignment="Center" Margin="6,0"/>
 
                             <!-- Minute Stepper -->
@@ -127,7 +127,7 @@
                             </StackPanel>
                         </Grid>
 
-                        <TextBlock Text="Hızlı Saatler" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,5"/>
+                        <TextBlock Text="Hızlı Saatler" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,5"/>
                         <WrapPanel Orientation="Horizontal">
                             <Button Content="09:00" Style="{StaticResource GlassPillButtonStyle}" Click="QuickTime_OnClick" Tag="09:00" Padding="7,3" Margin="0,0,4,4"/>
                             <Button Content="12:00" Style="{StaticResource GlassPillButtonStyle}" Click="QuickTime_OnClick" Tag="12:00" Padding="7,3" Margin="0,0,4,4"/>
@@ -140,20 +140,20 @@
             </Grid>
 
             <!-- Live Turkish Summary Banner -->
-            <Border Background="#183B82F6"
-                    BorderBrush="#4060A5FA"
+            <Border Background="{DynamicResource AccentBlueBgBrush}"
+                    BorderBrush="{DynamicResource AccentBlueBorderBrush}"
                     BorderThickness="1"
                     CornerRadius="10"
                     Padding="12,8"
                     Margin="0,0,0,8">
                 <TextBlock x:Name="SummaryText"
                            FontSize="12" FontWeight="Medium"
-                           Foreground="{StaticResource AccentBlueLightBrush}"/>
+                           Foreground="{DynamicResource AccentBlueLightBrush}"/>
             </Border>
 
             <TextBlock x:Name="ErrorText"
                        FontSize="11.5"
-                       Foreground="{StaticResource AccentRedLightBrush}"
+                       Foreground="{DynamicResource AccentRedLightBrush}"
                        Visibility="Collapsed"
                        Margin="0,0,0,8"/>
 

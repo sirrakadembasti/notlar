@@ -1,16 +1,16 @@
 # Notum — Yaz. Düzenle. Hatırla.
 
-**Notum**, Windows için **.NET 9 WPF** ve yerel **SQLite (FTS5)** altyapısıyla geliştirilmiş modern koyu cam (glassmorphism) tasarımlı bir masaüstü not alma ve kişisel ajanda uygulamasıdır.
+**Notum**, Windows için **.NET 9 WPF** ve yerel **SQLite (FTS5)** altyapısıyla geliştirilmiş cam efektli (glassmorphism) ve tam canlı temalı bir masaüstü not alma ve kişisel ajanda uygulamasıdır.
 
 ## Öne Çıkan Özellikler
 
-- **Önizlemeli & Kartlı Görünüm:** Açılışta varsayılan olarak gelen **Önizlemeli Görünüm** (sol not listesi + sağ editör) ve 2 sütunlu duyarlı **Kart Görünümü** arasında tek tıkla geçiş.
-- **Akıllı Kayıt Akışı:** Değişikliklerden **10 saniye** sonra alt durum çubuğunda canlı geri sayımla otomatik kayıt; editör üst araç çubuğunda ise anlık **Kaydet** (`Ctrl + S`) butonu.
+- **Önizlemeli & Kartlı Görünüm:** Açılışta varsayılan olarak gelen **Önizlemeli Görünüm** (sol not listesi + sağ editör) ve 2 sütunlu duyarlı **Kart Görünümü** arasında tek tıkla geçiş; dar pencere boyutlarında tek satır kalan kırılmaz editör üst çubuğu.
+- **Akıllı Kayıt & Başlık Deneyimi:** Tıklama veya ilk tuş vuruşunda otomatik temizlenen **`Yeni Not Başlığı`** hayalet başlık alanı, değişikliklerden **10 saniye** sonra alt durum çubuğunda canlı geri sayımlı otomatik kayıt ve editörde anlık **Kaydet** (`Ctrl + S`) butonu.
 - **Klasör ve Etiket Yönetimi:** Renkli klasörler, sabitlenenler, favoriler, arşiv / çöp kutusu görünümleri ve sol panelden tek tıkla etiket filtreleme.
-- **Takvim & Ajanda + Hatırlatıcılar:** Aylık takvim üzerinden not ve hatırlatıcıları inceleme, görsel tarih/saat seçici ile zamanlı alarm ekleme ve üst bildirim zili üzerinden yaklaşan hatırlatıcıları takip etme.
-- **Zengin Editör Desteği:** Başlık, kalın/italik, kod bloğu, alıntı, etkileşimli kontrol listeleri (checklist) ve dosya ekleri.
+- **Takvim & Ajanda + Otomatik Hatırlatıcılar:** Aylık takvim üzerinden not ve hatırlatıcıları inceleme, ileri tarihli bir günde `+ Yeni Not` tıklandığında otomatik hatırlatıcı oluşturup **Hatırlatıcılı Notlar** moduna geçme ve görsel tarih/saat seçici ile zamanlı alarm ekleme.
+- **Zengin Editör & Dosya Eki Sınırı:** Başlık, kalın/italik, kod bloğu, alıntı, etkileşimli kontrol listeleri (checklist) ve varsayılan **3 MB** dosya boyutu limitine sahip ekleme desteği (limit **Ayarlar** içinden değiştirilebilir).
 - **Anlık Arama (`Ctrl + K`):** SQLite FTS5 destekli komut paleti ile tüm not başlık ve içeriklerinde hızlı arama.
-- **Gelişmiş Ayarlar & Canlı Temalar:** 4 sekmeli ayarlar penceresi üzerinden yazı tipi/boyutu, varsayılan görünüm/sıralama, yerleşik/özel tema CRUD, klasör CRUD ve etiket CRUD yönetimi.
+- **8 Yerleşik Canlı Tema & Gelişmiş Ayarlar:** `DynamicResource` ve WCAG AA kontrast uyumlu **Gece Modu**, **Gündüz Modu**, **Sıcak Kağıt**, **Zümrüt Orman**, **Nord**, **Catppuccin Mocha**, **Kızıl Gece** ve **Saf Minimal** temaları; ayrıca özel tema CRUD, canlı önizleme, yazı tipi/boyutu, otomatik kayıt, dosya eki boyutu limiti, klasör CRUD ve etiket CRUD yönetimi.
 - **Yedekleme & Dışa Aktarım:** Notları veya tüm arşivi **Markdown**, **PDF** ve **JSON** formatında dışa aktarma ve JSON yedekten geri yükleme.
 
 ## Klavye Kısayolları
@@ -42,8 +42,8 @@ dotnet test
 ## Proje Yapısı
 
 - `Notum.csproj` — Ana dizinden `dotnet build`, `dotnet run` ve `dotnet test` komutlarını yönlendiren kök proje dosyası.
-- `src/Notum.App/` — .NET 9 WPF masaüstü uygulaması (ViewModel, View, SQLite veri katmanı ve servisler).
-- `tests/Notum.Tests/` — xUnit birim ve STA WPF UI doğrulama testleri.
+- `src/Notum.App/` — .NET 9 WPF masaüstü uygulaması (ViewModel, View, `ThemeService`, SQLite veri katmanı ve servisler).
+- `tests/Notum.Tests/` — 43 adet xUnit birim, WCAG AA kontrast ve STA WPF arayüz doğrulama testi.
 
 ## Veri Saklama
 

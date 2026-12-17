@@ -46,55 +46,103 @@ public class DatabaseInitializer
             INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES ('Migration_DefaultViewSplitV1', '1');
             INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES ('DefaultSortOption', 'LastModifiedDesc');
             INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES ('ActiveThemeId', '1');
+            INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES ('MaxAttachmentSizeMb', '3');
             """;
         cmd.ExecuteNonQuery();
     }
 
     private static void SeedThemesIfEmpty(SqliteConnection conn)
     {
-        using var check = conn.CreateCommand();
-        check.CommandText = "SELECT COUNT(*) FROM AppThemes;";
-        if (Convert.ToInt64(check.ExecuteScalar()) > 0)
+        var now = DateTime.Now.ToString("O");
+        (string Name, string LegacyName, string Bg1, string BgPanel, string BgSurface, string Acc1, string Acc2, string Txt1, string Txt2, int IsLight)[] themes =
+        [
+            ("Gece Modu", "Gece Aurora", "#0B101D", "#0E1525", "#131A2A", "#3662E8", "#7C3AED", "#F8FAFC", "#A8B7CC", 0),
+            ("Gündüz Modu", "Açık Cam", "#F4F7FB", "#E9EFF7", "#FFFFFF", "#2563EB", "#4F46E5", "#0F172A", "#475569", 1),
+            ("Sıcak Kağıt", "Sıcak Kağıt", "#FBF8F3", "#F1EAE0", "#FFFDF9", "#B85332", "#9A3412", "#2C2A29", "#5E554D", 1),
+            ("Zümrüt Orman", "Zümrüt Orman", "#0B1914", "#0F231C", "#153027", "#10B981", "#0D9488", "#ECFDF5", "#A7D3C0", 0),
+            ("Nord", "Nordik Mavi", "#242933", "#292F3B", "#2E3440", "#88C0D0", "#81A1C1", "#ECEFF4", "#BAC5D6", 0),
+            ("Catppuccin Mocha", "Catppuccin Mocha", "#181825", "#1E1E2E", "#26263A", "#CBA6F7", "#B4BEFE", "#E2E8FA", "#B0B7D0", 0),
+            ("Kızıl Gece", "Kızıl Gece", "#170D14", "#21121C", "#2C1825", "#E11D48", "#BE123C", "#FFF1F2", "#E2B4C2", 0),
+            ("Saf Minimal", "Saf Minimal", "#F8FAFC", "#EFEFEF", "#FFFFFF", "#334155", "#1E293B", "#0F172A", "#475569", 1)
+        ];
+
+        using var checkMig = conn.CreateCommand();
+        checkMig.CommandText = "SELECT COUNT(*) FROM AppSettings WHERE Key = 'Migration_ThemesV2';";
+        bool alreadyMigrated = Convert.ToInt64(checkMig.ExecuteScalar()) > 0;
+
+        using var countCmd = conn.CreateCommand();
+        countCmd.CommandText = "SELECT COUNT(*) FROM AppThemes;";
+        bool isEmpty = Convert.ToInt64(countCmd.ExecuteScalar()) == 0;
+
+        if (!isEmpty && alreadyMigrated)
         {
             return;
         }
 
-        var now = DateTime.Now.ToString("O");
-        (string Name, string Bg1, string BgPanel, string BgSurface, string Acc1, string Acc2, string Txt1, string Txt2, int IsLight)[] themes =
-        [
-            ("Gece Aurora", "#0B101D", "#0E1525", "#131A2A", "#4F7BFF", "#9353FF", "#F8FAFC", "#94A3B8", 0),
-            ("Zümrüt Orman", "#071412", "#0B1D1A", "#102824", "#10B981", "#06B6D4", "#ECFDF5", "#94A3B8", 0),
-            ("Kızıl Gece", "#140B10", "#1D1018", "#261621", "#F43F5E", "#F59E0B", "#FFF1F2", "#CBD5E1", 0),
-            ("Nordik Mavi", "#0F172A", "#152036", "#1E293B", "#38BDF8", "#818CF8", "#F1F5F9", "#94A3B8", 0),
-            ("Açık Cam", "#EEF2F7", "#FFFFFF", "#F8FAFC", "#2563EB", "#7C3AED", "#0F172A", "#475569", 1)
-        ];
-
         using var tx = conn.BeginTransaction();
         foreach (var t in themes)
         {
-            using var cmd = conn.CreateCommand();
-            cmd.Transaction = tx;
-            cmd.CommandText = """
-                INSERT INTO AppThemes (
-                    Name, IsBuiltIn, BgPrimaryHex, BgPanelHex, BgSurfaceHex,
-                    AccentPrimaryHex, AccentSecondaryHex, TextPrimaryHex, TextSecondaryHex,
-                    IsLightTheme, CreatedAt, UpdatedAt
-                ) VALUES (
-                    $name, 1, $bg1, $bp, $bs, $a1, $a2, $t1, $t2, $light, $now, $now
-                );
+            using var updateCmd = conn.CreateCommand();
+            updateCmd.Transaction = tx;
+            updateCmd.CommandText = """
+                UPDATE AppThemes
+                SET Name = $name,
+                    BgPrimaryHex = $bg1,
+                    BgPanelHex = $bp,
+                    BgSurfaceHex = $bs,
+                    AccentPrimaryHex = $a1,
+                    AccentSecondaryHex = $a2,
+                    TextPrimaryHex = $t1,
+                    TextSecondaryHex = $t2,
+                    IsLightTheme = $light,
+                    UpdatedAt = $now
+                WHERE IsBuiltIn = 1 AND (Name = $name OR Name = $legacy);
                 """;
-            cmd.Parameters.AddWithValue("$name", t.Name);
-            cmd.Parameters.AddWithValue("$bg1", t.Bg1);
-            cmd.Parameters.AddWithValue("$bp", t.BgPanel);
-            cmd.Parameters.AddWithValue("$bs", t.BgSurface);
-            cmd.Parameters.AddWithValue("$a1", t.Acc1);
-            cmd.Parameters.AddWithValue("$a2", t.Acc2);
-            cmd.Parameters.AddWithValue("$t1", t.Txt1);
-            cmd.Parameters.AddWithValue("$t2", t.Txt2);
-            cmd.Parameters.AddWithValue("$light", t.IsLight);
-            cmd.Parameters.AddWithValue("$now", now);
-            cmd.ExecuteNonQuery();
+            updateCmd.Parameters.AddWithValue("$name", t.Name);
+            updateCmd.Parameters.AddWithValue("$legacy", t.LegacyName);
+            updateCmd.Parameters.AddWithValue("$bg1", t.Bg1);
+            updateCmd.Parameters.AddWithValue("$bp", t.BgPanel);
+            updateCmd.Parameters.AddWithValue("$bs", t.BgSurface);
+            updateCmd.Parameters.AddWithValue("$a1", t.Acc1);
+            updateCmd.Parameters.AddWithValue("$a2", t.Acc2);
+            updateCmd.Parameters.AddWithValue("$t1", t.Txt1);
+            updateCmd.Parameters.AddWithValue("$t2", t.Txt2);
+            updateCmd.Parameters.AddWithValue("$light", t.IsLight);
+            updateCmd.Parameters.AddWithValue("$now", now);
+            int affected = updateCmd.ExecuteNonQuery();
+
+            if (affected == 0)
+            {
+                using var insertCmd = conn.CreateCommand();
+                insertCmd.Transaction = tx;
+                insertCmd.CommandText = """
+                    INSERT OR IGNORE INTO AppThemes (
+                        Name, IsBuiltIn, BgPrimaryHex, BgPanelHex, BgSurfaceHex,
+                        AccentPrimaryHex, AccentSecondaryHex, TextPrimaryHex, TextSecondaryHex,
+                        IsLightTheme, CreatedAt, UpdatedAt
+                    ) VALUES (
+                        $name, 1, $bg1, $bp, $bs, $a1, $a2, $t1, $t2, $light, $now, $now
+                    );
+                    """;
+                insertCmd.Parameters.AddWithValue("$name", t.Name);
+                insertCmd.Parameters.AddWithValue("$bg1", t.Bg1);
+                insertCmd.Parameters.AddWithValue("$bp", t.BgPanel);
+                insertCmd.Parameters.AddWithValue("$bs", t.BgSurface);
+                insertCmd.Parameters.AddWithValue("$a1", t.Acc1);
+                insertCmd.Parameters.AddWithValue("$a2", t.Acc2);
+                insertCmd.Parameters.AddWithValue("$t1", t.Txt1);
+                insertCmd.Parameters.AddWithValue("$t2", t.Txt2);
+                insertCmd.Parameters.AddWithValue("$light", t.IsLight);
+                insertCmd.Parameters.AddWithValue("$now", now);
+                insertCmd.ExecuteNonQuery();
+            }
         }
+
+        using var markCmd = conn.CreateCommand();
+        markCmd.Transaction = tx;
+        markCmd.CommandText = "INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES ('Migration_ThemesV2', '1');";
+        markCmd.ExecuteNonQuery();
+
         tx.Commit();
     }
 
@@ -246,7 +294,8 @@ public class DatabaseInitializer
             ["EditorFontFamily"] = "Segoe UI Variable",
             ["DefaultViewMode"] = "SplitEditor",
             ["DefaultSortOption"] = "LastModifiedDesc",
-            ["ActiveThemeId"] = "1"
+            ["ActiveThemeId"] = "1",
+            ["MaxAttachmentSizeMb"] = "3"
         };
 
         foreach (var kv in settings)

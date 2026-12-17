@@ -9,28 +9,28 @@
         Background="Transparent"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize">
-    <Border Background="#F7101727"
-            BorderBrush="{StaticResource BorderHoverBrush}"
+    <Border Background="{DynamicResource BgPopupBrush}"
+            BorderBrush="{DynamicResource BorderHoverBrush}"
             BorderThickness="1"
             CornerRadius="16"
             Padding="22">
         <StackPanel>
             <TextBlock Text="Yedekle / Dışa Aktar"
                        FontSize="18" FontWeight="SemiBold"
-                       Foreground="{StaticResource TextPrimaryBrush}"
+                       Foreground="{DynamicResource TextPrimaryBrush}"
                        Margin="0,0,0,4"/>
             <TextBlock Text="Notlarınızı Markdown, PDF veya tam JSON yedeği olarak kaydedin."
                        FontSize="12"
-                       Foreground="{StaticResource TextSecondaryBrush}"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
                        Margin="0,0,0,16"/>
 
-            <TextBlock Text="Kapsam" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6"/>
+            <TextBlock Text="Kapsam" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6"/>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
-                <RadioButton x:Name="ScopeAllRadio" Content="Tüm Notlar" IsChecked="True" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,20,0"/>
-                <RadioButton x:Name="ScopeSelectedRadio" Content="Sadece Seçili Not" Foreground="{StaticResource TextPrimaryBrush}"/>
+                <RadioButton x:Name="ScopeAllRadio" Content="Tüm Notlar" IsChecked="True" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,20,0"/>
+                <RadioButton x:Name="ScopeSelectedRadio" Content="Sadece Seçili Not" Foreground="{DynamicResource TextPrimaryBrush}"/>
             </StackPanel>
 
-            <TextBlock Text="Dışa Aktarım Formatı" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8"/>
+            <TextBlock Text="Dışa Aktarım Formatı" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,8"/>
             <Grid Margin="0,0,0,14">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -43,26 +43,26 @@
                 <Button Grid.Column="0" Style="{StaticResource GlassPillButtonStyle}" Click="ExportMarkdown_OnClick" Padding="10,12">
                     <StackPanel>
                         <TextBlock Text="Markdown" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                        <TextBlock Text=".md dosya" FontSize="11" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                        <TextBlock Text=".md dosya" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
                     </StackPanel>
                 </Button>
 
                 <Button Grid.Column="2" Style="{StaticResource GlassPillButtonStyle}" Click="ExportPdf_OnClick" Padding="10,12">
                     <StackPanel>
                         <TextBlock Text="PDF Belge" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                        <TextBlock Text=".pdf dosya" FontSize="11" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                        <TextBlock Text=".pdf dosya" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
                     </StackPanel>
                 </Button>
 
                 <Button Grid.Column="4" Style="{StaticResource GlassPillButtonStyle}" Click="ExportJson_OnClick" Padding="10,12">
                     <StackPanel>
                         <TextBlock Text="JSON Yedek" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                        <TextBlock Text=".json arşiv" FontSize="11" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                        <TextBlock Text=".json arşiv" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
                     </StackPanel>
                 </Button>
             </Grid>
 
-            <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,2,0,12"/>
+            <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="0,2,0,12"/>
 
             <Button Style="{StaticResource GlassPillButtonStyle}" Click="ImportJson_OnClick" HorizontalAlignment="Left" Padding="14,8">
                 <TextBlock Text="JSON Yedeğinden Geri Yükle..."/>
@@ -70,7 +70,7 @@
 
             <TextBlock x:Name="StatusText"
                        FontSize="12"
-                       Foreground="{StaticResource AccentGreenLightBrush}"
+                       Foreground="{DynamicResource AccentGreenLightBrush}"
                        Margin="0,10,0,0"
                        TextWrapping="Wrap"/>
 

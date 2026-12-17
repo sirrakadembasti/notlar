@@ -138,6 +138,13 @@ public partial class MainWindow : Window
     public void UpdateWindowSizeConstraints()
     {
         var (workW, workH) = GetCurrentWorkAreaDips();
+
+        double targetMinWidth = Math.Min(1080.0, Math.Max(960.0, workW - 40));
+        if (Math.Abs(MinWidth - targetMinWidth) > 0.5)
+        {
+            MinWidth = targetMinWidth;
+        }
+
         double normalMaxWidth = CalculateNormalMaxWidth(workW);
 
         double requiredHeight = Math.Ceiling(52 + 2 + LeftSidebar.CalculateMinimumNoScrollHeight());
@@ -156,6 +163,10 @@ public partial class MainWindow : Window
         else
         {
             MaxWidth = normalMaxWidth;
+            if (Width < targetMinWidth)
+            {
+                Width = targetMinWidth;
+            }
             if (Width > normalMaxWidth)
             {
                 Width = normalMaxWidth;

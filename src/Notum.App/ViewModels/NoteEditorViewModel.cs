@@ -10,6 +10,13 @@ namespace Notum.App.ViewModels;
 
 public partial class NoteEditorViewModel : ObservableObject
 {
+    public const string DefaultNewNoteTitle = "Yeni Not Başlığı";
+
+    public static bool IsDefaultPlaceholderTitle(string? title) =>
+        string.IsNullOrWhiteSpace(title)
+        || string.Equals(title.Trim(), DefaultNewNoteTitle, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(title.Trim(), "Yeni Not", StringComparison.OrdinalIgnoreCase);
+
     public static readonly Notebook NoneNotebook = new()
     {
         Id = 0,
@@ -179,7 +186,7 @@ public partial class NoteEditorViewModel : ObservableObject
             if (myVersion != _loadVersion) return;
 
             CurrentNote = fresh;
-            Title = fresh.Title;
+            Title = IsDefaultPlaceholderTitle(fresh.Title) ? string.Empty : fresh.Title;
             Content = fresh.Content;
             SelectedNotebook = fresh.NotebookId.HasValue
                 ? AvailableNotebooks.FirstOrDefault(n => n.Id == fresh.NotebookId.Value) ?? NoneNotebook
@@ -223,6 +230,21 @@ public partial class NoteEditorViewModel : ObservableObject
 
     partial void OnSelectedNotebookChanged(Notebook? value) => TriggerDebouncedSave();
 
+    public void ClearPlaceholderTitleSilently()
+    {
+        if (!IsDefaultPlaceholderTitle(Title)) return;
+        bool prev = _suppressAutoSave;
+        _suppressAutoSave = true;
+        try
+        {
+            Title = string.Empty;
+        }
+        finally
+        {
+            _suppressAutoSave = prev;
+        }
+    }
+
     private long? ResolveSelectedNotebookId() => SelectedNotebook?.Id > 0 ? SelectedNotebook.Id : null;
 
     private void RecalculateLiveMetrics(string markdown)
@@ -253,7 +275,7 @@ public partial class NoteEditorViewModel : ObservableObject
         if (_suppressAutoSave || CurrentNote is null || IsDeleted) return;
 
         var noteId = CurrentNote.Id;
-        var titleSnapshot = Title;
+        var titleSnapshot = string.IsNullOrWhiteSpace(Title) ? DefaultNewNoteTitle : Title.Trim();
         var contentSnapshot = Content;
         var notebookIdSnapshot = ResolveSelectedNotebookId();
 
@@ -290,7 +312,7 @@ public partial class NoteEditorViewModel : ObservableObject
         if (CurrentNote is null || IsDeleted) return;
 
         var noteId = CurrentNote.Id;
-        var titleSnapshot = Title;
+        var titleSnapshot = string.IsNullOrWhiteSpace(Title) ? DefaultNewNoteTitle : Title.Trim();
         var contentSnapshot = Content;
         var notebookIdSnapshot = ResolveSelectedNotebookId();
 

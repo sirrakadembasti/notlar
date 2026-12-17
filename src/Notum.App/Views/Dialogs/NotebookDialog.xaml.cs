@@ -47,7 +47,7 @@ public partial class NotebookDialog : Window
                 Tag = hex,
                 Background = (SolidColorBrush)new BrushConverter().ConvertFromString(hex)!,
                 BorderThickness = new Thickness(hex.Equals(SelectedColorHex, StringComparison.OrdinalIgnoreCase) ? 2.5 : 0),
-                BorderBrush = Brushes.White
+                BorderBrush = TryFindResource("TextPrimaryBrush") as Brush ?? Brushes.White
             };
             var template = new ControlTemplate(typeof(Button));
             var bd = new FrameworkElementFactory(typeof(Border));

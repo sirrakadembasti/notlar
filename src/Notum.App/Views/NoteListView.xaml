@@ -23,8 +23,8 @@
                 <TextBlock Text="Notlar" Style="{StaticResource SectionTitleStyle}" VerticalAlignment="Center"/>
 
                 <!-- Active Tag Filter Chip -->
-                <Border Background="#263B82F6"
-                        BorderBrush="#5560A5FA"
+                <Border Background="{DynamicResource AccentBlueBgBrush}"
+                        BorderBrush="{DynamicResource AccentBlueBorderBrush}"
                         BorderThickness="1"
                         CornerRadius="8"
                         Padding="8,3"
@@ -33,10 +33,10 @@
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="{Binding ActiveTagFilter, StringFormat='#{0}'}"
                                    FontSize="11.5" FontWeight="SemiBold"
-                                   Foreground="{StaticResource AccentBlueLightBrush}"/>
+                                   Foreground="{DynamicResource AccentBlueLightBrush}"/>
                         <Button Command="{Binding ClearTagFilterCommand}"
                                 Background="Transparent" BorderThickness="0"
-                                Foreground="{StaticResource TextSecondaryBrush}"
+                                Foreground="{DynamicResource TextSecondaryBrush}"
                                 Cursor="Hand" Margin="6,0,0,0">
                             <TextBlock Text="×" FontSize="12" FontWeight="Bold"/>
                         </Button>
@@ -55,8 +55,8 @@
                             <Style TargetType="Button" BasedOn="{StaticResource GlassPillButtonStyle}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding ArchiveSubFilter}" Value="Archived">
-                                        <Setter Property="Background" Value="#2E3B82F6"/>
-                                        <Setter Property="BorderBrush" Value="#6660A5FA"/>
+                                        <Setter Property="Background" Value="{DynamicResource AccentBlueBgBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBlueBorderBrush}"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -71,8 +71,8 @@
                             <Style TargetType="Button" BasedOn="{StaticResource GlassPillButtonStyle}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding ArchiveSubFilter}" Value="Trash">
-                                        <Setter Property="Background" Value="#2E3B82F6"/>
-                                        <Setter Property="BorderBrush" Value="#6660A5FA"/>
+                                        <Setter Property="Background" Value="{DynamicResource AccentBlueBgBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBlueBorderBrush}"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -83,15 +83,15 @@
                             Command="{Binding EmptyTrashCommand}"
                             Visibility="{Binding IsTrashTab, Converter={StaticResource BoolToVisibilityConverter}}"
                             Padding="10,4">
-                        <TextBlock Text="Çöpü Boşalt" FontSize="11.5" Foreground="{StaticResource AccentRedLightBrush}"/>
+                        <TextBlock Text="Çöpü Boşalt" FontSize="11.5" Foreground="{DynamicResource AccentRedLightBrush}"/>
                     </Button>
                 </StackPanel>
             </StackPanel>
 
             <!-- Right: 2 View Mode Icons (Kart / Önizlemeli) -->
             <Border Grid.Column="1"
-                    Background="#14FFFFFF"
-                    BorderBrush="{StaticResource DividerBrush}"
+                    Background="{DynamicResource GlassFillBrush}"
+                    BorderBrush="{DynamicResource DividerBrush}"
                     BorderThickness="1"
                     CornerRadius="9"
                     Padding="3">
@@ -106,7 +106,7 @@
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding ViewMode}" Value="Card">
                                         <Setter Property="Background" Value="#2E3B82F6"/>
-                                        <Setter Property="Foreground" Value="{StaticResource AccentBlueLightBrush}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource AccentBlueLightBrush}"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -127,7 +127,7 @@
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding ViewMode}" Value="SplitEditor">
                                         <Setter Property="Background" Value="#2E3B82F6"/>
-                                        <Setter Property="Foreground" Value="{StaticResource AccentBlueLightBrush}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource AccentBlueLightBrush}"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -237,18 +237,18 @@
                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
                             Visibility="{Binding HasNotes, Converter={StaticResource InverseBoolToVisibilityConverter}}">
                     <Path Data="{StaticResource IconAllNotes}"
-                          Stroke="{StaticResource TextMutedBrush}"
+                          Stroke="{DynamicResource TextMutedBrush}"
                           StrokeThickness="1.4"
                           Width="36" Height="36" Stretch="Uniform"
                           HorizontalAlignment="Center"
                           Margin="0,0,0,10"/>
                     <TextBlock Text="Bu görünümde henüz not yok"
                                FontSize="14" FontWeight="Medium"
-                               Foreground="{StaticResource TextSecondaryBrush}"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
                                HorizontalAlignment="Center"/>
                     <TextBlock Text="Aşağıdaki hızlı giriş çubuğundan veya + Yeni Not butonundan hemen başlayın."
                                FontSize="12"
-                               Foreground="{StaticResource TextMutedBrush}"
+                               Foreground="{DynamicResource TextMutedBrush}"
                                TextWrapping="Wrap"
                                TextAlignment="Center"
                                Margin="8,4,8,0"
@@ -274,8 +274,8 @@
 
         <!-- Row 2: Bottom Quick Add Input Bar (Hidden in Full Editor mode) -->
         <Border Grid.Row="2"
-                Background="{StaticResource BgSurfaceBrush}"
-                BorderBrush="{StaticResource BorderCardBrush}"
+                Background="{DynamicResource BgSurfaceBrush}"
+                BorderBrush="{DynamicResource BorderCardBrush}"
                 BorderThickness="1"
                 CornerRadius="12"
                 Padding="12,8"
@@ -290,7 +290,7 @@
 
                 <Path Grid.Column="0"
                       Data="{StaticResource IconPlus}"
-                      Stroke="{StaticResource TextMutedBrush}"
+                      Stroke="{DynamicResource TextMutedBrush}"
                       StrokeThickness="1.8"
                       Width="14" Height="14" Stretch="Uniform"
                       Margin="2,0,10,0"
@@ -299,7 +299,7 @@
                 <Grid Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock Text="Hızlı not al veya başlık yaz..."
                                FontSize="13.5"
-                               Foreground="{StaticResource TextMutedBrush}"
+                               Foreground="{DynamicResource TextMutedBrush}"
                                IsHitTestVisible="False"
                                VerticalAlignment="Center"
                                Visibility="{Binding QuickAddText, Converter={StaticResource NullOrEmptyToVisibilityConverter}, ConverterParameter=Invert}"/>
@@ -307,21 +307,21 @@
                              Text="{Binding QuickAddText, UpdateSourceTrigger=PropertyChanged}"
                              Background="Transparent"
                              BorderThickness="0"
-                             Foreground="{StaticResource TextPrimaryBrush}"
-                             CaretBrush="{StaticResource AccentBlueLightBrush}"
+                             Foreground="{DynamicResource TextPrimaryBrush}"
+                             CaretBrush="{DynamicResource AccentBlueLightBrush}"
                              FontSize="13.5"
                              VerticalAlignment="Center"
                              KeyDown="QuickAddBox_OnKeyDown"/>
                 </Grid>
 
                 <Border Grid.Column="2"
-                        Background="#18FFFFFF"
-                        BorderBrush="{StaticResource BorderSubtleBrush}"
+                        Background="{DynamicResource GlassFillBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
                         BorderThickness="1"
                         CornerRadius="6"
                         Padding="8,3"
                         VerticalAlignment="Center">
-                    <TextBlock Text="Ctrl + N" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <TextBlock Text="Ctrl + N" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 </Border>
             </Grid>
         </Border>
@@ -339,13 +339,13 @@
                          Margin="0,0,8,0"/>
                 <TextBlock Text="{Binding AutoSaveStatusText}"
                            FontSize="12"
-                           Foreground="{StaticResource TextSecondaryBrush}"/>
+                           Foreground="{DynamicResource TextSecondaryBrush}"/>
             </StackPanel>
 
             <TextBlock Grid.Column="1"
                        Text="{Binding StatusSummaryText}"
                        FontSize="12"
-                       Foreground="{StaticResource TextMutedBrush}"
+                       Foreground="{DynamicResource TextMutedBrush}"
                        VerticalAlignment="Center"/>
         </Grid>
     </Grid>

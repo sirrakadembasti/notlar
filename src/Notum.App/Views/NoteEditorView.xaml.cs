@@ -17,6 +17,24 @@ public partial class NoteEditorView : UserControl
         DataContextChanged += OnDataContextChanged;
     }
 
+    private void ClearPlaceholderIfPresent()
+    {
+        if (NoteEditorViewModel.IsDefaultPlaceholderTitle(TitleTextBox.Text))
+        {
+            _vm?.ClearPlaceholderTitleSilently();
+            if (!string.IsNullOrEmpty(TitleTextBox.Text))
+            {
+                TitleTextBox.Text = string.Empty;
+            }
+        }
+    }
+
+    private void TitleTextBox_OnGotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) => ClearPlaceholderIfPresent();
+
+    private void TitleTextBox_OnPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e) => ClearPlaceholderIfPresent();
+
+    private void TitleTextBox_OnPreviewTextInput(object sender, TextCompositionEventArgs e) => ClearPlaceholderIfPresent();
+
     public void FocusTitle()
     {
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
@@ -86,6 +104,10 @@ public partial class NoteEditorView : UserControl
                     await _vm.AttachFileFromPathAsync(file);
                 }
             }
+        }
+        catch (InvalidOperationException ex)
+        {
+            MessageBox.Show(ex.Message, "Dosya Boyutu Limiti", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         catch (Exception ex)
         {

@@ -5,7 +5,7 @@
              x:Name="Root">
     <UserControl.Resources>
         <Style x:Key="SidebarNavButtonStyle" TargetType="Button">
-            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="1"/>
@@ -27,13 +27,13 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#14FFFFFF"/>
-                                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource GlassHoverBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
                             </Trigger>
                             <Trigger Property="Tag" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource NavActiveBgBrush}"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#2D60A5FA"/>
-                                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource NavActiveBorderBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -42,14 +42,14 @@
         </Style>
 
         <Style x:Key="NavBadgeStyle" TargetType="Border">
-            <Setter Property="Background" Value="{StaticResource NavBadgeBgBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource NavBadgeBgBrush}"/>
             <Setter Property="CornerRadius" Value="7"/>
             <Setter Property="Padding" Value="7,2"/>
             <Setter Property="MinWidth" Value="24"/>
         </Style>
 
         <Style x:Key="DarkMenuItemStyle" TargetType="MenuItem">
-            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Padding" Value="10,6"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -61,7 +61,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsHighlighted" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#263B82F6"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentBlueBgBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -71,8 +71,8 @@
     </UserControl.Resources>
 
     <Border x:Name="SidebarRootBorder"
-            Background="{StaticResource BgPanelBrush}"
-            BorderBrush="{StaticResource DividerBrush}"
+            Background="{DynamicResource BgPanelBrush}"
+            BorderBrush="{DynamicResource DividerBrush}"
             BorderThickness="0,0,1,0"
             Padding="14,12,14,10">
         <Grid>
@@ -90,7 +90,7 @@
                     Margin="0,0,0,10">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                     <Path Data="{StaticResource IconPlus}"
-                          Stroke="{StaticResource TextPrimaryBrush}"
+                          Stroke="{DynamicResource AccentForegroundBrush}"
                           StrokeThickness="2"
                           Width="13" Height="13"
                           Stretch="Uniform"
@@ -120,7 +120,7 @@
                             <TextBlock Grid.Column="1" Text="Tüm Notlar" FontSize="13.5" FontWeight="Medium" VerticalAlignment="Center"/>
                             <Border Grid.Column="2" Style="{StaticResource NavBadgeStyle}">
                                 <TextBlock Text="{Binding AllNotesCount}" FontSize="11.5" FontWeight="SemiBold"
-                                           Foreground="{StaticResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
+                                           Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
                             </Border>
                         </Grid>
                     </Button>
@@ -141,7 +141,7 @@
                             <TextBlock Grid.Column="1" Text="Sabitlenenler" FontSize="13.5" FontWeight="Medium" VerticalAlignment="Center"/>
                             <Border Grid.Column="2" Style="{StaticResource NavBadgeStyle}">
                                 <TextBlock Text="{Binding PinnedCount}" FontSize="11.5" FontWeight="SemiBold"
-                                           Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
+                                           Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
                             </Border>
                         </Grid>
                     </Button>
@@ -163,7 +163,7 @@
                             <TextBlock Grid.Column="1" Text="Favoriler" FontSize="13.5" FontWeight="Medium" VerticalAlignment="Center"/>
                             <Border Grid.Column="2" Style="{StaticResource NavBadgeStyle}">
                                 <TextBlock Text="{Binding FavoritesCount}" FontSize="11.5" FontWeight="SemiBold"
-                                           Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
+                                           Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
                             </Border>
                         </Grid>
                     </Button>
@@ -185,7 +185,7 @@
                             <TextBlock Grid.Column="1" Text="Hatırlatıcılı Notlar" FontSize="13.5" FontWeight="Medium" VerticalAlignment="Center"/>
                             <Border Grid.Column="2" Style="{StaticResource NavBadgeStyle}">
                                 <TextBlock Text="{Binding RemindersCount}" FontSize="11.5" FontWeight="SemiBold"
-                                           Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
+                                           Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
                             </Border>
                         </Grid>
                     </Button>
@@ -223,12 +223,12 @@
                             <TextBlock Grid.Column="1" Text="Arşiv / Çöp Kutusu" FontSize="13.5" FontWeight="Medium" VerticalAlignment="Center"/>
                             <Border Grid.Column="2" Style="{StaticResource NavBadgeStyle}">
                                 <TextBlock Text="{Binding ArchiveTrashCount}" FontSize="11.5" FontWeight="SemiBold"
-                                           Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
+                                           Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
                             </Border>
                         </Grid>
                     </Button>
 
-                    <Border Height="1" Background="{StaticResource DividerBrush}" Margin="4,8,4,7"/>
+                    <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="4,8,4,7"/>
 
                     <!-- KLASÖRLER (+) -->
                     <Grid Margin="8,0,4,4">
@@ -241,7 +241,7 @@
                                 Padding="5"
                                 ToolTip="Yeni Klasör Ekle">
                             <Path Data="{StaticResource IconPlus}"
-                                  Stroke="{StaticResource TextSecondaryBrush}"
+                                  Stroke="{DynamicResource TextSecondaryBrush}"
                                   StrokeThickness="1.8"
                                   Width="12" Height="12" Stretch="Uniform"/>
                         </Button>
@@ -256,8 +256,8 @@
                                         HorizontalContentAlignment="Stretch"
                                         Margin="0,1">
                                     <Button.ContextMenu>
-                                        <ContextMenu Background="#F2121A2B"
-                                                     BorderBrush="{StaticResource BorderHoverBrush}"
+                                        <ContextMenu Background="{DynamicResource BgPopupBrush}"
+                                                     BorderBrush="{DynamicResource BorderHoverBrush}"
                                                      BorderThickness="1"
                                                      Padding="4"
                                                      ItemContainerStyle="{StaticResource DarkMenuItemStyle}">
@@ -288,19 +288,19 @@
                                                     <TextBlock Grid.Column="1"
                                                                Text="{Binding Name}"
                                                                FontSize="13"
-                                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}"
                                                                VerticalAlignment="Center"
                                                                TextTrimming="CharacterEllipsis"/>
                                                     <Border Grid.Column="2" Style="{StaticResource NavBadgeStyle}">
                                                         <TextBlock Text="{Binding NoteCount}" FontSize="11"
-                                                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                                                   Foreground="{DynamicResource TextSecondaryBrush}"
                                                                    HorizontalAlignment="Center"/>
                                                     </Border>
                                                 </Grid>
                                             </Border>
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="NbBd" Property="Background" Value="#14FFFFFF"/>
+                                                    <Setter TargetName="NbBd" Property="Background" Value="{DynamicResource GlassHoverBrush}"/>
                                                 </Trigger>
                                                 <DataTrigger Value="True">
                                                     <DataTrigger.Binding>
@@ -309,8 +309,8 @@
                                                             <Binding Path="DataContext.SelectedNotebook" RelativeSource="{RelativeSource AncestorType={x:Type views:SidebarView}}"/>
                                                         </MultiBinding>
                                                     </DataTrigger.Binding>
-                                                    <Setter TargetName="NbBd" Property="Background" Value="{StaticResource NavActiveBgBrush}"/>
-                                                    <Setter TargetName="NbBd" Property="BorderBrush" Value="#2D60A5FA"/>
+                                                    <Setter TargetName="NbBd" Property="Background" Value="{DynamicResource NavActiveBgBrush}"/>
+                                                    <Setter TargetName="NbBd" Property="BorderBrush" Value="{DynamicResource NavActiveBorderBrush}"/>
                                                 </DataTrigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
@@ -320,12 +320,12 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
 
-                    <Border Height="1" Background="{StaticResource DividerBrush}" Margin="4,8,4,8"/>
+                    <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="4,8,4,8"/>
 
                     <!-- ETİKET FİLTRESİ -->
                     <StackPanel Orientation="Horizontal" Margin="8,0,4,6">
                         <Path Data="{StaticResource IconTag}"
-                              Stroke="{StaticResource AccentPurpleLightBrush}"
+                              Stroke="{DynamicResource AccentPurpleLightBrush}"
                               StrokeThickness="1.6"
                               Width="12" Height="12" Stretch="Uniform"
                               Margin="0,0,7,0"/>
@@ -352,8 +352,8 @@
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
                                             <Border x:Name="Chip"
-                                                    Background="#14FFFFFF"
-                                                    BorderBrush="{StaticResource BorderCardBrush}"
+                                                    Background="{DynamicResource GlassFillBrush}"
+                                                    BorderBrush="{DynamicResource BorderCardBrush}"
                                                     BorderThickness="1"
                                                     CornerRadius="7"
                                                     Padding="7,3">
@@ -363,11 +363,11 @@
                                             </Border>
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="Chip" Property="Background" Value="#24FFFFFF"/>
+                                                    <Setter TargetName="Chip" Property="Background" Value="{DynamicResource GlassHoverBrush}"/>
                                                 </Trigger>
                                                 <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
-                                                    <Setter TargetName="Chip" Property="Background" Value="#2E3B82F6"/>
-                                                    <Setter TargetName="Chip" Property="BorderBrush" Value="#8860A5FA"/>
+                                                    <Setter TargetName="Chip" Property="Background" Value="{DynamicResource AccentBlueBgBrush}"/>
+                                                    <Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource AccentBlueBorderBrush}"/>
                                                 </DataTrigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
@@ -382,7 +382,7 @@
 
             <!-- Row 2: Pinned Bottom Actions (Ayarlar + Yedekle / Dışa Aktar + .NET 9 Footer) -->
             <StackPanel x:Name="SidebarBottomActions" Grid.Row="2" Margin="0,6,0,0">
-                <Border Height="1" Background="{StaticResource DividerBrush}" Margin="4,0,4,6"/>
+                <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="4,0,4,6"/>
 
                 <Button Command="{Binding OpenSettingsCommand}"
                         Cursor="Hand"
@@ -393,16 +393,16 @@
                             <Border x:Name="SetBd" Background="Transparent" CornerRadius="9" Padding="8,5.5">
                                 <StackPanel Orientation="Horizontal">
                                     <Path Data="{StaticResource IconSettings}"
-                                          Stroke="{StaticResource TextSecondaryBrush}"
+                                          Stroke="{DynamicResource TextSecondaryBrush}"
                                           StrokeThickness="1.6"
                                           Width="14" Height="14" Stretch="Uniform"
                                           Margin="0,0,10,0"/>
-                                    <TextBlock Text="Ayarlar" FontSize="12.5" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                    <TextBlock Text="Ayarlar" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                 </StackPanel>
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="SetBd" Property="Background" Value="#14FFFFFF"/>
+                                    <Setter TargetName="SetBd" Property="Background" Value="{DynamicResource GlassHoverBrush}"/>
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
@@ -415,13 +415,13 @@
                         Margin="0,0,0,8">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                         <Path Data="{StaticResource IconExport}"
-                              Stroke="{StaticResource TextPrimaryBrush}"
+                              Stroke="{DynamicResource AccentForegroundBrush}"
                               StrokeThickness="1.8"
                               Width="13" Height="13" Stretch="Uniform"
                               Margin="0,0,7,0"/>
                         <TextBlock Text="Yedekle / Dışa Aktar" FontSize="12.5"/>
                         <Path Data="{StaticResource IconArrowRight}"
-                              Stroke="{StaticResource TextPrimaryBrush}"
+                              Stroke="{DynamicResource AccentForegroundBrush}"
                               StrokeThickness="1.8"
                               Width="12" Height="12" Stretch="Uniform"
                               Margin="7,0,0,0"/>
@@ -430,12 +430,12 @@
 
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                     <Path Data="{StaticResource IconWindows}"
-                          Fill="{StaticResource TextMutedBrush}"
+                          Fill="{DynamicResource TextMutedBrush}"
                           Width="11" Height="11" Stretch="Uniform"
                           Margin="0,0,6,0"/>
                     <TextBlock Text=".NET 9 • Windows Desktop"
                                FontSize="11"
-                               Foreground="{StaticResource TextMutedBrush}"/>
+                               Foreground="{DynamicResource TextMutedBrush}"/>
                 </StackPanel>
             </StackPanel>
         </Grid>

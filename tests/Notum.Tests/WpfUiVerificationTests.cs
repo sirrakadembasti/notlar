@@ -466,6 +466,67 @@ public class WpfUiVerificationTests : IDisposable
         }
     });
 
+    [Fact]
+    public Task NarrowWindow_KeepsEditorToolbarSingleHorizontalRow_WithoutClippingKaydet() => WpfTestHost.RunAsync(async () =>
+    {
+        using var bindingGate = new BindingErrorCapture();
+        var vm = CreateMainViewModel(out var autoSave);
+        var setRepo = new SettingsRepository(_factory);
+        var window = new Notum.App.MainWindow(vm, setRepo, _factory.DatabasePath)
+        {
+            Left = -20000,
+            Top = -20000,
+            ShowInTaskbar = false,
+            ShowActivated = false,
+            WindowStartupLocation = WindowStartupLocation.Manual
+        };
+        try
+        {
+            await vm.InitializeAsync();
+            window.Show();
+            await Task.Delay(80);
+            window.UpdateWindowSizeConstraints();
+
+            // Narrow to enforced minimum width
+            window.Width = window.MinWidth;
+            window.UpdateLayout();
+
+            Assert.True(window.ActualWidth >= 960);
+            var editorView = FindVisualChildren<NoteEditorView>(window).Single();
+            Assert.True(editorView.ActualWidth >= 480, $"Editor width {editorView.ActualWidth} narrowed below 480px.");
+
+            var leftPanel = Assert.IsType<Grid>(editorView.FindName("LeftHeaderPanel"));
+            var rightPanel = Assert.IsType<StackPanel>(editorView.FindName("RightActionsPanel"));
+            Assert.Equal(0, Grid.GetRow(rightPanel));
+
+            var visibleButtons = FindVisualChildren<Button>(rightPanel).Where(b => b.IsVisible).ToList();
+            Assert.True(visibleButtons.Count >= 7);
+
+            double leftY = leftPanel.TranslatePoint(new Point(0, 0), editorView).Y;
+            double firstY = visibleButtons[0].TranslatePoint(new Point(0, 0), editorView).Y;
+            Assert.True(Math.Abs(leftY - firstY) < 8.0, $"Right toolbar dropped below left header (leftY={leftY}, rightY={firstY}).");
+            Assert.All(visibleButtons, btn =>
+            {
+                double btnY = btn.TranslatePoint(new Point(0, 0), editorView).Y;
+                Assert.True(Math.Abs(btnY - firstY) < 2.0, $"Action button stacked vertically (Y={btnY} vs {firstY}).");
+            });
+
+            var saveBtn = Assert.IsType<Button>(editorView.FindName("SaveNoteButton"));
+            Assert.True(saveBtn.ActualWidth >= 72, $"Kaydet button clipped at width {saveBtn.ActualWidth}.");
+
+            // Also verify ghost placeholder text "Yeni Not Başlığı" is present
+            var editorTexts = FindVisualChildren<TextBlock>(editorView).Select(t => t.Text).ToList();
+            Assert.Contains(NoteEditorViewModel.DefaultNewNoteTitle, editorTexts);
+
+            Assert.Empty(bindingGate.Errors);
+        }
+        finally
+        {
+            window.Close();
+            autoSave.Dispose();
+        }
+    });
+
     private static IEnumerable<T> FindVisualChildren<T>(DependencyObject root) where T : DependencyObject
     {
         int count = VisualTreeHelper.GetChildrenCount(root);

@@ -1,11 +1,16 @@
+using System.Diagnostics;
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using Microsoft.Data.Sqlite;
+using Notum.App.Controls;
 using Notum.App.Data;
 using Notum.App.Models;
 using Notum.App.Services;
 using Notum.App.ViewModels;
+using Notum.App.Views;
 using Xunit;
 
 namespace Notum.Tests;
@@ -34,12 +39,18 @@ public class ThemeAndSettingsCrudTests : IDisposable
     }
 
     [Fact]
-    public async Task ThemeRepository_Seeds5BuiltInThemes_AndSupportsCustomCrudWithDeleteProtection()
+    public async Task ThemeRepository_Seeds8BuiltInThemes_AndSupportsCustomCrudWithDeleteProtection()
     {
         var all = await _themeRepo.GetAllAsync();
-        Assert.Equal(5, all.Count);
-        Assert.Contains(all, t => t.Name == "Gece Aurora" && t.IsBuiltIn);
-        Assert.Contains(all, t => t.Name == "Açık Cam" && t.IsLightTheme);
+        Assert.Equal(8, all.Count);
+        Assert.Contains(all, t => t.Name == "Gece Modu" && t.IsBuiltIn && !t.IsLightTheme);
+        Assert.Contains(all, t => t.Name == "Gündüz Modu" && t.IsBuiltIn && t.IsLightTheme);
+        Assert.Contains(all, t => t.Name == "Sıcak Kağıt" && t.IsBuiltIn && t.IsLightTheme);
+        Assert.Contains(all, t => t.Name == "Zümrüt Orman" && t.IsBuiltIn && !t.IsLightTheme);
+        Assert.Contains(all, t => t.Name == "Nord" && t.IsBuiltIn && !t.IsLightTheme);
+        Assert.Contains(all, t => t.Name == "Catppuccin Mocha" && t.IsBuiltIn && !t.IsLightTheme);
+        Assert.Contains(all, t => t.Name == "Kızıl Gece" && t.IsBuiltIn && !t.IsLightTheme);
+        Assert.Contains(all, t => t.Name == "Saf Minimal" && t.IsBuiltIn && t.IsLightTheme);
 
         // Built-in theme cannot be deleted
         Assert.False(await _themeRepo.DeleteAsync(all[0].Id));
@@ -71,6 +82,56 @@ public class ThemeAndSettingsCrudTests : IDisposable
     }
 
     [Fact]
+    public async Task AllBuiltInThemes_MeetWcagAaContrast_AcrossSurfacesAndButtons()
+    {
+        const double minimumAaRatio = 4.5;
+        var themes = await _themeRepo.GetAllAsync();
+
+        foreach (var theme in themes)
+        {
+            Assert.True(
+                ThemeService.CalculateContrastRatio(theme.TextPrimaryHex, theme.BgPrimaryHex) >= minimumAaRatio,
+                $"{theme.Name}: TextPrimary/BgPrimary contrast < 4.5");
+            Assert.True(
+                ThemeService.CalculateContrastRatio(theme.TextPrimaryHex, theme.BgPanelHex) >= minimumAaRatio,
+                $"{theme.Name}: TextPrimary/BgPanel contrast < 4.5");
+            Assert.True(
+                ThemeService.CalculateContrastRatio(theme.TextPrimaryHex, theme.BgSurfaceHex) >= minimumAaRatio,
+                $"{theme.Name}: TextPrimary/BgSurface contrast < 4.5");
+            Assert.True(
+                ThemeService.CalculateContrastRatio(theme.TextSecondaryHex, theme.BgPrimaryHex) >= minimumAaRatio,
+                $"{theme.Name}: TextSecondary/BgPrimary contrast < 4.5");
+
+            var accentBg = ThemeService.ParseColorSafe(theme.AccentPrimaryHex, Colors.Blue);
+            var accentFg = ThemeService.PickBestContrastForeground(accentBg);
+            Assert.True(
+                ThemeService.CalculateContrastRatio(accentFg, accentBg) >= minimumAaRatio,
+                $"{theme.Name}: AccentForeground/AccentPrimary contrast < 4.5");
+        }
+    }
+
+    [Fact]
+    public void AllAppXamlFiles_UseDynamicResourceForBrushes_NeverStaticResource()
+    {
+        var repoRoot = FindRepoRoot();
+        var appDir = Path.Combine(repoRoot, "src", "Notum.App");
+        var xamlFiles = Directory.GetFiles(appDir, "*.xaml", SearchOption.AllDirectories)
+            .Where(p => !p.EndsWith("Colors.xaml", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        Assert.NotEmpty(xamlFiles);
+
+        var staticBrushRegex = new Regex(@"\{StaticResource\s+[A-Za-z0-9_]*Brush\}", RegexOptions.Compiled);
+        foreach (var file in xamlFiles)
+        {
+            var content = File.ReadAllText(file);
+            var matches = staticBrushRegex.Matches(content);
+            Assert.True(matches.Count == 0,
+                $"File '{Path.GetRelativePath(appDir, file)}' contains StaticResource brush reference(s): {string.Join(", ", matches.Select(m => m.Value))}");
+        }
+    }
+
+    [Fact]
     public async Task SettingsViewModel_ManagesGeneralSettingsThemesFoldersAndTagsCrud()
     {
         bool appCallbackCalled = false;
@@ -89,14 +150,17 @@ public class ThemeAndSettingsCrudTests : IDisposable
         Assert.DoesNotContain(settingsVm.ViewModeOptions, v => v.Label.Contains("Liste", StringComparison.OrdinalIgnoreCase));
 
         // 1. General Settings
+        Assert.Equal(3, settingsVm.MaxAttachmentSizeMb);
         settingsVm.EditorFontSize = 16;
         settingsVm.SelectedFontFamily = "Cascadia Code";
         settingsVm.AutoSaveSeconds = 15;
+        settingsVm.MaxAttachmentSizeMb = 10;
         await settingsVm.SaveGeneralSettingsAsync();
         Assert.True(appCallbackCalled);
         Assert.Equal("16", await _settingsRepo.GetAsync("EditorFontSize"));
         Assert.Equal("Cascadia Code", await _settingsRepo.GetAsync("EditorFontFamily"));
         Assert.Equal("15000", await _settingsRepo.GetAsync("AutoSaveDelayMs"));
+        Assert.Equal("10", await _settingsRepo.GetAsync("MaxAttachmentSizeMb"));
 
         // 2. Folder (Klasör) CRUD
         settingsVm.NewFolderCommand.Execute(null);
@@ -128,21 +192,130 @@ public class ThemeAndSettingsCrudTests : IDisposable
     }
 
     [Fact]
-    public Task ThemeService_AppliesLightAndDarkThemesLiveInWpfResources() => WpfTestHost.RunAsync(async () =>
+    public Task ThemeService_UpdatesEveryLiveElementInMainWindow_AcrossAll8Themes() => WpfTestHost.RunAsync(async () =>
     {
         var themes = await _themeRepo.GetAllAsync();
-        var lightTheme = themes.First(t => t.IsLightTheme);
-        var darkTheme = themes.First(t => !t.IsLightTheme);
+        Assert.Equal(8, themes.Count);
 
-        ThemeService.ApplyTheme(lightTheme);
-        var bgBrush = Assert.IsType<SolidColorBrush>(Application.Current.Resources["BgPrimaryBrush"]);
-        Assert.Equal(Color.FromRgb(0xEE, 0xF2, 0xF7), bgBrush.Color);
+        var noteRepo = new NoteRepository(_factory);
+        var remRepo = new ReminderRepository(_factory);
+        var attRepo = new AttachmentRepository(_factory);
+        var autoSave = new AutoSaveService(10_000);
+        var attService = new AttachmentService(_factory, attRepo);
+        var expService = new ExportService(noteRepo, _folderRepo, _tagRepo, remRepo, _settingsRepo);
+        var vm = new MainViewModel(noteRepo, _folderRepo, _tagRepo, remRepo, attRepo, _settingsRepo, _themeRepo, autoSave, attService, expService);
 
-        // Switch back to dark default theme so subsequent tests see standard dark palette
-        ThemeService.ApplyTheme(darkTheme);
-        bgBrush = Assert.IsType<SolidColorBrush>(Application.Current.Resources["BgPrimaryBrush"]);
-        Assert.Equal(Color.FromRgb(0x0B, 0x10, 0x1D), bgBrush.Color);
+        var window = new Notum.App.MainWindow(vm, _settingsRepo, _factory.DatabasePath)
+        {
+            Left = -20000,
+            Top = -20000,
+            ShowInTaskbar = false,
+            ShowActivated = false,
+            WindowStartupLocation = WindowStartupLocation.Manual
+        };
+
+        try
+        {
+            await vm.InitializeAsync();
+            window.Show();
+            await Task.Delay(80);
+            window.UpdateLayout();
+
+            var aurora = FindVisualChildren<AuroraBackground>(window).Single();
+            var auroraGrid = Assert.IsType<Grid>(aurora.FindName("AuroraRootGrid"));
+            var titleBar = Assert.IsType<Border>(window.FindName("TitleBarBorder"));
+            var sidebar = Assert.IsType<SidebarView>(window.FindName("LeftSidebar"));
+            var sidebarBorder = Assert.IsType<Border>(sidebar.FindName("SidebarRootBorder"));
+            var newNoteBtn = Assert.IsType<Button>(sidebar.FindName("SidebarTopButton"));
+            var editorView = FindVisualChildren<NoteEditorView>(window).Single();
+            var editorBorder = Assert.IsType<Border>(editorView.FindName("EditorRootBorder"));
+
+            // Pick an unselected NoteCard to verify surface background updates live too
+            var card = FindVisualChildren<NoteCard>(window).Where(c => c.IsVisible && !c.IsSelected).First();
+            var cardRoot = Assert.IsType<Border>(card.FindName("CardRoot"));
+
+            foreach (var theme in themes)
+            {
+                ThemeService.ApplyTheme(theme);
+                window.UpdateLayout();
+
+                var expPrimary = ThemeService.ParseColorSafe(theme.BgPrimaryHex, Colors.Black);
+                var expPanel = ThemeService.ParseColorSafe(theme.BgPanelHex, Colors.Black);
+                var expSurface = ThemeService.ParseColorSafe(theme.BgSurfaceHex, Colors.Black);
+                var expAccent1 = ThemeService.ParseColorSafe(theme.AccentPrimaryHex, Colors.Blue);
+                var expAccent2 = ThemeService.ParseColorSafe(theme.AccentSecondaryHex, Colors.Purple);
+                var expAccentFg = ThemeService.PickBestContrastForeground(expAccent1);
+
+                var actualAurora = Assert.IsType<SolidColorBrush>(auroraGrid.Background).Color;
+                Assert.Equal(expPrimary, actualAurora);
+
+                var actualTitleBar = Assert.IsType<SolidColorBrush>(titleBar.Background).Color;
+                AssertSameRgb(expPanel, actualTitleBar, $"{theme.Name} TitleBar");
+
+                var actualSidebar = Assert.IsType<SolidColorBrush>(sidebarBorder.Background).Color;
+                AssertSameRgb(expPanel, actualSidebar, $"{theme.Name} Sidebar");
+
+                var actualEditor = Assert.IsType<SolidColorBrush>(editorBorder.Background).Color;
+                AssertSameRgb(expSurface, actualEditor, $"{theme.Name} Editor");
+
+                var actualCard = Assert.IsType<SolidColorBrush>(cardRoot.Background).Color;
+                AssertSameRgb(expSurface, actualCard, $"{theme.Name} NoteCard");
+
+                var actualBtnGrad = Assert.IsType<LinearGradientBrush>(newNoteBtn.Background);
+                Assert.Equal(expAccent1, actualBtnGrad.GradientStops[0].Color);
+                Assert.Equal(expAccent2, actualBtnGrad.GradientStops[^1].Color);
+
+                var actualBtnFg = Assert.IsType<SolidColorBrush>(newNoteBtn.Foreground).Color;
+                Assert.Equal(expAccentFg, actualBtnFg);
+            }
+
+            // Switch back to default dark theme (Gece Modu)
+            ThemeService.ApplyTheme(themes[0]);
+            window.UpdateLayout();
+        }
+        finally
+        {
+            window.Close();
+            autoSave.Dispose();
+        }
     });
+
+    private static void AssertSameRgb(Color expected, Color actual, string context)
+    {
+        Assert.True(expected.R == actual.R && expected.G == actual.G && expected.B == actual.B,
+            $"{context}: Expected RGB({expected.R},{expected.G},{expected.B}) but got RGB({actual.R},{actual.G},{actual.B}).");
+    }
+
+    private static string FindRepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "Notum.csproj")))
+            {
+                return dir.FullName;
+            }
+            dir = dir.Parent;
+        }
+        throw new DirectoryNotFoundException("Could not locate Notum.csproj repository root.");
+    }
+
+    private static IEnumerable<T> FindVisualChildren<T>(DependencyObject root) where T : DependencyObject
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match)
+            {
+                yield return match;
+            }
+            foreach (var desc in FindVisualChildren<T>(child))
+            {
+                yield return desc;
+            }
+        }
+    }
 
     public void Dispose()
     {
