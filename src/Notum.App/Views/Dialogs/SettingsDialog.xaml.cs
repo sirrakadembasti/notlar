@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Input;
 using Notum.App.Services;
 using Notum.App.ViewModels;
 
@@ -43,4 +44,7 @@ public partial class SettingsDialog : Window
     }
 
     private void Close_OnClick(object sender, RoutedEventArgs e) => Close();
+
+    private void Dialog_OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e) =>
+        DialogDragHelper.TryDragMove(this, e);
 }

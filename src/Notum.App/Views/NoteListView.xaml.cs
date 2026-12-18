@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using Notum.App.ViewModels;
 
@@ -8,13 +9,53 @@ namespace Notum.App.Views;
 
 public partial class NoteListView : UserControl
 {
+    public static readonly DependencyProperty CardGridColumnsProperty =
+        DependencyProperty.Register(
+            nameof(CardGridColumns),
+            typeof(int),
+            typeof(NoteListView),
+            new PropertyMetadata(2));
+
     private NoteWorkspaceViewModel? _vm;
+    private double? _userSplitListWidth;
+
+    public int CardGridColumns
+    {
+        get => (int)GetValue(CardGridColumnsProperty);
+        set => SetValue(CardGridColumnsProperty, value);
+    }
+
+    public double? UserSplitListWidth => _userSplitListWidth;
+    public event EventHandler<double>? SplitListWidthChanged;
 
     public NoteListView()
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
         SizeChanged += (_, _) => ApplyPaneLayout();
+        WorkspaceSplitter.DragCompleted += WorkspaceSplitter_OnDragCompleted;
+    }
+
+    public void SetSavedSplitListWidth(double? width)
+    {
+        _userSplitListWidth = width is > 0 && !double.IsNaN(width.Value) && !double.IsInfinity(width.Value)
+            ? width.Value
+            : null;
+        ApplyPaneLayout();
+    }
+
+    private void WorkspaceSplitter_OnDragCompleted(object sender, DragCompletedEventArgs e)
+    {
+        if (_vm is null || !_vm.ShowSplitView) return;
+
+        double availableWorkspace = ActualWidth > 0 ? Math.Max(0, ActualWidth - 44) : 960;
+        double maxUserWidth = Math.Max(315, Math.Min(Math.Floor(availableWorkspace * 0.42), Math.Max(315, availableWorkspace - 8 - 480)));
+        double clamped = Math.Clamp(ListCol.ActualWidth, 235, maxUserWidth);
+
+        _userSplitListWidth = clamped;
+        ListCol.MaxWidth = Math.Max(315, clamped);
+        ListCol.Width = new GridLength(clamped);
+        SplitListWidthChanged?.Invoke(this, clamped);
     }
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -48,16 +89,35 @@ public partial class NoteListView : UserControl
     {
         if (_vm is null) return;
 
-        double screenWorkWidth = SystemParameters.WorkArea.Width > 0 ? SystemParameters.WorkArea.Width : 1280;
-        double editorMaxWidth = Math.Max(560, Math.Floor(screenWorkWidth * 0.52));
+        var hostWindow = Window.GetWindow(this);
+        double screenWorkWidth = hostWindow is MainWindow mainWin
+            ? mainWin.GetActiveMonitorWorkAreaDips().Width
+            : (SystemParameters.WorkArea.Width > 0 ? SystemParameters.WorkArea.Width : 1280);
+        bool isMaximized = hostWindow?.WindowState == WindowState.Maximized;
+
+        double availableWorkspace = ActualWidth > 0 ? Math.Max(0, ActualWidth - 44) : 960;
+        int targetColumns = availableWorkspace < 520 ? 1 : (availableWorkspace >= 1260 ? 3 : 2);
+        if (CardGridColumns != targetColumns)
+        {
+            CardGridColumns = targetColumns;
+        }
+
+        double editorMaxWidth = isMaximized
+            ? double.PositiveInfinity
+            : Math.Max(560, Math.Floor(screenWorkWidth * 0.52));
 
         if (_vm.ShowSplitView)
         {
-            double availableWorkspace = ActualWidth > 0 ? Math.Max(0, ActualWidth - 44) : 960;
-            double targetListWidth = Math.Clamp(availableWorkspace - 8 - 480, 235, 315);
+            double defaultWidth = Math.Clamp(availableWorkspace - 8 - 480, 235, 315);
+            double maxListWidth = _userSplitListWidth.HasValue
+                ? Math.Max(315, Math.Min(Math.Floor(availableWorkspace * 0.42), Math.Max(315, availableWorkspace - 8 - 480)))
+                : 315;
+            double targetListWidth = _userSplitListWidth.HasValue
+                ? Math.Clamp(_userSplitListWidth.Value, 235, maxListWidth)
+                : defaultWidth;
 
             ListCol.MinWidth = 235;
-            ListCol.MaxWidth = 315;
+            ListCol.MaxWidth = maxListWidth;
             ListCol.Width = new GridLength(targetListWidth);
             SplitterCol.Width = new GridLength(8);
             EditorCol.MinWidth = 480;
@@ -72,12 +132,16 @@ public partial class NoteListView : UserControl
             SplitterCol.Width = new GridLength(0);
             EditorCol.MinWidth = 0;
             EditorCol.Width = new GridLength(1, GridUnitType.Star);
-            EditorCol.MaxWidth = Math.Max(700, Math.Floor(screenWorkWidth * 0.65));
+            EditorCol.MaxWidth = isMaximized
+                ? double.PositiveInfinity
+                : Math.Max(700, Math.Floor(screenWorkWidth * 0.65));
         }
         else
         {
             ListCol.MinWidth = 0;
-            ListCol.MaxWidth = Math.Max(900, Math.Floor(screenWorkWidth * 0.72));
+            ListCol.MaxWidth = isMaximized
+                ? double.PositiveInfinity
+                : Math.Max(900, Math.Floor(screenWorkWidth * 0.72));
             ListCol.Width = new GridLength(1, GridUnitType.Star);
             SplitterCol.Width = new GridLength(0);
             EditorCol.MinWidth = 0;

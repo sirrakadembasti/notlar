@@ -105,7 +105,7 @@
                             <Style TargetType="Button" BasedOn="{StaticResource GlassIconButtonStyle}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding ViewMode}" Value="Card">
-                                        <Setter Property="Background" Value="#2E3B82F6"/>
+                                        <Setter Property="Background" Value="{DynamicResource NavActiveBgBrush}"/>
                                         <Setter Property="Foreground" Value="{DynamicResource AccentBlueLightBrush}"/>
                                     </DataTrigger>
                                 </Style.Triggers>
@@ -126,7 +126,7 @@
                             <Style TargetType="Button" BasedOn="{StaticResource GlassIconButtonStyle}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding ViewMode}" Value="SplitEditor">
-                                        <Setter Property="Background" Value="#2E3B82F6"/>
+                                        <Setter Property="Background" Value="{DynamicResource NavActiveBgBrush}"/>
                                         <Setter Property="Foreground" Value="{DynamicResource AccentBlueLightBrush}"/>
                                     </DataTrigger>
                                 </Style.Triggers>
@@ -175,7 +175,7 @@
                     <ItemsControl x:Name="CardGridItemsControl" ItemsSource="{Binding Notes}" Margin="-5,0,-5,0">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
-                                <UniformGrid Columns="2" VerticalAlignment="Top"/>
+                                <UniformGrid Columns="{Binding CardGridColumns, RelativeSource={RelativeSource AncestorType={x:Type views:NoteListView}}}" VerticalAlignment="Top"/>
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
@@ -196,12 +196,21 @@
                     </ItemsControl>
                 </ScrollViewer>
 
-                <!-- 2) Split Left Compact List (ViewMode == SplitEditor, MaxWidth = 315px) -->
-                <ScrollViewer x:Name="SplitListScrollViewer"
-                              VerticalScrollBarVisibility="Auto"
-                              HorizontalScrollBarVisibility="Disabled">
-                    <ScrollViewer.Style>
-                        <Style TargetType="ScrollViewer">
+                <!-- 2) Split Left Compact List (Virtualized ListBox, MaxWidth responsive/user-resizable) -->
+                <ListBox x:Name="SplitListBox"
+                         ItemsSource="{Binding Notes}"
+                         SelectedItem="{Binding SelectedNote, Mode=OneWay}"
+                         VirtualizingPanel.IsVirtualizing="True"
+                         VirtualizingPanel.VirtualizationMode="Recycling"
+                         ScrollViewer.CanContentScroll="True"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         Padding="0"
+                         FocusVisualStyle="{x:Null}">
+                    <ListBox.Style>
+                        <Style TargetType="ListBox">
                             <Setter Property="Visibility" Value="Collapsed"/>
                             <Style.Triggers>
                                 <MultiDataTrigger>
@@ -213,9 +222,25 @@
                                 </MultiDataTrigger>
                             </Style.Triggers>
                         </Style>
-                    </ScrollViewer.Style>
-                    <ItemsControl ItemsSource="{Binding Notes}">
-                        <ItemsControl.ItemTemplate>
+                    </ListBox.Style>
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Padding" Value="0"/>
+                            <Setter Property="Margin" Value="0"/>
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            <Setter Property="Background" Value="Transparent"/>
+                            <Setter Property="BorderThickness" Value="0"/>
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <ContentPresenter/>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <controls:NoteCard IsGridCard="False"
                                                    IsCompact="True"
@@ -228,10 +253,9 @@
                                         </MultiBinding>
                                     </controls:NoteCard.IsSelected>
                                 </controls:NoteCard>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </ScrollViewer>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
 
                 <!-- Empty State (Works in Card, List, and SplitEditor) -->
                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"

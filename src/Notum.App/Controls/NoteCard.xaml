@@ -1,6 +1,7 @@
 <UserControl x:Class="Notum.App.Controls.NoteCard"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:services="clr-namespace:Notum.App.Services"
              Focusable="True"
              FocusVisualStyle="{x:Null}"
              KeyDown="UserControl_OnKeyDown">
@@ -178,8 +179,14 @@
                             Visibility="{Binding HasNotebook, Converter={StaticResource BoolToVisibilityConverter}}">
                         <TextBlock Text="{Binding NotebookName}"
                                    FontSize="10.5"
-                                   FontWeight="SemiBold"
-                                   Foreground="{Binding NotebookColorHex, Converter={StaticResource HexToBrushConverter}}"/>
+                                   FontWeight="SemiBold">
+                            <TextBlock.Foreground>
+                                <MultiBinding Converter="{StaticResource HexToReadableBrushConverter}">
+                                    <Binding Path="NotebookColorHex"/>
+                                    <Binding Source="{x:Static services:ThemeState.Instance}" Path="SurfaceColor"/>
+                                </MultiBinding>
+                            </TextBlock.Foreground>
+                        </TextBlock>
                     </Border>
 
                     <!-- Attachments count -->
@@ -219,8 +226,14 @@
                                         Padding="5,1"
                                         Margin="0,1,4,1">
                                     <TextBlock Text="{Binding DisplayName}"
-                                               FontSize="10"
-                                               Foreground="{Binding ColorHex, Converter={StaticResource HexToBrushConverter}}"/>
+                                               FontSize="10">
+                                        <TextBlock.Foreground>
+                                            <MultiBinding Converter="{StaticResource HexToReadableBrushConverter}">
+                                                <Binding Path="ColorHex"/>
+                                                <Binding Source="{x:Static services:ThemeState.Instance}" Path="SurfaceColor"/>
+                                            </MultiBinding>
+                                        </TextBlock.Foreground>
+                                    </TextBlock>
                                 </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>

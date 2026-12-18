@@ -65,12 +65,12 @@ public partial class CalendarAgendaViewModel : ObservableObject
         await RefreshSelectedDayAsync();
     }
 
-    public async Task SelectDateAndRefreshAsync(DateTime date)
+    public async Task SelectDateAndRefreshAsync(DateTime date, bool forceRefreshMonth = false)
     {
         var target = date.Date;
         bool monthChanged = target.Year != DisplayMonth.Year || target.Month != DisplayMonth.Month;
         SelectedDate = target;
-        if (monthChanged)
+        if (monthChanged || forceRefreshMonth || Days.Count == 0)
         {
             DisplayMonth = new DateTime(target.Year, target.Month, 1);
             await RefreshMonthAsync();
@@ -82,10 +82,6 @@ public partial class CalendarAgendaViewModel : ObservableObject
             {
                 d.IsSelected = d.Date == SelectedDate;
             }
-            // Rebuild items so bindings on IsSelected reflect immediately
-            var snapshot = Days.ToList();
-            Days.Clear();
-            foreach (var d in snapshot) Days.Add(d);
             await RefreshSelectedDayAsync();
         }
     }

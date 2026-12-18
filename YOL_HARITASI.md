@@ -1,7 +1,7 @@
 # Notum — Mimari Denetim, Hata Giderme ve Geliştirme Yol Haritası (v2)
 
 > **Tarih:** 18 Aralık 2026  
-> **Mevcut Test Baz Çizgisi:** `dotnet test --no-restore --verbosity normal` -> **68 / 68 test başarılı** (`0 Uyarı, 0 Hata`). Faz 1, Faz 2 ve Faz 3 tamamlanmıştır; Faz 4–6 görevleri UI performansı/sanallaştırma, yeni özellik planı ve ek testleri kapsar.  
+> **Mevcut Test Baz Çizgisi:** `dotnet test --no-restore --verbosity normal` -> **75 / 75 test başarılı** (`0 Uyarı, 0 Hata`). Faz 1, Faz 2, Faz 3 ve Faz 4 tamamlanmıştır; Faz 5–6 görevleri yeni özellik planı ve ek final doğrulama/regresyon kapısını kapsar.  
 > **Kapsam:** Bu yol haritası, Notum (.NET 9 WPF + SQLite FTS5) kod tabanının uçtan uca denetimi sonrası tespit edilen kritik/yüksek/orta öncelikli hataları, yapısal-mimari borçları, ölü kod temizliğini ve yeni özellik geliştirme fazlarını içerir.  
 > **Kural:** Her görev tamamlanıp ilgili birim/UI testiyle doğrulandığında `[ ]` işareti `[x]` olarak güncellenmelidir.
 
@@ -14,7 +14,7 @@
 | **Faz 1** | Kritik & Yüksek UI/İşlevsel Hatalar (`B1–B8`) | Kritik | `[x]` Tamamlandı |
 | **Faz 2** | Veri Katmanı, Eşzamanlılık (`AutoSaveService`) & Yedekleme Güvenilirliği (`B9–B14`) | Kritik/Yüksek | `[x]` Tamamlandı |
 | **Faz 3** | Mimari İyileştirme, Hata Yönetimi (`async void`) ve Ölü Kod Temizliği (`A1–A5`) | Orta/Yüksek | `[x]` Tamamlandı |
-| **Faz 4** | Performans, UI Sanallaştırma, Çoklu Monitör ve Tema/Kontrast Cilası (`U1–U6`) | Orta | `[ ]` Bekliyor |
+| **Faz 4** | Performans, UI Sanallaştırma, Çoklu Monitör ve Tema/Kontrast Cilası (`U1–U4`) | Orta | `[x]` Tamamlandı |
 | **Faz 5** | Yeni Özellik Geliştirmeleri (Markdown Önizleme, Gerçek Bildirimler, Üretkenlik) (`F1–F13`) | Planlı | `[ ]` Bekliyor |
 | **Faz 6** | Regresyon Test Paketi ve Final Doğrulama (`dotnet build` & `dotnet test`) | Zorunlu | `[ ]` Bekliyor |
 
@@ -98,18 +98,18 @@
 
 ## Faz 4: Performans, UI Sanallaştırma, Pencere Yerleşimi & Tema Cilası
 
-- [ ] **U1 — Not Listesi Sanallaştırma (UI Virtualization) & Scroll Konumunu Koruma (`Views/NoteListView.xaml`, `ViewModels/NoteWorkspaceViewModel.cs`):**
+- [x] **U1 — Not Listesi Sanallaştırma (UI Virtualization) & Scroll Konumunu Koruma (`Views/NoteListView.xaml`, `ViewModels/NoteWorkspaceViewModel.cs`):**
   - `ItemsControl` + `ScrollViewer` yerine sanallaştırılmış `ListBox` / `VirtualizingStackPanel` yapısına geç.
   - `NoteWorkspaceViewModel.SetNotes()` içinde her 10 sn otomatik kayıtta `Notes.Clear()` yapmak yerine yerinde fark (in-place diff/update) uygulayarak scroll sıçramasını ve görsel yeniden oluşturmayı önle.
   - `RefreshAllAsync()` içinde `CalendarAgenda.RefreshMonthAsync()` çağrısını yalnızca `IsCalendarViewOpen == true` olduğunda çalıştır.
-- [ ] **U2 — `CalendarDayItem` Observable Yapısı (`Models/CalendarDayItem.cs`, `ViewModels/CalendarAgendaViewModel.cs`):**
+- [x] **U2 — `CalendarDayItem` Observable Yapısı (`Models/CalendarDayItem.cs`, `ViewModels/CalendarAgendaViewModel.cs`):**
   - `CalendarDayItem` sınıfını `ObservableObject` yaparak gün tıklamasında 42 hücreyi `Days.Clear()` ile yeniden oluşturma maliyetini kaldır.
-- [ ] **U3 — Geniş Ekran & Çoklu Monitör Pencere Yerleşimi (`MainWindow.xaml.cs`, `Views/NoteListView.xaml.cs`, `Views/SidebarView.xaml.cs`):**
+- [x] **U3 — Geniş Ekran & Çoklu Monitör Pencere Yerleşimi (`MainWindow.xaml.cs`, `Views/NoteListView.xaml.cs`, `Views/SidebarView.xaml.cs`):**
   - *(Tasarım Notu: Normal mod `1280px`/`%78` `MaxWidth`, `EditorCol <= %52`, `Card` 2 sütun ve `Sidebar` no-scroll `MinHeight` davranışları mevcut `WpfUiVerificationTests` testleriyle kasıtlı olarak kilitlenmiştir; gevşetilirken bu testler de bilinçli olarak güncellenmelidir.)*
   - Kullanıcının `GridSplitter` ile ayarladığı liste genişliğini `SizeChanged` sırasında ezme; pencere boyutu, konumu ve splitter genişliğini `AppSettings`'te saklayıp açılışta geri yükle.
   - `SystemParameters.WorkArea` yerine pencerenin bulunduğu aktif monitörün çalışma alanını (`MonitorFromWindow` / `GetMonitorInfo`) kullan.
   - Geniş ekran/tam ekran deneyimini iyileştir (`EditorCol`/`ListCol` yapay `MaxWidth` sınırları, kart görünümünde duyarlı sütun sayısı ve çok klasör/etiket durumunda `SidebarView` `MinHeight` tavan koruması).
-- [ ] **U4 — Tema, Kontrast ve Kontrol Stili Eksikleri (`Styles/Controls.xaml`, `Views/NoteListView.xaml`, `Controls/NoteCard.xaml`, `Views/Dialogs/SettingsDialog.xaml`):**
+- [x] **U4 — Tema, Kontrast ve Kontrol Stili Eksikleri (`Styles/Controls.xaml`, `Views/NoteListView.xaml`, `Controls/NoteCard.xaml`, `Views/Dialogs/SettingsDialog.xaml`):**
   - `NoteListView.xaml` L108 & L129'daki sabit `#2E3B82F6` değerini `{DynamicResource NavActiveBgBrush}` ile değiştir.
   - `Controls.xaml` içindeki tüm buton/giriş stillerine `IsEnabled="False"` tetikleyicisi (`Opacity="0.45"`) ve tema uyumlu `CheckBox`, `RadioButton`, `Slider` şablonları ekle.
   - Açık temalarda (`IsLightTheme`) etiket ve klasör renk rozetlerinin metin kontrastını WCAG AA (>= 4.5:1) düzeyine otomatik koyulaştır.
@@ -125,14 +125,14 @@
 - [ ] **F3 — Not İçi Arama/Değiştirme (`Ctrl+F` / `Ctrl+H`) & Gelişmiş Komut Paleti:** Editör içi bul/değiştir; komut paletinde `tag:`, `folder:`, `is:pinned` arama operatörleri, eşleşen terim vurgulaması ve hızlı komut çalıştırma (tema değiştir, dışa aktar vb.).
 - [ ] **F4 — Sürükle-Bırak (Drag & Drop) & Panodan Görsel Yapıştırma (`Ctrl+V`):** Dosya/görselleri doğrudan editöre sürükleyip ekleme, ekran görüntüsünü yapıştırıp satır içi önizleme, notları sol menüdeki klasörlere sürükleyerek taşıma.
 - [ ] **F5 — Not Şablonları (Templates) & Not Çoğaltma:** Toplantı Notu, Günlük Plan, Proje Kontrol Listesi gibi yerleşik ve özel şablonlar + mevcut notu tek tıkla çoğaltma.
-- [ ] **F6 — Not Sürüm Geçmişi (Version History):** Belirli aralıklarla veya kaydetme anlarında anlık görüntü (`NoteRevisions` tablosu) alarak eski sürümlere dönüş ve fark görüntüleme.
+-
 - [ ] **F7 — Notlar Arası Bağlantı (`[[WikiLinks]]`) & Geri Bağlantılar (Backlinks):** Notlar arası iç bağlantılar ve ilgili notun alt kısmında ona bağlanan diğer notları listeleme.
 - [ ] **F8 — Çoklu Seçim ve Toplu İşlemler (Bulk Actions):** Birden fazla not seçerek toplu klasör taşıma, etiketleme, arşivleme, dışa aktarma veya silme.
-- [ ] **F9 — Şifreli / Kilitli Notlar (Gizlilik Kasası):** Hassas notlar için yerel AES-256 şifreleme ve parola/Windows Hello ile kilit açma.
+- [ ] **F9 — Şifreli / Kilitli Notlar (Gizlilik Kasası):** Hassas notlar için parolama sistemi yapılması ve   kilit açma.
 - [ ] **F10 — Otomatik Zamanlanmış Tam Yedekleme & Bulut Klasör Senkronizasyonu:** Veritabanı + ek dosyaları içeren zamanlanmış `.zip` yedekleri ve OneDrive/Dropbox klasörüne otomatik yedekleme.
 - [ ] **F11 — Markdown (`.md`) Toplu İçe Aktarma:** Obsidian/Notion veya klasör bazlı `.md` dosyalarını YAML frontmatter ve etiketleriyle birlikte içe aktarma.
-- [ ] **F12 — Odak (Zen) Modu & Zengin Klavye Kısayolları:** `F11` dikkat dağılmayan tam ekran yazım modu; `Ctrl+B`, `Ctrl+I`, `Ctrl+Shift+K`, `Ctrl+Shift+L` biçimlendirme kısayolları ve `Ctrl+1..6` navigasyon kısayolları.
-- [ ] **F13 — Yazma İstatistikleri & Günlük Hedef Paneli:** Mevcut `WritingActivity` tablosunu değerlendiren isteğe bağlı istatistik sekmesi/penceresi (günlük kelime hedefi, haftalık grafik, yazma serisi).
+- [ ] **F12 — Zengin Klavye Kısayolları:**  `Ctrl+B`, `Ctrl+I`, `Ctrl+Shift+K`, `Ctrl+Shift+L` biçimlendirme kısayolları ve `Ctrl+1..6` navigasyon kısayolları.
+
 
 ---
 

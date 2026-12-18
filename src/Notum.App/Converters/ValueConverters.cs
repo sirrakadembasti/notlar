@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Media;
+using Notum.App.Services;
 
 namespace Notum.App.Converters;
 
@@ -78,6 +79,26 @@ public class HexToBrushConverter : IValueConverter
         throw new NotSupportedException();
 }
 
+public class HexToReadableBrushConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        var hex = values.Length > 0 ? values[0] as string : null;
+        var baseColor = ThemeService.ParseColorSafe(hex, Color.FromRgb(0x60, 0xA5, 0xFA));
+        var surfaceColor = values.Length > 1 && values[1] is Color c
+            ? c
+            : ThemeState.Instance.SurfaceColor;
+
+        var readable = ThemeService.EnsureReadableForeground(baseColor, surfaceColor, 4.5);
+        var brush = new SolidColorBrush(readable);
+        brush.Freeze();
+        return brush;
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
 public class HexToTintedBrushConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
@@ -115,6 +136,11 @@ public class EqualsMultiConverter : IMultiValueConverter
     public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
     {
         if (values.Length < 2 || values[0] is null || values[1] is null) return false;
+        if (values[0] is string s1 && values[1] is string s2
+            && parameter is string p && p.Equals("IgnoreCase", StringComparison.OrdinalIgnoreCase))
+        {
+            return string.Equals(s1, s2, StringComparison.OrdinalIgnoreCase);
+        }
         return Equals(values[0], values[1]);
     }
 

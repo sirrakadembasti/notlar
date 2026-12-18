@@ -13,7 +13,8 @@
             BorderBrush="{DynamicResource BorderHoverBrush}"
             BorderThickness="1"
             CornerRadius="16"
-            Padding="20">
+            Padding="20"
+            MouseLeftButtonDown="Dialog_OnMouseLeftButtonDown">
         <StackPanel>
             <TextBlock x:Name="DialogHeading"
                        Text="Yeni Klasör Oluştur"

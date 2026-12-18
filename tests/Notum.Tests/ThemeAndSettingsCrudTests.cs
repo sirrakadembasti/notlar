@@ -132,6 +132,48 @@ public class ThemeAndSettingsCrudTests : IDisposable
     }
 
     [Fact]
+    public void AllAppXamlFiles_AvoidHardcodedBrushHexColors()
+    {
+        var repoRoot = FindRepoRoot();
+        var appDir = Path.Combine(repoRoot, "src", "Notum.App");
+        var xamlFiles = Directory.GetFiles(appDir, "*.xaml", SearchOption.AllDirectories)
+            .Where(p => !p.EndsWith("Colors.xaml", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        var hexColorRegex = new Regex(@"#[0-9A-Fa-f]{6,8}", RegexOptions.Compiled);
+        foreach (var file in xamlFiles)
+        {
+            var nonShadowLines = File.ReadAllLines(file)
+                .Where(line => !line.Contains("DropShadowEffect", StringComparison.Ordinal))
+                .ToList();
+            var content = string.Join(Environment.NewLine, nonShadowLines);
+            var matches = hexColorRegex.Matches(content);
+            Assert.True(matches.Count == 0,
+                $"File '{Path.GetRelativePath(appDir, file)}' contains hardcoded hex color(s): {string.Join(", ", matches.Select(m => m.Value))}");
+        }
+    }
+
+    [Fact]
+    public async Task EnsureReadableForeground_GuaranteesWcagAaContrast_AcrossAllThemesAndPaletteColors()
+    {
+        var themes = await _themeRepo.GetAllAsync();
+        string[] paletteHexes = ["#3B82F6", "#8B5CF6", "#10B981", "#F59E0B", "#EC4899", "#06B6D4", "#EF4444", "#14B8A6"];
+
+        foreach (var theme in themes)
+        {
+            var surface = ThemeService.ParseColorSafe(theme.BgSurfaceHex, Colors.Black);
+            foreach (var hex in paletteHexes)
+            {
+                var raw = ThemeService.ParseColorSafe(hex, Colors.CornflowerBlue);
+                var readable = ThemeService.EnsureReadableForeground(raw, surface, 4.5);
+                double contrast = ThemeService.CalculateContrastRatio(readable, surface);
+                Assert.True(contrast >= 4.5,
+                    $"{theme.Name} / {hex}: readable color {readable} contrast on surface {surface} was {contrast:F2} < 4.5");
+            }
+        }
+    }
+
+    [Fact]
     public async Task SettingsViewModel_ManagesGeneralSettingsThemesFoldersAndTagsCrud()
     {
         bool appCallbackCalled = false;

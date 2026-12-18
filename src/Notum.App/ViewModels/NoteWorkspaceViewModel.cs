@@ -97,10 +97,58 @@ public partial class NoteWorkspaceViewModel : ObservableObject
     public void SetNotes(IEnumerable<Note> notes)
     {
         var prevId = SelectedNote?.Id;
-        Notes.Clear();
-        foreach (var note in notes)
+        var incoming = notes.ToList();
+
+        if (Notes.Count == 0)
         {
-            Notes.Add(note);
+            foreach (var note in incoming)
+            {
+                Notes.Add(note);
+            }
+        }
+        else
+        {
+            var incomingIds = incoming.Select(n => n.Id).ToHashSet();
+
+            // 1. Remove deleted/filtered-out items without triggering CollectionChanged.Reset
+            for (int i = Notes.Count - 1; i >= 0; i--)
+            {
+                if (!incomingIds.Contains(Notes[i].Id))
+                {
+                    Notes.RemoveAt(i);
+                }
+            }
+
+            // 2. Align order & update only changed items in-place so scroll position stays stable
+            for (int i = 0; i < incoming.Count; i++)
+            {
+                var target = incoming[i];
+                int existingIdx = -1;
+                for (int j = i; j < Notes.Count; j++)
+                {
+                    if (Notes[j].Id == target.Id)
+                    {
+                        existingIdx = j;
+                        break;
+                    }
+                }
+
+                if (existingIdx < 0)
+                {
+                    Notes.Insert(i, target);
+                }
+                else
+                {
+                    if (existingIdx != i)
+                    {
+                        Notes.Move(existingIdx, i);
+                    }
+                    if (!AreNoteListFieldsEqual(Notes[i], target))
+                    {
+                        Notes[i] = target;
+                    }
+                }
+            }
         }
 
         if (prevId.HasValue)
@@ -111,6 +159,42 @@ public partial class NoteWorkspaceViewModel : ObservableObject
         int pinned = Notes.Count(n => n.IsPinned);
         StatusSummaryText = $"{Notes.Count} not • {pinned} sabitlenen";
         OnPropertyChanged(nameof(HasNotes));
+    }
+
+    private static bool AreNoteListFieldsEqual(Note a, Note b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a.Id != b.Id
+            || !string.Equals(a.Title, b.Title, StringComparison.Ordinal)
+            || !string.Equals(a.Excerpt, b.Excerpt, StringComparison.Ordinal)
+            || !string.Equals(a.NoteType, b.NoteType, StringComparison.Ordinal)
+            || a.IsPinned != b.IsPinned
+            || a.IsFavorite != b.IsFavorite
+            || a.IsArchived != b.IsArchived
+            || a.IsDeleted != b.IsDeleted
+            || a.NotebookId != b.NotebookId
+            || !string.Equals(a.NotebookName, b.NotebookName, StringComparison.Ordinal)
+            || !string.Equals(a.NotebookColorHex, b.NotebookColorHex, StringComparison.OrdinalIgnoreCase)
+            || a.AttachmentCount != b.AttachmentCount
+            || a.ChecklistTotal != b.ChecklistTotal
+            || a.ChecklistCompleted != b.ChecklistCompleted
+            || a.ReadingMinutes != b.ReadingMinutes
+            || a.UpdatedAt != b.UpdatedAt
+            || a.Tags.Count != b.Tags.Count)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < a.Tags.Count; i++)
+        {
+            if (!string.Equals(a.Tags[i].Name, b.Tags[i].Name, StringComparison.Ordinal)
+                || !string.Equals(a.Tags[i].ColorHex, b.Tags[i].ColorHex, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public void UpdateAutoSaveState(AutoSaveState state, DateTime? lastSavedAt, int remainingSeconds = 0, int delaySeconds = 10)

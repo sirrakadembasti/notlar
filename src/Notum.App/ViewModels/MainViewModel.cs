@@ -282,12 +282,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public async Task OpenCalendarDateAsync(DateTime date)
     {
         await _autoSaveService.FlushAsync();
+        bool wasOpen = IsCalendarViewOpen;
         Sidebar.SelectedNotebook = null;
         Sidebar.ActiveFilter = NavigationFilter.Calendar;
         Workspace.IsArchiveView = false;
         IsCalendarViewOpen = true;
         StatsHeader.UpdateHeader(NavigationFilter.Calendar, null);
-        await CalendarAgenda.SelectDateAndRefreshAsync(date);
+        await CalendarAgenda.SelectDateAndRefreshAsync(date, forceRefreshMonth: !wasOpen);
     }
 
     private async Task SyncSplitEditorAfterFilterChangeAsync()
@@ -438,6 +439,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private async Task RefreshSidebarInsightsAsync()
     {
+        if (!IsCalendarViewOpen) return;
         await CalendarAgenda.RefreshMonthAsync();
     }
 

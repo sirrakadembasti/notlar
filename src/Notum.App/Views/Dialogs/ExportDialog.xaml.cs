@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Win32;
 using Notum.App.Models;
@@ -125,4 +126,7 @@ public partial class ExportDialog : Window
     }
 
     private void Close_OnClick(object sender, RoutedEventArgs e) => Close();
+
+    private void Dialog_OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e) =>
+        DialogDragHelper.TryDragMove(this, e);
 }

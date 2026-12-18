@@ -80,6 +80,38 @@ public class CalendarAgendaTests : IDisposable
         Assert.Equal(DateTime.Today, _calendarVm.SelectedDate);
     }
 
+    [Fact]
+    public async Task SelectDateAndRefreshAsync_SameMonth_FiresPropertyChangedWithoutClearingDays()
+    {
+        await _calendarVm.RefreshMonthAsync();
+        Assert.Equal(42, _calendarVm.Days.Count);
+
+        var targetDay = _calendarVm.Days.First(d => d.IsCurrentMonth && !d.IsSelected);
+        int collectionResetCount = 0;
+        bool isSelectedNotified = false;
+
+        _calendarVm.Days.CollectionChanged += (_, args) =>
+        {
+            if (args.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset)
+            {
+                collectionResetCount++;
+            }
+        };
+        targetDay.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(CalendarDayItem.IsSelected))
+            {
+                isSelectedNotified = true;
+            }
+        };
+
+        await _calendarVm.SelectDateAndRefreshAsync(targetDay.Date);
+
+        Assert.Equal(0, collectionResetCount);
+        Assert.True(isSelectedNotified);
+        Assert.True(targetDay.IsSelected);
+    }
+
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();

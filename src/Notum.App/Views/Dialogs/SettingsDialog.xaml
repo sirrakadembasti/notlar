@@ -1,6 +1,7 @@
 <Window x:Class="Notum.App.Views.Dialogs.SettingsDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:services="clr-namespace:Notum.App.Services"
         Title="Ayarlar"
         Width="780" Height="580"
         WindowStyle="None"
@@ -74,7 +75,8 @@
             BorderBrush="{DynamicResource BorderHoverBrush}"
             BorderThickness="1"
             CornerRadius="16"
-            Padding="22">
+            Padding="22"
+            MouseLeftButtonDown="Dialog_OnMouseLeftButtonDown">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
@@ -492,12 +494,30 @@
                                         <DataTemplate>
                                             <Button Command="{Binding DataContext.PickFolderColorCommand, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
                                                     CommandParameter="{Binding}"
-                                                    Margin="0,0,8,8" Cursor="Hand">
+                                                    Margin="0,0,6,6" Cursor="Hand">
                                                 <Button.Template>
                                                     <ControlTemplate TargetType="Button">
-                                                        <Border Width="26" Height="26" CornerRadius="13"
-                                                                Background="{Binding Converter={StaticResource HexToBrushConverter}}"
-                                                                BorderBrush="{DynamicResource BorderHoverBrush}" BorderThickness="1.5"/>
+                                                        <Border Width="32" Height="32" CornerRadius="16" Padding="2" BorderThickness="2">
+                                                            <Border.Style>
+                                                                <Style TargetType="Border">
+                                                                    <Setter Property="BorderBrush" Value="Transparent"/>
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Value="True">
+                                                                            <DataTrigger.Binding>
+                                                                                <MultiBinding Converter="{StaticResource EqualsMultiConverter}" ConverterParameter="IgnoreCase">
+                                                                                    <Binding/>
+                                                                                    <Binding Path="DataContext.FolderColorHex" RelativeSource="{RelativeSource AncestorType={x:Type Window}}"/>
+                                                                                </MultiBinding>
+                                                                            </DataTrigger.Binding>
+                                                                            <Setter Property="BorderBrush" Value="{DynamicResource TextPrimaryBrush}"/>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Border.Style>
+                                                            <Border Width="24" Height="24" CornerRadius="12"
+                                                                    Background="{Binding Converter={StaticResource HexToBrushConverter}}"
+                                                                    BorderBrush="{DynamicResource BorderHoverBrush}" BorderThickness="1"/>
+                                                        </Border>
                                                     </ControlTemplate>
                                                 </Button.Template>
                                             </Button>
@@ -550,8 +570,14 @@
                                                     <ColumnDefinition Width="*"/>
                                                     <ColumnDefinition Width="Auto"/>
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock Grid.Column="0" Text="{Binding DisplayName}" FontSize="13" FontWeight="SemiBold"
-                                                           Foreground="{Binding ColorHex, Converter={StaticResource HexToBrushConverter}}"/>
+                                                <TextBlock Grid.Column="0" Text="{Binding DisplayName}" FontSize="13" FontWeight="SemiBold">
+                                                    <TextBlock.Foreground>
+                                                        <MultiBinding Converter="{StaticResource HexToReadableBrushConverter}">
+                                                            <Binding Path="ColorHex"/>
+                                                            <Binding Source="{x:Static services:ThemeState.Instance}" Path="SurfaceColor"/>
+                                                        </MultiBinding>
+                                                    </TextBlock.Foreground>
+                                                </TextBlock>
                                                 <TextBlock Grid.Column="1" Text="{Binding UsageCount, StringFormat='{}{0} not'}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"/>
                                             </Grid>
                                         </DataTemplate>
@@ -576,12 +602,30 @@
                                         <DataTemplate>
                                             <Button Command="{Binding DataContext.PickTagColorCommand, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
                                                     CommandParameter="{Binding}"
-                                                    Margin="0,0,8,8" Cursor="Hand">
+                                                    Margin="0,0,6,6" Cursor="Hand">
                                                 <Button.Template>
                                                     <ControlTemplate TargetType="Button">
-                                                        <Border Width="26" Height="26" CornerRadius="13"
-                                                                Background="{Binding Converter={StaticResource HexToBrushConverter}}"
-                                                                BorderBrush="{DynamicResource BorderHoverBrush}" BorderThickness="1.5"/>
+                                                        <Border Width="32" Height="32" CornerRadius="16" Padding="2" BorderThickness="2">
+                                                            <Border.Style>
+                                                                <Style TargetType="Border">
+                                                                    <Setter Property="BorderBrush" Value="Transparent"/>
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Value="True">
+                                                                            <DataTrigger.Binding>
+                                                                                <MultiBinding Converter="{StaticResource EqualsMultiConverter}" ConverterParameter="IgnoreCase">
+                                                                                    <Binding/>
+                                                                                    <Binding Path="DataContext.TagColorHex" RelativeSource="{RelativeSource AncestorType={x:Type Window}}"/>
+                                                                                </MultiBinding>
+                                                                            </DataTrigger.Binding>
+                                                                            <Setter Property="BorderBrush" Value="{DynamicResource TextPrimaryBrush}"/>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Border.Style>
+                                                            <Border Width="24" Height="24" CornerRadius="12"
+                                                                    Background="{Binding Converter={StaticResource HexToBrushConverter}}"
+                                                                    BorderBrush="{DynamicResource BorderHoverBrush}" BorderThickness="1"/>
+                                                        </Border>
                                                     </ControlTemplate>
                                                 </Button.Template>
                                             </Button>

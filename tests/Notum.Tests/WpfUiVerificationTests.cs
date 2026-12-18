@@ -97,6 +97,7 @@ internal static class WpfTestHost
         target["InverseBoolToVisibilityConverter"] = new InverseBoolToVisibilityConverter();
         target["NullOrEmptyToVisibilityConverter"] = new NullOrEmptyToVisibilityConverter();
         target["HexToBrushConverter"] = new HexToBrushConverter();
+        target["HexToReadableBrushConverter"] = new HexToReadableBrushConverter();
         target["HexToTintedBrushConverter"] = new HexToTintedBrushConverter();
         target["EqualsMultiConverter"] = new EqualsMultiConverter();
         target["EqualsToVisibilityMultiConverter"] = new EqualsToVisibilityMultiConverter();
@@ -624,6 +625,144 @@ public class WpfUiVerificationTests : IDisposable
         {
             window.Close();
             autoSave.Dispose();
+        }
+    });
+
+    [Fact]
+    public Task NoteListView_UsesVirtualizedListBox_AndRespondsToSplitterAndWidth() => WpfTestHost.RunAsync(async () =>
+    {
+        using var bindingGate = new BindingErrorCapture();
+        var vm = CreateMainViewModel(out var autoSave);
+        var listView = new NoteListView { DataContext = vm.Workspace };
+        var hostWindow = new Window
+        {
+            Width = 1280,
+            Height = 760,
+            Left = -20000,
+            Top = -20000,
+            ShowInTaskbar = false,
+            WindowStyle = WindowStyle.None,
+            ShowActivated = false,
+            Content = listView
+        };
+
+        try
+        {
+            await vm.InitializeAsync();
+            hostWindow.Show();
+            listView.UpdateLayout();
+
+            var splitListBox = Assert.IsType<ListBox>(listView.FindName("SplitListBox"));
+            Assert.True(VirtualizingPanel.GetIsVirtualizing(splitListBox));
+            Assert.Equal(VirtualizationMode.Recycling, VirtualizingPanel.GetVirtualizationMode(splitListBox));
+
+            // Saved user split width is preserved across layout passes
+            listView.SetSavedSplitListWidth(360);
+            listView.UpdateLayout();
+            var listCol = Assert.IsType<ColumnDefinition>(listView.FindName("ListCol"));
+            Assert.True(listCol.ActualWidth >= 355 && listCol.ActualWidth <= 365, $"Expected preserved split width ~360, got {listCol.ActualWidth}");
+
+            // Responsive CardGridColumns: 2 at 1280px, 3 at ultrawide >= 1400px, 1 at narrow <= 520px
+            await vm.Workspace.SwitchViewModeCommand.ExecuteAsync("Card");
+            listView.UpdateLayout();
+            Assert.Equal(2, listView.CardGridColumns);
+
+            hostWindow.Width = 1480;
+            listView.UpdateLayout();
+            Assert.Equal(3, listView.CardGridColumns);
+
+            hostWindow.Width = 500;
+            listView.UpdateLayout();
+            Assert.Equal(1, listView.CardGridColumns);
+
+            // Verify ExportDialog & NotebookDialog render cleanly with zero binding errors
+            var exportDlg = new ExportDialog(vm.ExportService, vm.Workspace.SelectedNote, () => Task.CompletedTask);
+            exportDlg.Measure(new Size(460, 420));
+            exportDlg.Arrange(new Rect(0, 0, 460, 420));
+            exportDlg.UpdateLayout();
+
+            var nbDlg = new NotebookDialog(null, ["Genel"]);
+            nbDlg.Measure(new Size(400, 320));
+            nbDlg.Arrange(new Rect(0, 0, 400, 320));
+            nbDlg.UpdateLayout();
+
+            Assert.Empty(bindingGate.Errors);
+        }
+        finally
+        {
+            hostWindow.Close();
+            autoSave.Dispose();
+        }
+    });
+
+    [Fact]
+    public Task MainWindow_PersistsAndRestoresWindowBounds_AndSplitListWidth() => WpfTestHost.RunAsync(async () =>
+    {
+        var setRepo = new SettingsRepository(_factory);
+        var vm1 = CreateMainViewModel(out var autoSave1);
+        var window1 = new Notum.App.MainWindow(vm1, setRepo, _factory.DatabasePath)
+        {
+            Left = 80,
+            Top = 80,
+            Width = 1140,
+            Height = 710,
+            ShowInTaskbar = false,
+            ShowActivated = false,
+            WindowStartupLocation = WindowStartupLocation.Manual
+        };
+
+        try
+        {
+            await vm1.InitializeAsync();
+            window1.Show();
+            await Task.Delay(80);
+            window1.UpdateWindowSizeConstraints();
+            window1.WorkspaceView.SetSavedSplitListWidth(350);
+            window1.Width = Math.Min(1140, window1.MaxWidth);
+            window1.Height = Math.Max(710, window1.MinHeight);
+            window1.UpdateLayout();
+
+            double savedW = window1.Width;
+            double savedH = window1.Height;
+            await window1.SaveWindowStateAsync();
+            window1.Close();
+
+            var vm2 = CreateMainViewModel(out var autoSave2);
+            var window2 = new Notum.App.MainWindow(vm2, setRepo, _factory.DatabasePath)
+            {
+                Left = 10,
+                Top = 10,
+                Width = 980,
+                Height = 660,
+                ShowInTaskbar = false,
+                ShowActivated = false,
+                WindowStartupLocation = WindowStartupLocation.Manual
+            };
+
+            try
+            {
+                await vm2.InitializeAsync();
+                window2.Show();
+                await Task.Delay(80);
+                window2.UpdateWindowSizeConstraints();
+                await window2.RestoreWindowStateAsync();
+                window2.UpdateLayout();
+
+                Assert.Equal(savedW, window2.Width, 2);
+                Assert.Equal(savedH, window2.Height, 2);
+                Assert.Equal(80, window2.Left, 2);
+                Assert.Equal(80, window2.Top, 2);
+                Assert.Equal(350, window2.WorkspaceView.UserSplitListWidth!.Value, 1);
+            }
+            finally
+            {
+                window2.Close();
+                autoSave2.Dispose();
+            }
+        }
+        finally
+        {
+            autoSave1.Dispose();
         }
     });
 

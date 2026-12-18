@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
@@ -13,10 +14,18 @@ namespace Notum.App;
 
 public partial class MainWindow : Window
 {
+    private const string SettingWindowWidth = "WindowWidth";
+    private const string SettingWindowHeight = "WindowHeight";
+    private const string SettingWindowLeft = "WindowLeft";
+    private const string SettingWindowTop = "WindowTop";
+    private const string SettingWindowState = "WindowState";
+    private const string SettingSplitListWidth = "SplitListWidth";
+
     private readonly MainViewModel _viewModel;
     private readonly ISettingsRepository _settingsRepo;
     private readonly string _dbPath;
     private bool _closeFlushCompleted;
+    private IntPtr _lastMonitorHandle;
 
     public MainWindow(MainViewModel viewModel, ISettingsRepository settingsRepo, string dbPath)
     {
@@ -30,7 +39,9 @@ public partial class MainWindow : Window
         Loaded += MainWindow_OnLoaded;
         Closing += MainWindow_OnClosing;
         StateChanged += MainWindow_OnStateChanged;
+        LocationChanged += MainWindow_OnLocationChanged;
         LeftSidebar.RequiredHeightChanged += (_, _) => UpdateWindowSizeConstraints();
+        WorkspaceView.SplitListWidthChanged += WorkspaceView_OnSplitListWidthChanged;
         SourceInitialized += (_, _) =>
         {
             if (PresentationSource.FromVisual(this) is HwndSource source)
@@ -102,6 +113,7 @@ public partial class MainWindow : Window
             await _viewModel.InitializeAsync();
             UpdateLayout();
             UpdateWindowSizeConstraints();
+            await RestoreWindowStateAsync();
         }
         catch (Exception ex)
         {
@@ -112,7 +124,8 @@ public partial class MainWindow : Window
 
     private async void MainWindow_OnClosing(object? sender, CancelEventArgs e)
     {
-        if (_closeFlushCompleted || !_viewModel.HasPendingAutoSave)
+        bool isInteractiveWindow = Left > -10000 && Top > -10000;
+        if (_closeFlushCompleted || (!_viewModel.HasPendingAutoSave && !isInteractiveWindow))
         {
             return;
         }
@@ -120,6 +133,10 @@ public partial class MainWindow : Window
         e.Cancel = true;
         try
         {
+            if (isInteractiveWindow)
+            {
+                await SaveWindowStateAsync();
+            }
             await _viewModel.OnClosingAsync();
         }
         catch (Exception ex)
@@ -130,6 +147,111 @@ public partial class MainWindow : Window
         {
             _closeFlushCompleted = true;
             _ = Dispatcher.BeginInvoke(Close);
+        }
+    }
+
+    private void MainWindow_OnLocationChanged(object? sender, EventArgs e)
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero) return;
+
+        IntPtr monitor = MonitorFromWindow(hwnd, 0x00000002);
+        if (monitor != IntPtr.Zero && monitor != _lastMonitorHandle)
+        {
+            _lastMonitorHandle = monitor;
+            UpdateWindowSizeConstraints();
+        }
+    }
+
+    private void WorkspaceView_OnSplitListWidthChanged(object? sender, double width)
+    {
+        _ = AppLogger.RunSafeAsync(
+            () => _settingsRepo.SetAsync(SettingSplitListWidth, width.ToString("F0", CultureInfo.InvariantCulture)),
+            "MainWindow.SaveSplitListWidth");
+    }
+
+    public async Task RestoreWindowStateAsync()
+    {
+        var all = await _settingsRepo.GetAllAsync();
+
+        if (double.TryParse(all.GetValueOrDefault(SettingSplitListWidth), NumberStyles.Float, CultureInfo.InvariantCulture, out var savedSplitWidth)
+            && savedSplitWidth > 0)
+        {
+            WorkspaceView.SetSavedSplitListWidth(savedSplitWidth);
+        }
+
+        // Preserve off-screen coordinates explicitly used by automated UI test hosts
+        if (Left <= -10000 || Top <= -10000)
+        {
+            return;
+        }
+
+        var workRect = GetActiveMonitorWorkAreaRectDips();
+        var normalMaxW = CalculateNormalMaxWidth(workRect.Width);
+
+        if (double.TryParse(all.GetValueOrDefault(SettingWindowWidth), NumberStyles.Float, CultureInfo.InvariantCulture, out var savedW)
+            && savedW > 0)
+        {
+            Width = Math.Clamp(savedW, MinWidth, normalMaxW);
+        }
+
+        if (double.TryParse(all.GetValueOrDefault(SettingWindowHeight), NumberStyles.Float, CultureInfo.InvariantCulture, out var savedH)
+            && savedH > 0)
+        {
+            Height = Math.Clamp(savedH, MinHeight, Math.Max(MinHeight, workRect.Height));
+        }
+
+        if (double.TryParse(all.GetValueOrDefault(SettingWindowLeft), NumberStyles.Float, CultureInfo.InvariantCulture, out var savedLeft)
+            && double.TryParse(all.GetValueOrDefault(SettingWindowTop), NumberStyles.Float, CultureInfo.InvariantCulture, out var savedTop))
+        {
+            double virtualLeft = SystemParameters.VirtualScreenLeft;
+            double virtualTop = SystemParameters.VirtualScreenTop;
+            double virtualRight = virtualLeft + Math.Max(SystemParameters.VirtualScreenWidth, workRect.Width);
+            double virtualBottom = virtualTop + Math.Max(SystemParameters.VirtualScreenHeight, workRect.Height);
+
+            double clampedLeft = Math.Clamp(savedLeft, virtualLeft, Math.Max(virtualLeft, virtualRight - Width));
+            double clampedTop = Math.Clamp(savedTop, virtualTop, Math.Max(virtualTop, virtualBottom - Height));
+            Left = clampedLeft;
+            Top = clampedTop;
+            UpdateWindowSizeConstraints();
+        }
+
+        if (string.Equals(all.GetValueOrDefault(SettingWindowState), nameof(WindowState.Maximized), StringComparison.OrdinalIgnoreCase))
+        {
+            MaxWidth = double.PositiveInfinity;
+            WindowState = WindowState.Maximized;
+        }
+    }
+
+    public async Task SaveWindowStateAsync()
+    {
+        var bounds = WindowState == WindowState.Maximized && !RestoreBounds.IsEmpty
+            ? RestoreBounds
+            : new Rect(Left, Top, Width, Height);
+
+        if (bounds.Width > 0 && !double.IsNaN(bounds.Width) && !double.IsInfinity(bounds.Width))
+        {
+            await _settingsRepo.SetAsync(SettingWindowWidth, bounds.Width.ToString("F0", CultureInfo.InvariantCulture));
+        }
+        if (bounds.Height > 0 && !double.IsNaN(bounds.Height) && !double.IsInfinity(bounds.Height))
+        {
+            await _settingsRepo.SetAsync(SettingWindowHeight, bounds.Height.ToString("F0", CultureInfo.InvariantCulture));
+        }
+        if (!double.IsNaN(bounds.Left) && !double.IsInfinity(bounds.Left) && bounds.Left > -10000)
+        {
+            await _settingsRepo.SetAsync(SettingWindowLeft, bounds.Left.ToString("F0", CultureInfo.InvariantCulture));
+        }
+        if (!double.IsNaN(bounds.Top) && !double.IsInfinity(bounds.Top) && bounds.Top > -10000)
+        {
+            await _settingsRepo.SetAsync(SettingWindowTop, bounds.Top.ToString("F0", CultureInfo.InvariantCulture));
+        }
+
+        var stateToSave = WindowState == WindowState.Maximized ? nameof(WindowState.Maximized) : nameof(WindowState.Normal);
+        await _settingsRepo.SetAsync(SettingWindowState, stateToSave);
+
+        if (WorkspaceView.UserSplitListWidth is { } splitWidth and > 0)
+        {
+            await _settingsRepo.SetAsync(SettingSplitListWidth, splitWidth.ToString("F0", CultureInfo.InvariantCulture));
         }
     }
 
@@ -149,12 +271,47 @@ public partial class MainWindow : Window
         return (w, h);
     }
 
+    public Rect GetActiveMonitorWorkAreaRectDips()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd != IntPtr.Zero)
+        {
+            IntPtr monitor = MonitorFromWindow(hwnd, 0x00000002);
+            if (monitor != IntPtr.Zero)
+            {
+                _lastMonitorHandle = monitor;
+                var monitorInfo = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+                if (GetMonitorInfo(monitor, ref monitorInfo))
+                {
+                    var dpi = VisualTreeHelper.GetDpi(this);
+                    double scaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
+                    double scaleY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
+                    var rc = monitorInfo.rcWork;
+                    double w = Math.Max(1, (rc.Right - rc.Left) / scaleX);
+                    double h = Math.Max(1, (rc.Bottom - rc.Top) / scaleY);
+                    return new Rect(rc.Left / scaleX, rc.Top / scaleY, w, h);
+                }
+            }
+        }
+
+        var fallback = SystemParameters.WorkArea;
+        return fallback.Width > 0 && fallback.Height > 0
+            ? fallback
+            : new Rect(0, 0, 1280, 850);
+    }
+
+    public (double Width, double Height) GetActiveMonitorWorkAreaDips()
+    {
+        var rect = GetActiveMonitorWorkAreaRectDips();
+        return (rect.Width, rect.Height);
+    }
+
     public double CalculateNormalMaxWidth(double workAreaWidth) =>
         Math.Max(MinWidth, Math.Min(1280.0, Math.Floor(workAreaWidth * 0.78)));
 
     public void UpdateWindowSizeConstraints()
     {
-        var (workW, workH) = GetCurrentWorkAreaDips();
+        var (workW, workH) = GetActiveMonitorWorkAreaDips();
 
         double targetMinWidth = Math.Min(1080.0, Math.Max(960.0, workW - 40));
         if (Math.Abs(MinWidth - targetMinWidth) > 0.5)
@@ -165,7 +322,7 @@ public partial class MainWindow : Window
         double normalMaxWidth = CalculateNormalMaxWidth(workW);
 
         double requiredHeight = Math.Ceiling(52 + 2 + LeftSidebar.CalculateMinimumNoScrollHeight());
-        double maxAllowedMinHeight = Math.Max(560, workH - 16);
+        double maxAllowedMinHeight = Math.Min(Math.Max(560, workH - 16), Math.Max(740, Math.Floor(workH * 0.80)));
         double targetMinHeight = Math.Min(Math.Max(650, requiredHeight), maxAllowedMinHeight);
 
         if (Math.Abs(MinHeight - targetMinHeight) > 0.5)

@@ -1,8 +1,22 @@
 using System.Windows;
 using System.Windows.Media;
+using CommunityToolkit.Mvvm.ComponentModel;
 using Notum.App.Models;
 
 namespace Notum.App.Services;
+
+public sealed partial class ThemeState : ObservableObject
+{
+    public static ThemeState Instance { get; } = new();
+
+    [ObservableProperty]
+    private Color _surfaceColor = Color.FromRgb(0x13, 0x1A, 0x2A);
+
+    [ObservableProperty]
+    private bool _isLightTheme;
+
+    private ThemeState() { }
+}
 
 public static class ThemeService
 {
@@ -24,6 +38,8 @@ public static class ThemeService
 
         // Automatically classify light vs dark surfaces by relative luminance
         bool isLight = IsLightColor(bgPrimary);
+        ThemeState.Instance.IsLightTheme = isLight;
+        ThemeState.Instance.SurfaceColor = bgSurface;
 
         var bgDeep = Darken(bgPrimary, isLight ? 0.05 : 0.25);
         var bgElevated = isLight ? Lighten(bgSurface, 0.25) : Lighten(bgSurface, 0.08);
@@ -144,6 +160,39 @@ public static class ThemeService
     }
 
     public static bool IsLightColor(Color color) => CalculateRelativeLuminance(color) > 0.45;
+
+    public static Color EnsureReadableForeground(Color rawColor, Color surfaceBackground, double minimumContrast = 4.5)
+    {
+        var opaqueRaw = Color.FromRgb(rawColor.R, rawColor.G, rawColor.B);
+        var opaqueSurface = Color.FromRgb(surfaceBackground.R, surfaceBackground.G, surfaceBackground.B);
+        if (CalculateContrastRatio(opaqueRaw, opaqueSurface) >= minimumContrast)
+        {
+            return opaqueRaw;
+        }
+
+        var target = IsLightColor(opaqueSurface)
+            ? Color.FromRgb(0x0F, 0x17, 0x2A)
+            : Color.FromRgb(0xF8, 0xFA, 0xFC);
+
+        double low = 0.0;
+        double high = 1.0;
+        var best = target;
+        for (int i = 0; i < 12; i++)
+        {
+            double mid = (low + high) * 0.5;
+            var candidate = Blend(opaqueRaw, target, mid);
+            if (CalculateContrastRatio(candidate, opaqueSurface) >= minimumContrast)
+            {
+                best = candidate;
+                high = mid;
+            }
+            else
+            {
+                low = mid;
+            }
+        }
+        return best;
+    }
 
     public static Color PickBestContrastForeground(Color background)
     {

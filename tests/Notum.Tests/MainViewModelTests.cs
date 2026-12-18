@@ -527,6 +527,48 @@ public class MainViewModelTests : IDisposable
         Assert.Single(_vm.Workspace.Editor.Attachments, a => a.FileName == "large_doc.bin");
     }
 
+    [Fact]
+    public async Task SetNotes_UpdatesInPlace_WithoutCollectionReset()
+    {
+        await _vm.InitializeAsync();
+        Assert.True(_vm.Workspace.Notes.Count >= 4);
+
+        int resetEvents = 0;
+        _vm.Workspace.Notes.CollectionChanged += (_, args) =>
+        {
+            if (args.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset)
+            {
+                resetEvents++;
+            }
+        };
+
+        var targetNote = _vm.Workspace.Notes[1];
+        _vm.Workspace.OpenNoteCommand.Execute(targetNote);
+        _vm.Workspace.Editor.Title = "Yerinde Güncellenen Başlık";
+        await _vm.SaveActiveNoteAsync();
+
+        Assert.Equal(0, resetEvents);
+        Assert.Contains(_vm.Workspace.Notes, n => n.Id == targetNote.Id && n.Title == "Yerinde Güncellenen Başlık");
+    }
+
+    [Fact]
+    public async Task RefreshAllAsync_SkipsCalendarRefreshWhenClosed_AndRefreshesOnOpen()
+    {
+        await _vm.InitializeAsync();
+        Assert.False(_vm.IsCalendarViewOpen);
+        Assert.Empty(_vm.CalendarAgenda.Days);
+
+        await _vm.CreateNewNoteAsync();
+        _vm.Workspace.Editor.Title = "Takvimde Görünecek Not";
+        await _vm.SaveActiveNoteAsync();
+        Assert.Empty(_vm.CalendarAgenda.Days);
+
+        await _vm.OpenCalendarDateAsync(DateTime.Today);
+        Assert.True(_vm.IsCalendarViewOpen);
+        Assert.Equal(42, _vm.CalendarAgenda.Days.Count);
+        Assert.Contains(_vm.CalendarAgenda.SelectedDayNotes, n => n.Title == "Takvimde Görünecek Not");
+    }
+
     public void Dispose()
     {
         _autoSave.Dispose();

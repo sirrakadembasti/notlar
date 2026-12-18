@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using Notum.App.Models;
 
@@ -265,4 +266,7 @@ public partial class ReminderDialog : Window
     }
 
     private void Cancel_OnClick(object sender, RoutedEventArgs e) => DialogResult = false;
+
+    private void Dialog_OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e) =>
+        DialogDragHelper.TryDragMove(this, e);
 }

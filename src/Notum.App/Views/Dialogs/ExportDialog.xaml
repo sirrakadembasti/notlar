@@ -13,7 +13,8 @@
             BorderBrush="{DynamicResource BorderHoverBrush}"
             BorderThickness="1"
             CornerRadius="16"
-            Padding="22">
+            Padding="22"
+            MouseLeftButtonDown="Dialog_OnMouseLeftButtonDown">
         <StackPanel>
             <TextBlock Text="Yedekle / Dışa Aktar"
                        FontSize="18" FontWeight="SemiBold"

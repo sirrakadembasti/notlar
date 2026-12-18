@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Input;
 
 namespace Notum.App.Views.Dialogs;
 
@@ -15,4 +16,7 @@ public partial class ConfirmDialog : Window
     private void Confirm_OnClick(object sender, RoutedEventArgs e) => DialogResult = true;
 
     private void Cancel_OnClick(object sender, RoutedEventArgs e) => DialogResult = false;
+
+    private void Dialog_OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e) =>
+        DialogDragHelper.TryDragMove(this, e);
 }
