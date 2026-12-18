@@ -192,6 +192,91 @@ public class ThemeAndSettingsCrudTests : IDisposable
     }
 
     [Fact]
+    public async Task ThemeProtection_PreventsBuiltInOverwrite_ValidatesHex_AndSupportsDuplicate()
+    {
+        var settingsVm = new SettingsViewModel(
+            _settingsRepo,
+            _themeRepo,
+            _folderRepo,
+            _tagRepo,
+            _factory.DatabasePath,
+            () => Task.CompletedTask);
+
+        await settingsVm.InitializeAsync();
+
+        var builtIn = settingsVm.Themes.First(t => t.IsBuiltIn);
+        settingsVm.SelectedTheme = builtIn;
+        Assert.True(settingsVm.IsEditingBuiltInTheme);
+        Assert.False(settingsVm.CanSaveSelectedTheme);
+        Assert.True(settingsVm.CanDuplicateSelectedTheme);
+
+        // Attempting to save over built-in theme must fail without modifying DB
+        string originalName = builtIn.Name;
+        settingsVm.ThemeName = "Üzerine Yazılan";
+        await settingsVm.SaveThemeAsync();
+        Assert.True(settingsVm.IsErrorMessage);
+        Assert.Equal(originalName, (await _themeRepo.GetByIdAsync(builtIn.Id))?.Name);
+
+        // Repository layer also refuses built-in updates
+        builtIn.Name = "RepoBypass";
+        Assert.False(await _themeRepo.UpdateAsync(builtIn));
+        Assert.Equal(originalName, (await _themeRepo.GetByIdAsync(builtIn.Id))?.Name);
+
+        // Duplicate built-in theme -> creates new editable custom theme
+        settingsVm.SelectedTheme = settingsVm.Themes.First(t => t.Id == builtIn.Id);
+        settingsVm.DuplicateSelectedThemeCommand.Execute(null);
+        Assert.Equal(0, settingsVm.EditingThemeId);
+        Assert.False(settingsVm.IsEditingBuiltInTheme);
+
+        // Invalid hex must be rejected cleanly
+        settingsVm.BgPrimaryHex = "NOT_A_COLOR";
+        await settingsVm.SaveThemeAsync();
+        Assert.True(settingsVm.IsErrorMessage);
+
+        // Valid hex (normalized) saves as custom theme
+        settingsVm.BgPrimaryHex = "111827";
+        await settingsVm.SaveThemeAsync();
+        Assert.False(settingsVm.IsErrorMessage);
+        Assert.True(settingsVm.EditingThemeId > 0);
+        Assert.Equal("#111827", settingsVm.BgPrimaryHex);
+    }
+
+    [Fact]
+    public async Task SettingsViewModel_DeleteCommands_RespectConfirmActionHook()
+    {
+        var settingsVm = new SettingsViewModel(
+            _settingsRepo,
+            _themeRepo,
+            _folderRepo,
+            _tagRepo,
+            _factory.DatabasePath,
+            () => Task.CompletedTask);
+
+        await settingsVm.InitializeAsync();
+        settingsVm.NewFolderCommand.Execute(null);
+        settingsVm.FolderName = "Korumalı Klasör";
+        await settingsVm.SaveFolderAsync();
+
+        settingsVm.NewTagCommand.Execute(null);
+        settingsVm.TagName = "korumalı-etiket";
+        await settingsVm.SaveTagAsync();
+
+        settingsVm.ConfirmAction = (_, _) => false;
+        await settingsVm.DeleteFolderAsync();
+        await settingsVm.DeleteTagAsync();
+
+        Assert.Contains(settingsVm.Folders, f => f.Name == "Korumalı Klasör");
+        Assert.Contains(settingsVm.Tags, t => t.Name == "korumalı-etiket");
+
+        settingsVm.ConfirmAction = (_, _) => true;
+        await settingsVm.DeleteFolderAsync();
+        await settingsVm.DeleteTagAsync();
+
+        Assert.DoesNotContain(settingsVm.Folders, f => f.Name == "Korumalı Klasör");
+        Assert.DoesNotContain(settingsVm.Tags, t => t.Name == "korumalı-etiket");
+    }
+
+    [Fact]
     public Task ThemeService_UpdatesEveryLiveElementInMainWindow_AcrossAll8Themes() => WpfTestHost.RunAsync(async () =>
     {
         var themes = await _themeRepo.GetAllAsync();

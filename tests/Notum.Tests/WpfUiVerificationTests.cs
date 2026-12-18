@@ -101,6 +101,7 @@ internal static class WpfTestHost
         target["HexToBrushConverter"] = new HexToBrushConverter();
         target["HexToTintedBrushConverter"] = new HexToTintedBrushConverter();
         target["EqualsMultiConverter"] = new EqualsMultiConverter();
+        target["EqualsToVisibilityMultiConverter"] = new EqualsToVisibilityMultiConverter();
         target["NoteSelectedMultiConverter"] = new NoteSelectedMultiConverter();
         target["NotebookSelectedMultiConverter"] = new NotebookSelectedMultiConverter();
         target["PercentToWidthConverter"] = new PercentToWidthConverter();
@@ -441,15 +442,25 @@ public class WpfUiVerificationTests : IDisposable
             await vm.HandleEscapeCommand.ExecuteAsync(null);
             Assert.False(vm.IsCommandPaletteOpen);
 
-            // Verify SettingsDialog 4-tab layout builds & binds cleanly
+            // Verify SettingsDialog all 4 tabs build & bind cleanly (including ActiveTheme badge on tab 1)
             var settingsVm = new SettingsViewModel(
                 setRepo, vm.ThemeRepository, vm.NotebookRepository, vm.TagRepository,
                 _factory.DatabasePath, () => Task.CompletedTask);
             var settingsDlg = new SettingsDialog(settingsVm);
             await settingsVm.InitializeAsync();
-            settingsDlg.Measure(new Size(760, 560));
-            settingsDlg.Arrange(new Rect(0, 0, 760, 560));
-            settingsDlg.UpdateLayout();
+            for (int tabIndex = 0; tabIndex < 4; tabIndex++)
+            {
+                settingsVm.SelectedTabIndex = tabIndex;
+                settingsDlg.Measure(new Size(780, 580));
+                settingsDlg.Arrange(new Rect(0, 0, 780, 580));
+                settingsDlg.UpdateLayout();
+            }
+
+            // Verify ConfirmDialog renders cleanly with zero binding errors
+            var confirmDlg = new ConfirmDialog("Test Onay", "Bu işlem test içindir.");
+            confirmDlg.Measure(new Size(420, 220));
+            confirmDlg.Arrange(new Rect(0, 0, 420, 220));
+            confirmDlg.UpdateLayout();
 
             // Verify ReminderDialog visual calendar & time picker binds cleanly
             var remDlg = new ReminderDialog(vm.Workspace.Notes[0]);
@@ -462,6 +473,97 @@ public class WpfUiVerificationTests : IDisposable
         finally
         {
             window.Close();
+            autoSave.Dispose();
+        }
+    });
+
+    [Fact]
+    public Task NoteEditorView_ToolbarInsert_PreservesUndoStack_AndChecklistIsScrollable() => WpfTestHost.RunAsync(async () =>
+    {
+        using var bindingGate = new BindingErrorCapture();
+        var vm = CreateMainViewModel(out var autoSave);
+        var editorView = new NoteEditorView { DataContext = vm.Workspace.Editor };
+        var hostWindow = new Window
+        {
+            Width = 760,
+            Height = 640,
+            Left = -20000,
+            Top = -20000,
+            ShowInTaskbar = false,
+            WindowStyle = WindowStyle.None,
+            ShowActivated = false,
+            Content = editorView
+        };
+
+        try
+        {
+            await vm.InitializeAsync();
+            await vm.CreateNewNoteAsync();
+            hostWindow.Show();
+            editorView.UpdateLayout();
+
+            var editorBox = Assert.IsType<TextBox>(editorView.FindName("EditorTextBox"));
+            editorBox.Focus();
+            editorBox.Text = "Başlangıç";
+            editorBox.CaretIndex = editorBox.Text.Length;
+
+            // Insert checklist via toolbar -> must preserve Undo stack (Ctrl+Z)
+            vm.Workspace.Editor.InsertSnippetCommand.Execute("Checklist");
+            editorView.UpdateLayout();
+            Assert.Contains("- [ ]", vm.Workspace.Editor.Content);
+            Assert.True(editorBox.CanUndo, "Toolbar insertion broke TextBox Undo stack.");
+            Assert.True(editorBox.Undo());
+            Assert.Equal("Başlangıç", editorBox.Text);
+
+            // Long checklist must sit inside ChecklistScrollViewer with vertical scrolling
+            vm.Workspace.Editor.Content = string.Join("\n", Enumerable.Range(1, 10).Select(i => $"- [ ] Görev {i}"));
+            editorView.UpdateLayout();
+            var scroll = Assert.IsType<ScrollViewer>(editorView.FindName("ChecklistScrollViewer"));
+            Assert.True(scroll.MaxHeight <= 100);
+            Assert.True(scroll.ScrollableHeight > 0);
+            Assert.Equal("Kontrol Listesi (0/10 tamamlandı)", vm.Workspace.Editor.ChecklistSummaryHeader);
+
+            Assert.Empty(bindingGate.Errors);
+        }
+        finally
+        {
+            hostWindow.Close();
+            autoSave.Dispose();
+        }
+    });
+
+    [Fact]
+    public Task ReminderDialog_RejectsPastTime_AndRollsOverTonightPreset() => WpfTestHost.RunAsync(() =>
+    {
+        using var bindingGate = new BindingErrorCapture();
+        var vm = CreateMainViewModel(out var autoSave);
+        try
+        {
+            var note = new Note { Id = 1, Title = "Alarm Test Notu" };
+            var dlg = new ReminderDialog(note);
+            dlg.Measure(new Size(490, 520));
+            dlg.Arrange(new Rect(0, 0, 490, 520));
+            dlg.UpdateLayout();
+
+            // Tonight preset before 20:00 stays today; after 20:00 rolls over to tomorrow
+            var afternoon = new DateTime(2026, 12, 18, 14, 0, 0);
+            Assert.Equal(new DateTime(2026, 12, 18, 20, 0, 0), ReminderDialog.ResolveTonightTarget(afternoon));
+            var lateNight = new DateTime(2026, 12, 18, 21, 30, 0);
+            Assert.Equal(new DateTime(2026, 12, 19, 20, 0, 0), ReminderDialog.ResolveTonightTarget(lateNight));
+
+            // Past RemindAt relative to 'now' is rejected
+            Assert.False(dlg.TryValidateForSave(dlg.RemindAt.AddMinutes(5), out var pastError));
+            Assert.False(string.IsNullOrWhiteSpace(pastError));
+
+            // Future RemindAt succeeds
+            Assert.True(dlg.TryValidateForSave(dlg.RemindAt.AddMinutes(-5), out var okError));
+            Assert.Null(okError);
+
+            Assert.Empty(bindingGate.Errors);
+            return Task.CompletedTask;
+        }
+        finally
+        {
             autoSave.Dispose();
         }
     });

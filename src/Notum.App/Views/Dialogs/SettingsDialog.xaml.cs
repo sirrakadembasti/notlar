@@ -13,6 +13,11 @@ public partial class SettingsDialog : Window
     {
         InitializeComponent();
         _viewModel = viewModel;
+        _viewModel.ConfirmAction = (title, msg) =>
+        {
+            var dlg = new ConfirmDialog(title, msg) { Owner = this };
+            return dlg.ShowDialog() == true;
+        };
         DataContext = _viewModel;
         Loaded += async (_, _) => await _viewModel.InitializeAsync();
     }

@@ -74,7 +74,7 @@ public class ThemeRepository
         return (await GetByIdAsync(id))!;
     }
 
-    public async Task UpdateAsync(AppTheme theme)
+    public async Task<bool> UpdateAsync(AppTheme theme)
     {
         await using var conn = _factory.CreateConnection();
         await using var cmd = conn.CreateCommand();
@@ -90,12 +90,13 @@ public class ThemeRepository
                 TextSecondaryHex = $txt2,
                 IsLightTheme = $isLight,
                 UpdatedAt = $updated
-            WHERE Id = $id;
+            WHERE Id = $id AND IsBuiltIn = 0;
             """;
         cmd.Parameters.AddWithValue("$id", theme.Id);
         BindThemeParams(cmd, theme);
         cmd.Parameters.AddWithValue("$updated", DateTime.Now.ToString("O"));
-        await cmd.ExecuteNonQueryAsync();
+        var affected = await cmd.ExecuteNonQueryAsync();
+        return affected > 0;
     }
 
     public async Task<bool> DeleteAsync(long id)

@@ -268,7 +268,7 @@
                                                         Margin="6,0,0,0"
                                                         VerticalAlignment="Center">
                                                     <Border.Visibility>
-                                                        <MultiBinding Converter="{StaticResource EqualsMultiConverter}">
+                                                        <MultiBinding Converter="{StaticResource EqualsToVisibilityMultiConverter}">
                                                             <Binding Path="Id"/>
                                                             <Binding Path="DataContext.ActiveThemeId" RelativeSource="{RelativeSource AncestorType={x:Type Window}}"/>
                                                         </MultiBinding>
@@ -412,12 +412,17 @@
                                     </Border>
 
                                     <WrapPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <Button Content="Kopyala" Style="{StaticResource GlassPillButtonStyle}"
+                                                Command="{Binding DuplicateSelectedThemeCommand}"
+                                                IsEnabled="{Binding CanDuplicateSelectedTheme}"
+                                                Margin="0,0,8,0"/>
                                         <Button Content="Sil" Style="{StaticResource GlassPillButtonStyle}"
                                                 Command="{Binding DeleteThemeCommand}"
                                                 IsEnabled="{Binding CanDeleteSelectedTheme}"
                                                 Margin="0,0,8,0"/>
                                         <Button Content="Kaydet / Güncelle" Style="{StaticResource GlassPillButtonStyle}"
                                                 Command="{Binding SaveThemeCommand}"
+                                                IsEnabled="{Binding CanSaveSelectedTheme}"
                                                 Margin="0,0,8,0"/>
                                         <Button Content="Temayı Uygula" Style="{StaticResource GradientPrimaryButtonStyle}"
                                                 Command="{Binding ApplySelectedThemeCommand}"

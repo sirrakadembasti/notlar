@@ -61,33 +61,44 @@ public partial class NoteEditorView : UserControl
 
     private void OnToolbarInsertRequested(object? sender, string token)
     {
-        if (_vm is null || !IsVisible) return;
+        if (_vm is null || !_vm.IsEditable || !IsVisible) return;
+        var current = EditorTextBox.Text ?? string.Empty;
+        var selStart = Math.Clamp(EditorTextBox.SelectionStart, 0, current.Length);
         var selected = EditorTextBox.SelectedText;
+        bool atLineStart = selStart == 0 || current[selStart - 1] == '\n';
+        string prefix = atLineStart ? string.Empty : "\n";
+
         string insertion = token switch
         {
-            "H1" => $"\n# {(string.IsNullOrEmpty(selected) ? "Başlık" : selected)}\n",
-            "H2" => $"\n## {(string.IsNullOrEmpty(selected) ? "Alt Başlık" : selected)}\n",
+            "H1" => $"{prefix}# {(string.IsNullOrEmpty(selected) ? "Başlık" : selected)}\n",
+            "H2" => $"{prefix}## {(string.IsNullOrEmpty(selected) ? "Alt Başlık" : selected)}\n",
             "Bold" => $"**{(string.IsNullOrEmpty(selected) ? "kalın metin" : selected)}**",
             "Italic" => $"*{(string.IsNullOrEmpty(selected) ? "italik metin" : selected)}*",
-            "List" => $"\n- {(string.IsNullOrEmpty(selected) ? "Liste öğesi" : selected)}",
-            "Checklist" => $"\n- [ ] {(string.IsNullOrEmpty(selected) ? "Yapılacak madde" : selected)}",
-            "Code" => $"\n```\n{(string.IsNullOrEmpty(selected) ? "// kod bloğu" : selected)}\n```\n",
-            "Quote" => $"\n> {(string.IsNullOrEmpty(selected) ? "Alıntı metni" : selected)}\n",
+            "List" => $"{prefix}- {(string.IsNullOrEmpty(selected) ? "Liste öğesi" : selected)}",
+            "Checklist" => $"{prefix}- [ ] {(string.IsNullOrEmpty(selected) ? "Yapılacak madde" : selected)}",
+            "Code" => $"{prefix}```\n{(string.IsNullOrEmpty(selected) ? "// kod bloğu" : selected)}\n```\n",
+            "Quote" => $"{prefix}> {(string.IsNullOrEmpty(selected) ? "Alıntı metni" : selected)}\n",
             _ => selected
         };
 
-        var current = EditorTextBox.Text ?? string.Empty;
-        var selStart = EditorTextBox.SelectionStart;
-        var selLen = EditorTextBox.SelectionLength;
-        var updated = string.Concat(current.AsSpan(0, selStart), insertion, current.AsSpan(selStart + selLen));
-        _vm.Content = updated;
         EditorTextBox.Focus();
-        EditorTextBox.CaretIndex = Math.Min(updated.Length, selStart + insertion.Length);
+        EditorTextBox.BeginChange();
+        try
+        {
+            EditorTextBox.SelectedText = insertion;
+        }
+        finally
+        {
+            EditorTextBox.EndChange();
+        }
+        var updatedLength = EditorTextBox.Text?.Length ?? 0;
+        EditorTextBox.CaretIndex = Math.Min(updatedLength, selStart + insertion.Length);
+        EditorTextBox.SelectionLength = 0;
     }
 
     private async void AttachFileButton_OnClick(object sender, RoutedEventArgs e)
     {
-        if (_vm is null || !_vm.HasNote) return;
+        if (_vm is null || !_vm.HasNote || !_vm.IsEditable) return;
 
         try
         {
@@ -117,7 +128,7 @@ public partial class NoteEditorView : UserControl
 
     private void NewTagTextBox_OnKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter && _vm?.AddTagCommand.CanExecute(null) == true)
+        if (e.Key == Key.Enter && _vm?.IsEditable == true && _vm.AddTagCommand.CanExecute(null) == true)
         {
             _vm.AddTagCommand.Execute(null);
             e.Handled = true;

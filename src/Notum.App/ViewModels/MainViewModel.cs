@@ -45,6 +45,17 @@ public partial class MainViewModel : ObservableObject
     public bool HasUpcomingReminders => UpcomingReminders.Count > 0;
     public bool HasPendingAutoSave => _autoSaveService.HasPending;
 
+    private Func<string, string, bool>? _confirmAction;
+    public Func<string, string, bool>? ConfirmAction
+    {
+        get => _confirmAction;
+        set
+        {
+            _confirmAction = value;
+            Workspace.Editor.ConfirmAction = value;
+        }
+    }
+
     // UI Dialog Hooks (set by MainWindow)
     public Func<Notebook?, IReadOnlyList<string>, Task<(bool Confirmed, string Name, string ColorHex)>>? ShowNotebookDialog { get; set; }
     public Func<Note, Task<(bool Confirmed, string Title, DateTime RemindAt)>>? ShowReminderDialog { get; set; }
@@ -237,6 +248,12 @@ public partial class MainViewModel : ObservableObject
         };
         Workspace.EmptyTrashRequested += async (_, _) =>
         {
+            if (ConfirmAction is not null && !ConfirmAction(
+                "Çöp Kutusunu Boşalt",
+                "Çöp kutusundaki tüm notlar ve ek dosyaları kalıcı olarak silinecek. Bu işlem geri alınamaz."))
+            {
+                return;
+            }
             await _noteRepo.EmptyTrashAsync();
             await RefreshAllAsync(reloadEditor: false);
             await SyncSplitEditorAfterFilterChangeAsync();
@@ -267,7 +284,14 @@ public partial class MainViewModel : ObservableObject
             {
                 var next = Workspace.Notes.FirstOrDefault();
                 Workspace.SelectedNote = next;
+                Workspace.IsEditorOpen = true;
                 await Workspace.Editor.LoadNoteAsync(next);
+            }
+            else
+            {
+                Workspace.IsEditorOpen = false;
+                Workspace.SelectedNote = null;
+                await Workspace.Editor.LoadNoteAsync(null);
             }
         };
 
@@ -376,13 +400,43 @@ public partial class MainViewModel : ObservableObject
         Sidebar.SetNotebooks(notebooks);
         Workspace.Editor.UpdateNotebooks(notebooks);
 
+        var tags = await _tagRepo.GetAllWithCountsAsync();
+        Sidebar.SetTags(tags);
+
+        bool filterReset = false;
+        if (Sidebar.ActiveFilter == NavigationFilter.Notebook)
+        {
+            if (Sidebar.SelectedNotebook is null)
+            {
+                Sidebar.ActiveFilter = NavigationFilter.AllNotes;
+                StatsHeader.UpdateHeader(NavigationFilter.AllNotes, null);
+                filterReset = true;
+            }
+            else
+            {
+                StatsHeader.UpdateHeader(NavigationFilter.Notebook, Sidebar.SelectedNotebook);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(Workspace.ActiveTagFilter)
+            && !tags.Any(t => string.Equals(t.Name, Workspace.ActiveTagFilter, StringComparison.OrdinalIgnoreCase)))
+        {
+            Workspace.ActiveTagFilter = null;
+            Sidebar.ActiveTagFilter = string.Empty;
+            filterReset = true;
+        }
+
         var stats = await _noteRepo.GetDashboardStatsAsync();
         Sidebar.UpdateCounts(stats);
 
         await RefreshNotesListAsync();
         await RefreshSidebarInsightsAsync();
 
-        if (reloadEditor && Workspace.SelectedNote is not null && Workspace.IsEditorOpen)
+        if (filterReset)
+        {
+            await SyncSplitEditorAfterFilterChangeAsync();
+        }
+        else if (reloadEditor && Workspace.SelectedNote is not null && Workspace.IsEditorOpen)
         {
             await Workspace.Editor.LoadNoteAsync(Workspace.SelectedNote);
         }
@@ -402,9 +456,6 @@ public partial class MainViewModel : ObservableObject
 
     private async Task RefreshSidebarInsightsAsync()
     {
-        var tags = await _tagRepo.GetAllWithCountsAsync();
-        Sidebar.SetTags(tags);
-
         await CalendarAgenda.RefreshMonthAsync();
     }
 
@@ -654,6 +705,12 @@ public partial class MainViewModel : ObservableObject
 
     private async Task HandleDeleteNotebookAsync(Notebook nb)
     {
+        if (ConfirmAction is not null && !ConfirmAction(
+            "Klasörü Sil",
+            $"\"{nb.Name}\" klasörü silinecek. İçindeki notlar silinmez, 'Klasör Yok' olarak korunur."))
+        {
+            return;
+        }
         await _notebookRepo.DeleteAsync(nb.Id);
         if (Sidebar.SelectedNotebook?.Id == nb.Id)
         {

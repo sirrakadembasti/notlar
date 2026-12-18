@@ -69,6 +69,7 @@
                               ItemsSource="{Binding AvailableNotebooks}"
                               SelectedItem="{Binding SelectedNotebook}"
                               DisplayMemberPath="Name"
+                              IsEnabled="{Binding IsEditable}"
                               MinWidth="86"
                               MaxWidth="156"
                               HorizontalAlignment="Left"
@@ -80,6 +81,7 @@
                     <!-- Pin -->
                     <Button Style="{StaticResource GlassIconButtonStyle}"
                             Command="{Binding TogglePinCommand}"
+                            IsEnabled="{Binding IsEditable}"
                             ToolTip="Sabitle"
                             Padding="6"
                             Margin="1,2">
@@ -100,6 +102,7 @@
                     <!-- Favorite -->
                     <Button Style="{StaticResource GlassIconButtonStyle}"
                             Command="{Binding ToggleFavoriteCommand}"
+                            IsEnabled="{Binding IsEditable}"
                             ToolTip="Favorilere Ekle"
                             Padding="6"
                             Margin="1,2">
@@ -122,6 +125,7 @@
                     <!-- Add Reminder -->
                     <Button Style="{StaticResource GlassIconButtonStyle}"
                             Command="{Binding RequestAddReminderCommand}"
+                            IsEnabled="{Binding IsEditable}"
                             ToolTip="Hatırlatıcı / Alarm Ekle"
                             Padding="6"
                             Margin="1,2">
@@ -134,6 +138,7 @@
                     <!-- Attach File -->
                     <Button Style="{StaticResource GlassIconButtonStyle}"
                             Click="AttachFileButton_OnClick"
+                            IsEnabled="{Binding IsEditable}"
                             ToolTip="Dosya Ekle"
                             Padding="6"
                             Margin="1,2">
@@ -146,6 +151,7 @@
                     <!-- Archive -->
                     <Button Style="{StaticResource GlassIconButtonStyle}"
                             Command="{Binding ToggleArchiveCommand}"
+                            IsEnabled="{Binding IsEditable}"
                             ToolTip="Arşivle / Arşivden Çıkar"
                             Padding="6"
                             Margin="1,2">
@@ -278,6 +284,7 @@
                                                VerticalAlignment="Center"/>
                                     <Button Command="{Binding DataContext.RemoveTagCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
                                             CommandParameter="{Binding}"
+                                            Visibility="{Binding DataContext.IsEditable, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}, Converter={StaticResource BoolToVisibilityConverter}}"
                                             Background="Transparent" BorderThickness="0"
                                             Foreground="{DynamicResource TextMutedBrush}"
                                             Cursor="Hand"
@@ -292,7 +299,8 @@
                 </ItemsControl>
 
                 <!-- Add Tag Box -->
-                <Border Background="{DynamicResource GlassFillBrush}" CornerRadius="7" Padding="7,3" Margin="0,0,0,4">
+                <Border Background="{DynamicResource GlassFillBrush}" CornerRadius="7" Padding="7,3" Margin="0,0,0,4"
+                        Visibility="{Binding IsEditable, Converter={StaticResource BoolToVisibilityConverter}}">
                     <Grid>
                         <TextBlock Text="#etiket..."
                                    FontSize="11.5"
@@ -315,6 +323,7 @@
                 </Border>
                 <Button Style="{StaticResource GlassIconButtonStyle}"
                         Command="{Binding AddTagCommand}"
+                        Visibility="{Binding IsEditable, Converter={StaticResource BoolToVisibilityConverter}}"
                         Padding="6,3"
                         Margin="4,0,0,4"
                         ToolTip="Etiket Ekle">
@@ -330,7 +339,7 @@
                     CornerRadius="9"
                     Padding="6,4"
                     Margin="0,0,0,10"
-                    Visibility="{Binding HasNote, Converter={StaticResource BoolToVisibilityConverter}}">
+                    Visibility="{Binding ShowFormattingToolbar, Converter={StaticResource BoolToVisibilityConverter}}">
                 <WrapPanel Orientation="Horizontal">
                     <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="H1" Padding="8,4" ToolTip="Başlık 1">
                         <TextBlock Text="H1" FontSize="11.5" FontWeight="Bold"/>
@@ -397,23 +406,29 @@
                         Margin="0,0,0,6"
                         Visibility="{Binding HasChecklist, Converter={StaticResource BoolToVisibilityConverter}}">
                     <StackPanel>
-                        <TextBlock Text="{Binding ChecklistCompleted, StringFormat='Kontrol Listesi ({0} tamamlandı)'}"
+                        <TextBlock Text="{Binding ChecklistSummaryHeader}"
                                    FontSize="11" FontWeight="SemiBold"
                                    Foreground="{DynamicResource AccentBlueLightBrush}"
                                    Margin="0,0,0,4"/>
-                        <ItemsControl ItemsSource="{Binding ChecklistItems}" MaxHeight="90">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <CheckBox IsChecked="{Binding IsChecked, Mode=OneWay}"
-                                              Command="{Binding DataContext.ToggleChecklistEntryCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
-                                              CommandParameter="{Binding}"
-                                              Margin="0,1.5"
-                                              Cursor="Hand">
-                                        <TextBlock Text="{Binding Text}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
-                                    </CheckBox>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                        <ScrollViewer x:Name="ChecklistScrollViewer"
+                                      MaxHeight="96"
+                                      VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl ItemsSource="{Binding ChecklistItems}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <CheckBox IsChecked="{Binding IsChecked, Mode=OneWay}"
+                                                  IsEnabled="{Binding DataContext.IsEditable, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
+                                                  Command="{Binding DataContext.ToggleChecklistEntryCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
+                                                  CommandParameter="{Binding}"
+                                                  Margin="0,1.5"
+                                                  Cursor="Hand">
+                                            <TextBlock Text="{Binding Text}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                        </CheckBox>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
                     </StackPanel>
                 </Border>
 
@@ -452,6 +467,7 @@
                                     </Button>
                                     <Button Command="{Binding DataContext.RemoveAttachmentCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
                                             CommandParameter="{Binding}"
+                                            Visibility="{Binding DataContext.IsEditable, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}, Converter={StaticResource BoolToVisibilityConverter}}"
                                             Background="Transparent" BorderThickness="0" Cursor="Hand"
                                             Foreground="{DynamicResource TextMutedBrush}" Margin="6,0,0,0">
                                         <TextBlock Text="×" FontSize="12" FontWeight="Bold"/>
@@ -480,6 +496,7 @@
                                     Margin="0,0,6,2">
                                 <StackPanel Orientation="Horizontal">
                                     <CheckBox IsChecked="{Binding IsCompleted, Mode=OneWay}"
+                                              IsEnabled="{Binding DataContext.IsEditable, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
                                               Command="{Binding DataContext.ToggleReminderCompleteCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
                                               CommandParameter="{Binding}"
                                               Margin="0,0,5,0"
@@ -488,6 +505,7 @@
                                     <TextBlock Text="{Binding TimeBadgeText, StringFormat=' • {0}'}" FontSize="11" Foreground="{DynamicResource AccentOrangeLightBrush}" VerticalAlignment="Center"/>
                                     <Button Command="{Binding DataContext.DeleteReminderCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
                                             CommandParameter="{Binding}"
+                                            Visibility="{Binding DataContext.IsEditable, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}, Converter={StaticResource BoolToVisibilityConverter}}"
                                             Background="Transparent" BorderThickness="0" Cursor="Hand"
                                             Foreground="{DynamicResource TextMutedBrush}" Margin="6,0,0,0">
                                         <TextBlock Text="×" FontSize="12" FontWeight="Bold"/>

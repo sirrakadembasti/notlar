@@ -199,6 +199,24 @@ public static class ThemeService
         return brush;
     }
 
+    public static bool TryNormalizeHexColor(string? input, out string normalized)
+    {
+        normalized = string.Empty;
+        if (string.IsNullOrWhiteSpace(input)) return false;
+        var trimmed = input.Trim();
+        if (!trimmed.StartsWith('#'))
+        {
+            trimmed = $"#{trimmed}";
+        }
+        if (trimmed.Length != 7 && trimmed.Length != 9) return false;
+        for (int i = 1; i < trimmed.Length; i++)
+        {
+            if (!Uri.IsHexDigit(trimmed[i])) return false;
+        }
+        normalized = trimmed.ToUpperInvariant();
+        return true;
+    }
+
     public static Color ParseColorSafe(string? hex, Color fallback)
     {
         if (string.IsNullOrWhiteSpace(hex)) return fallback;

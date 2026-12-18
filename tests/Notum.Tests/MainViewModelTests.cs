@@ -217,9 +217,154 @@ public class MainViewModelTests : IDisposable
         await _vm.Workspace.Editor.MoveToTrashCommand.ExecuteAsync(null);
         await Task.Delay(120);
 
+        Assert.True(_vm.Workspace.ShowSplitView);
+        Assert.True(_vm.Workspace.IsEditorOpen);
         Assert.NotNull(_vm.Workspace.Editor.CurrentNote);
         Assert.NotEqual(deletedId, _vm.Workspace.Editor.CurrentNote!.Id);
+        Assert.Equal(_vm.Workspace.Editor.CurrentNote!.Id, _vm.Workspace.SelectedNote?.Id);
         Assert.DoesNotContain(_vm.Workspace.Notes, n => n.Id == deletedId);
+    }
+
+    [Fact]
+    public async Task SplitEditor_ArchiveAndRestore_KeepsSplitViewAndUpdatesSelection()
+    {
+        await _vm.InitializeAsync();
+        await _vm.Workspace.SwitchViewModeCommand.ExecuteAsync("SplitEditor");
+        var archivedId = _vm.Workspace.Editor.CurrentNote!.Id;
+
+        await _vm.Workspace.Editor.ToggleArchiveCommand.ExecuteAsync(null);
+        await Task.Delay(120);
+
+        Assert.True(_vm.Workspace.ShowSplitView);
+        Assert.True(_vm.Workspace.IsEditorOpen);
+        Assert.NotNull(_vm.Workspace.Editor.CurrentNote);
+        Assert.NotEqual(archivedId, _vm.Workspace.Editor.CurrentNote!.Id);
+        Assert.DoesNotContain(_vm.Workspace.Notes, n => n.Id == archivedId);
+
+        // Switch to Archive view -> restore -> returns cleanly to next archived note or empty state while staying in SplitEditor
+        _vm.Sidebar.SelectFilterCommand.Execute("ArchiveTrash");
+        await Task.Delay(100);
+        Assert.Contains(_vm.Workspace.Notes, n => n.Id == archivedId);
+        Assert.Equal(archivedId, _vm.Workspace.Editor.CurrentNote?.Id);
+
+        await _vm.Workspace.Editor.RestoreNoteCommand.ExecuteAsync(null);
+        await Task.Delay(120);
+
+        Assert.True(_vm.Workspace.ShowSplitView);
+        Assert.DoesNotContain(_vm.Workspace.Notes, n => n.Id == archivedId);
+    }
+
+    [Fact]
+    public async Task TrashedNote_IsStrictlyReadOnly_AcrossAllEditorCommands()
+    {
+        await _vm.InitializeAsync();
+        var target = _vm.Workspace.Notes[0];
+        await _vm.OpenNoteByIdAsync(target.Id);
+        await _vm.Workspace.Editor.MoveToTrashCommand.ExecuteAsync(null);
+        await Task.Delay(100);
+
+        // Open trashed note in Trash tab
+        _vm.Sidebar.SelectFilterCommand.Execute("ArchiveTrash");
+        await Task.Delay(80);
+        _vm.Workspace.SwitchArchiveTabCommand.Execute("Trash");
+        await Task.Delay(80);
+        _vm.Workspace.OpenNoteCommand.Execute(_vm.Workspace.Notes.First(n => n.Id == target.Id));
+        await Task.Delay(100);
+
+        var editor = _vm.Workspace.Editor;
+        Assert.True(editor.IsDeleted);
+        Assert.False(editor.IsEditable);
+        Assert.False(editor.ShowFormattingToolbar);
+
+        bool wasPinned = editor.IsPinned;
+        bool wasFav = editor.IsFavorite;
+        int tagCountBefore = editor.Tags.Count;
+        bool reminderPrompted = false;
+        editor.AddReminderRequested += (_, _) => reminderPrompted = true;
+
+        await editor.TogglePinCommand.ExecuteAsync(null);
+        await editor.ToggleFavoriteCommand.ExecuteAsync(null);
+        editor.NewTagText = "blocked-tag";
+        await editor.AddTagCommand.ExecuteAsync(null);
+        if (editor.Tags.Count > 0)
+        {
+            await editor.RemoveTagCommand.ExecuteAsync(editor.Tags[0]);
+        }
+        editor.RequestAddReminderCommand.Execute(null);
+        await editor.ToggleArchiveCommand.ExecuteAsync(null);
+
+        Assert.Equal(wasPinned, editor.IsPinned);
+        Assert.Equal(wasFav, editor.IsFavorite);
+        Assert.Equal(tagCountBefore, editor.Tags.Count);
+        Assert.False(reminderPrompted);
+        Assert.True(editor.IsDeleted);
+    }
+
+    [Fact]
+    public async Task DestructiveActions_RespectConfirmActionHook()
+    {
+        await _vm.InitializeAsync();
+        var note = _vm.Workspace.Notes[0];
+        await _vm.OpenNoteByIdAsync(note.Id);
+        await _vm.Workspace.Editor.MoveToTrashCommand.ExecuteAsync(null);
+        await Task.Delay(100);
+
+        // Open Trash and verify rejected confirmation prevents permanent delete & empty trash
+        _vm.Sidebar.SelectFilterCommand.Execute("ArchiveTrash");
+        await Task.Delay(80);
+        _vm.Workspace.SwitchArchiveTabCommand.Execute("Trash");
+        await Task.Delay(80);
+        _vm.Workspace.OpenNoteCommand.Execute(_vm.Workspace.Notes.First(n => n.Id == note.Id));
+        await Task.Delay(80);
+
+        int confirmCount = 0;
+        _vm.ConfirmAction = (_, _) => { confirmCount++; return false; };
+
+        await _vm.Workspace.Editor.PermanentDeleteCommand.ExecuteAsync(null);
+        Assert.NotNull(await _noteRepo.GetByIdAsync(note.Id));
+
+        _vm.Workspace.EmptyTrashCommand.Execute(null);
+        await Task.Delay(80);
+        Assert.NotNull(await _noteRepo.GetByIdAsync(note.Id));
+        Assert.Equal(2, confirmCount);
+
+        // Accepting confirmation permanently deletes
+        _vm.ConfirmAction = (_, _) => true;
+        await _vm.Workspace.Editor.PermanentDeleteCommand.ExecuteAsync(null);
+        Assert.Null(await _noteRepo.GetByIdAsync(note.Id));
+    }
+
+    [Fact]
+    public async Task DeletingActiveFolderOrTagFromSettings_ClearsGhostFilterAndResetsHeader()
+    {
+        await _vm.InitializeAsync();
+
+        var folder = _vm.Sidebar.Notebooks.First(n => n.Name == "İş");
+        _vm.Sidebar.SelectNotebookCommand.Execute(folder);
+        await Task.Delay(100);
+        Assert.Equal(NavigationFilter.Notebook, _vm.Sidebar.ActiveFilter);
+        Assert.Equal("İş", _vm.StatsHeader.ViewTitle);
+
+        // Simulate deleting active folder via SettingsViewModel
+        await _vm.NotebookRepository.DeleteAsync(folder.Id);
+        await _vm.RefreshAllAsync(reloadEditor: false);
+
+        Assert.Equal(NavigationFilter.AllNotes, _vm.Sidebar.ActiveFilter);
+        Assert.Null(_vm.Sidebar.SelectedNotebook);
+        Assert.Equal("Tüm Notlar", _vm.StatsHeader.ViewTitle);
+
+        // Now select an active tag filter, then delete that tag
+        var kodTag = _vm.Sidebar.TagCloud.First(t => t.Name == "kod");
+        _vm.Sidebar.FilterByTagCommand.Execute(kodTag);
+        await Task.Delay(100);
+        Assert.Equal("kod", _vm.Workspace.ActiveTagFilter);
+
+        await _vm.TagRepository.DeleteAsync(kodTag.Id);
+        await _vm.RefreshAllAsync(reloadEditor: false);
+
+        Assert.Null(_vm.Workspace.ActiveTagFilter);
+        Assert.Equal(string.Empty, _vm.Sidebar.ActiveTagFilter);
+        Assert.Equal(6, _vm.Workspace.Notes.Count);
     }
 
     [Fact]

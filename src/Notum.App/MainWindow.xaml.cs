@@ -44,6 +44,11 @@ public partial class MainWindow : Window
         _viewModel.FocusQuickAddRequested = () => WorkspaceView.FocusQuickAdd();
         _viewModel.FocusEditorTitleRequested = () => WorkspaceView.FocusEditorTitle();
         _viewModel.ShowWarningMessage = msg => MessageBox.Show(this, msg, "Notum", MessageBoxButton.OK, MessageBoxImage.Warning);
+        _viewModel.ConfirmAction = (title, msg) =>
+        {
+            var dlg = new ConfirmDialog(title, msg) { Owner = this };
+            return dlg.ShowDialog() == true;
+        };
 
         _viewModel.ShowNotebookDialog = (existing, existingNames) =>
         {

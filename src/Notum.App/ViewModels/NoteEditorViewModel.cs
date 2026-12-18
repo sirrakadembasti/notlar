@@ -71,6 +71,10 @@ public partial class NoteEditorViewModel : ObservableObject
     public bool HasAttachments => Attachments.Count > 0;
     public bool HasReminders => Reminders.Count > 0;
     public bool IsEditable => !IsDeleted;
+    public bool ShowFormattingToolbar => HasNote && IsEditable;
+    public string ChecklistSummaryHeader => $"Kontrol Listesi ({ChecklistCompleted}/{ChecklistTotal} tamamlandı)";
+
+    public Func<string, string, bool>? ConfirmAction { get; set; }
 
     public event EventHandler? NoteSaved;
     public event EventHandler? NoteRemoved;
@@ -98,6 +102,7 @@ public partial class NoteEditorViewModel : ObservableObject
     partial void OnIsDeletedChanged(bool value)
     {
         OnPropertyChanged(nameof(IsEditable));
+        OnPropertyChanged(nameof(ShowFormattingToolbar));
     }
 
     public void UpdateAutoSaveState(AutoSaveState state)
@@ -169,6 +174,8 @@ public partial class NoteEditorViewModel : ObservableObject
                 LiveStatsText = "0 kelime • 1 dk okuma";
                 NotifyCollectionFlags();
                 OnPropertyChanged(nameof(HasNote));
+                OnPropertyChanged(nameof(ShowFormattingToolbar));
+                OnPropertyChanged(nameof(ChecklistSummaryHeader));
                 LiveMetricsChanged?.Invoke(this, EventArgs.Empty);
                 return;
             }
@@ -210,6 +217,8 @@ public partial class NoteEditorViewModel : ObservableObject
             RecalculateLiveMetrics(fresh.Content);
             NotifyCollectionFlags();
             OnPropertyChanged(nameof(HasNote));
+            OnPropertyChanged(nameof(ShowFormattingToolbar));
+            OnPropertyChanged(nameof(ChecklistSummaryHeader));
         }
         finally
         {
@@ -267,6 +276,7 @@ public partial class NoteEditorViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(HasChecklist));
+        OnPropertyChanged(nameof(ChecklistSummaryHeader));
         LiveMetricsChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -347,7 +357,7 @@ public partial class NoteEditorViewModel : ObservableObject
     [RelayCommand]
     private async Task TogglePinAsync()
     {
-        if (CurrentNote is null) return;
+        if (CurrentNote is null || IsDeleted) return;
         await _noteRepo.TogglePinAsync(CurrentNote.Id);
         IsPinned = !IsPinned;
         CurrentNote.IsPinned = IsPinned;
@@ -357,7 +367,7 @@ public partial class NoteEditorViewModel : ObservableObject
     [RelayCommand]
     private async Task ToggleFavoriteAsync()
     {
-        if (CurrentNote is null) return;
+        if (CurrentNote is null || IsDeleted) return;
         await _noteRepo.ToggleFavoriteAsync(CurrentNote.Id);
         IsFavorite = !IsFavorite;
         CurrentNote.IsFavorite = IsFavorite;
@@ -367,7 +377,7 @@ public partial class NoteEditorViewModel : ObservableObject
     [RelayCommand]
     private async Task AddTagAsync()
     {
-        if (CurrentNote is null || string.IsNullOrWhiteSpace(NewTagText)) return;
+        if (CurrentNote is null || IsDeleted || string.IsNullOrWhiteSpace(NewTagText)) return;
         var updatedTags = await _tagRepo.AddTagToNoteAsync(CurrentNote.Id, NewTagText);
         Tags.Clear();
         foreach (var t in updatedTags) Tags.Add(t);
@@ -379,7 +389,7 @@ public partial class NoteEditorViewModel : ObservableObject
     [RelayCommand]
     private async Task RemoveTagAsync(Tag? tag)
     {
-        if (CurrentNote is null || tag is null) return;
+        if (CurrentNote is null || IsDeleted || tag is null) return;
         var updatedTags = await _tagRepo.RemoveTagFromNoteAsync(CurrentNote.Id, tag.Id);
         Tags.Clear();
         foreach (var t in updatedTags) Tags.Add(t);
@@ -406,7 +416,7 @@ public partial class NoteEditorViewModel : ObservableObject
 
     public async Task AttachFileFromPathAsync(string filePath)
     {
-        if (CurrentNote is null) return;
+        if (CurrentNote is null || IsDeleted) return;
         var att = await _attachmentService.AttachFileAsync(CurrentNote.Id, filePath);
         Attachments.Insert(0, att);
         NotifyCollectionFlags();
@@ -422,7 +432,7 @@ public partial class NoteEditorViewModel : ObservableObject
     [RelayCommand]
     private async Task RemoveAttachmentAsync(Attachment? attachment)
     {
-        if (attachment is null) return;
+        if (CurrentNote is null || IsDeleted || attachment is null) return;
         await _attachmentService.RemoveAttachmentAsync(attachment);
         Attachments.Remove(attachment);
         NotifyCollectionFlags();
@@ -432,7 +442,7 @@ public partial class NoteEditorViewModel : ObservableObject
     [RelayCommand]
     private void RequestAddReminder()
     {
-        if (CurrentNote is not null)
+        if (CurrentNote is not null && !IsDeleted)
         {
             AddReminderRequested?.Invoke(this, CurrentNote);
         }
@@ -452,7 +462,7 @@ public partial class NoteEditorViewModel : ObservableObject
     [RelayCommand]
     private async Task ToggleReminderCompleteAsync(Reminder? reminder)
     {
-        if (reminder is null) return;
+        if (CurrentNote is null || IsDeleted || reminder is null) return;
         await _reminderRepo.ToggleCompleteAsync(reminder.Id);
         await RefreshRemindersAsync();
         NoteSaved?.Invoke(this, EventArgs.Empty);
@@ -461,7 +471,7 @@ public partial class NoteEditorViewModel : ObservableObject
     [RelayCommand]
     private async Task DeleteReminderAsync(Reminder? reminder)
     {
-        if (reminder is null) return;
+        if (CurrentNote is null || IsDeleted || reminder is null) return;
         await _reminderRepo.DeleteAsync(reminder.Id);
         await RefreshRemindersAsync();
         NoteSaved?.Invoke(this, EventArgs.Empty);
@@ -470,23 +480,21 @@ public partial class NoteEditorViewModel : ObservableObject
     [RelayCommand]
     private async Task ToggleArchiveAsync()
     {
-        if (CurrentNote is null) return;
+        if (CurrentNote is null || IsDeleted) return;
         await _autoSaveService.FlushAsync();
         var target = !IsArchived;
         await _noteRepo.SetArchivedAsync(CurrentNote.Id, target);
         IsArchived = target;
         NoteRemoved?.Invoke(this, EventArgs.Empty);
-        CloseRequested?.Invoke(this, EventArgs.Empty);
     }
 
     [RelayCommand]
     private async Task MoveToTrashAsync()
     {
-        if (CurrentNote is null) return;
+        if (CurrentNote is null || IsDeleted) return;
         _autoSaveService.CancelPending();
         await _noteRepo.SoftDeleteAsync(CurrentNote.Id);
         NoteRemoved?.Invoke(this, EventArgs.Empty);
-        CloseRequested?.Invoke(this, EventArgs.Empty);
     }
 
     [RelayCommand]
@@ -497,17 +505,21 @@ public partial class NoteEditorViewModel : ObservableObject
         IsDeleted = false;
         IsArchived = false;
         NoteRemoved?.Invoke(this, EventArgs.Empty);
-        CloseRequested?.Invoke(this, EventArgs.Empty);
     }
 
     [RelayCommand]
     private async Task PermanentDeleteAsync()
     {
         if (CurrentNote is null) return;
+        if (ConfirmAction is not null && !ConfirmAction(
+            "Notu Kalıcı Olarak Sil",
+            $"\"{CurrentNote.Title}\" notu ve bağlı ek dosyaları kalıcı olarak silinecek. Bu işlem geri alınamaz."))
+        {
+            return;
+        }
         _autoSaveService.CancelPending();
         await _noteRepo.PermanentDeleteAsync(CurrentNote.Id);
         NoteRemoved?.Invoke(this, EventArgs.Empty);
-        CloseRequested?.Invoke(this, EventArgs.Empty);
     }
 
     [RelayCommand]
@@ -518,7 +530,11 @@ public partial class NoteEditorViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void InsertSnippet(string token) => ToolbarInsertRequested?.Invoke(this, token);
+    private void InsertSnippet(string token)
+    {
+        if (CurrentNote is null || IsDeleted) return;
+        ToolbarInsertRequested?.Invoke(this, token);
+    }
 
     private void NotifyCollectionFlags()
     {

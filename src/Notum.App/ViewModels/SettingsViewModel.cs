@@ -95,8 +95,12 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string _tagColorHex = "#60A5FA";
 
     public bool CanDeleteSelectedTheme => EditingThemeId > 0 && !IsEditingBuiltInTheme;
+    public bool CanDuplicateSelectedTheme => SelectedTheme is not null;
+    public bool CanSaveSelectedTheme => EditingThemeId == 0 || !IsEditingBuiltInTheme;
     public bool CanDeleteSelectedFolder => EditingFolderId > 0;
     public bool CanDeleteSelectedTag => EditingTagId > 0;
+
+    public Func<string, string, bool>? ConfirmAction { get; set; }
 
     public SettingsViewModel(
         SettingsRepository settingsRepo,
@@ -117,13 +121,23 @@ public partial class SettingsViewModel : ObservableObject
         _selectedDefaultSort = SortOptions[0];
     }
 
-    partial void OnEditingThemeIdChanged(long value) => OnPropertyChanged(nameof(CanDeleteSelectedTheme));
-    partial void OnIsEditingBuiltInThemeChanged(bool value) => OnPropertyChanged(nameof(CanDeleteSelectedTheme));
+    partial void OnEditingThemeIdChanged(long value)
+    {
+        OnPropertyChanged(nameof(CanDeleteSelectedTheme));
+        OnPropertyChanged(nameof(CanSaveSelectedTheme));
+    }
+
+    partial void OnIsEditingBuiltInThemeChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanDeleteSelectedTheme));
+        OnPropertyChanged(nameof(CanSaveSelectedTheme));
+    }
     partial void OnEditingFolderIdChanged(long value) => OnPropertyChanged(nameof(CanDeleteSelectedFolder));
     partial void OnEditingTagIdChanged(long value) => OnPropertyChanged(nameof(CanDeleteSelectedTag));
 
     partial void OnSelectedThemeChanged(AppTheme? value)
     {
+        OnPropertyChanged(nameof(CanDuplicateSelectedTheme));
         if (value is null) return;
         EditingThemeId = value.Id;
         IsEditingBuiltInTheme = value.IsBuiltIn;
@@ -272,6 +286,26 @@ public partial class SettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void DuplicateSelectedTheme()
+    {
+        if (SelectedTheme is null) return;
+        var source = SelectedTheme;
+        SelectedTheme = null;
+        EditingThemeId = 0;
+        IsEditingBuiltInTheme = false;
+        ThemeName = $"{source.Name} (Özel)";
+        BgPrimaryHex = source.BgPrimaryHex;
+        BgPanelHex = source.BgPanelHex;
+        BgSurfaceHex = source.BgSurfaceHex;
+        AccentPrimaryHex = source.AccentPrimaryHex;
+        AccentSecondaryHex = source.AccentSecondaryHex;
+        TextPrimaryHex = source.TextPrimaryHex;
+        TextSecondaryHex = source.TextSecondaryHex;
+        IsLightTheme = source.IsLightTheme;
+        SetSuccess($"\"{source.Name}\" kopyalandı. Düzenleyip kaydedebilirsiniz.");
+    }
+
+    [RelayCommand]
     public async Task SaveThemeAsync()
     {
         if (string.IsNullOrWhiteSpace(ThemeName))
@@ -280,7 +314,33 @@ public partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        var bgPrimaryColor = ThemeService.ParseColorSafe(BgPrimaryHex, Color.FromRgb(0x0B, 0x10, 0x1D));
+        if (EditingThemeId > 0 && IsEditingBuiltInTheme)
+        {
+            SetError("Yerleşik temalar doğrudan değiştirilemez. Özelleştirmek için 'Kopyala' butonunu kullanın.");
+            return;
+        }
+
+        if (!ThemeService.TryNormalizeHexColor(BgPrimaryHex, out var normBgPrimary)
+            || !ThemeService.TryNormalizeHexColor(BgPanelHex, out var normBgPanel)
+            || !ThemeService.TryNormalizeHexColor(BgSurfaceHex, out var normBgSurface)
+            || !ThemeService.TryNormalizeHexColor(AccentPrimaryHex, out var normAccent1)
+            || !ThemeService.TryNormalizeHexColor(AccentSecondaryHex, out var normAccent2)
+            || !ThemeService.TryNormalizeHexColor(TextPrimaryHex, out var normText1)
+            || !ThemeService.TryNormalizeHexColor(TextSecondaryHex, out var normText2))
+        {
+            SetError("Tüm renk alanları geçerli hex formatında (#RRGGBB veya #AARRGGBB) olmalıdır.");
+            return;
+        }
+
+        BgPrimaryHex = normBgPrimary;
+        BgPanelHex = normBgPanel;
+        BgSurfaceHex = normBgSurface;
+        AccentPrimaryHex = normAccent1;
+        AccentSecondaryHex = normAccent2;
+        TextPrimaryHex = normText1;
+        TextSecondaryHex = normText2;
+
+        var bgPrimaryColor = ThemeService.ParseColorSafe(normBgPrimary, Color.FromRgb(0x0B, 0x10, 0x1D));
         var autoIsLight = ThemeService.IsLightColor(bgPrimaryColor);
         IsLightTheme = autoIsLight;
 
@@ -288,14 +348,14 @@ public partial class SettingsViewModel : ObservableObject
         {
             Id = EditingThemeId,
             Name = ThemeName.Trim(),
-            IsBuiltIn = IsEditingBuiltInTheme,
-            BgPrimaryHex = BgPrimaryHex.Trim(),
-            BgPanelHex = BgPanelHex.Trim(),
-            BgSurfaceHex = BgSurfaceHex.Trim(),
-            AccentPrimaryHex = AccentPrimaryHex.Trim(),
-            AccentSecondaryHex = AccentSecondaryHex.Trim(),
-            TextPrimaryHex = TextPrimaryHex.Trim(),
-            TextSecondaryHex = TextSecondaryHex.Trim(),
+            IsBuiltIn = false,
+            BgPrimaryHex = normBgPrimary,
+            BgPanelHex = normBgPanel,
+            BgSurfaceHex = normBgSurface,
+            AccentPrimaryHex = normAccent1,
+            AccentSecondaryHex = normAccent2,
+            TextPrimaryHex = normText1,
+            TextSecondaryHex = normText2,
             IsLightTheme = autoIsLight
         };
 
@@ -313,7 +373,12 @@ public partial class SettingsViewModel : ObservableObject
             }
             else
             {
-                await _themeRepo.UpdateAsync(draft);
+                var updated = await _themeRepo.UpdateAsync(draft);
+                if (!updated)
+                {
+                    SetError("Yerleşik temalar doğrudan değiştirilemez.");
+                    return;
+                }
                 if (ActiveThemeId == draft.Id)
                 {
                     ThemeService.ApplyTheme(draft);
@@ -348,14 +413,25 @@ public partial class SettingsViewModel : ObservableObject
             return;
         }
 
+        if (ConfirmAction is not null && !ConfirmAction(
+            "Özel Temayı Sil",
+            $"\"{ThemeName}\" teması kalıcı olarak silinecek. Onaylıyor musunuz?"))
+        {
+            return;
+        }
+
         var deletedId = EditingThemeId;
         await _themeRepo.DeleteAsync(deletedId);
         if (ActiveThemeId == deletedId)
         {
-            ActiveThemeId = 1;
-            await _settingsRepo.SetAsync("ActiveThemeId", "1");
-            var fallback = await _themeRepo.GetByIdAsync(1);
-            if (fallback is not null) ThemeService.ApplyTheme(fallback);
+            var remaining = await _themeRepo.GetAllAsync();
+            var fallback = remaining.FirstOrDefault();
+            if (fallback is not null)
+            {
+                ActiveThemeId = fallback.Id;
+                await _settingsRepo.SetAsync("ActiveThemeId", fallback.Id.ToString(CultureInfo.InvariantCulture));
+                ThemeService.ApplyTheme(fallback);
+            }
         }
 
         await RefreshThemesAsync();
@@ -387,18 +463,25 @@ public partial class SettingsViewModel : ObservableObject
             return;
         }
 
+        if (!ThemeService.TryNormalizeHexColor(FolderColorHex, out var normColor))
+        {
+            SetError("Klasör rengi geçerli bir hex kodu (#RRGGBB) olmalıdır.");
+            return;
+        }
+        FolderColorHex = normColor;
+
         try
         {
             if (EditingFolderId == 0)
             {
-                var created = await _notebookRepo.CreateAsync(FolderName, FolderColorHex);
+                var created = await _notebookRepo.CreateAsync(FolderName, normColor);
                 await RefreshFoldersAsync();
                 SelectedFolder = Folders.FirstOrDefault(f => f.Id == created.Id);
                 SetSuccess($"\"{created.Name}\" klasörü oluşturuldu.");
             }
             else
             {
-                await _notebookRepo.UpdateAsync(EditingFolderId, FolderName, FolderColorHex);
+                await _notebookRepo.UpdateAsync(EditingFolderId, FolderName, normColor);
                 var updatedId = EditingFolderId;
                 await RefreshFoldersAsync();
                 SelectedFolder = Folders.FirstOrDefault(f => f.Id == updatedId);
@@ -416,6 +499,12 @@ public partial class SettingsViewModel : ObservableObject
     public async Task DeleteFolderAsync()
     {
         if (EditingFolderId <= 0) return;
+        if (ConfirmAction is not null && !ConfirmAction(
+            "Klasörü Sil",
+            $"\"{FolderName.Trim()}\" klasörü silinecek. İçindeki notlar silinmez, 'Klasör Yok' olarak korunur."))
+        {
+            return;
+        }
         await _notebookRepo.DeleteAsync(EditingFolderId);
         NewFolder();
         await RefreshFoldersAsync();
@@ -449,18 +538,25 @@ public partial class SettingsViewModel : ObservableObject
             return;
         }
 
+        if (!ThemeService.TryNormalizeHexColor(TagColorHex, out var normColor))
+        {
+            SetError("Etiket rengi geçerli bir hex kodu (#RRGGBB) olmalıdır.");
+            return;
+        }
+        TagColorHex = normColor;
+
         try
         {
             if (EditingTagId == 0)
             {
-                var created = await _tagRepo.CreateAsync(clean, TagColorHex);
+                var created = await _tagRepo.CreateAsync(clean, normColor);
                 await RefreshTagsAsync();
                 SelectedTag = Tags.FirstOrDefault(t => t.Id == created.Id);
                 SetSuccess($"#{created.Name} etiketi oluşturuldu.");
             }
             else
             {
-                await _tagRepo.UpdateAsync(EditingTagId, clean, TagColorHex);
+                await _tagRepo.UpdateAsync(EditingTagId, clean, normColor);
                 var updatedId = EditingTagId;
                 await RefreshTagsAsync();
                 SelectedTag = Tags.FirstOrDefault(t => t.Id == updatedId);
@@ -478,6 +574,12 @@ public partial class SettingsViewModel : ObservableObject
     public async Task DeleteTagAsync()
     {
         if (EditingTagId <= 0) return;
+        if (ConfirmAction is not null && !ConfirmAction(
+            "Etiketi Sil",
+            $"#{TagName.Trim().TrimStart('#')} etiketi tüm notlardan kaldırılacak ve silinecek. Onaylıyor musunuz?"))
+        {
+            return;
+        }
         await _tagRepo.DeleteAsync(EditingTagId);
         NewTag();
         await RefreshTagsAsync();

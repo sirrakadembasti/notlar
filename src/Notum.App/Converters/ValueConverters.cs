@@ -148,6 +148,21 @@ public class EqualsMultiConverter : IMultiValueConverter
         throw new NotSupportedException();
 }
 
+public class EqualsToVisibilityMultiConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (values.Length < 2 || values[0] is null || values[1] is null)
+        {
+            return Visibility.Collapsed;
+        }
+        return Equals(values[0], values[1]) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
 public class NoteSelectedMultiConverter : IMultiValueConverter
 {
     public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)

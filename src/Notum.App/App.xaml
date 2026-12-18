@@ -19,6 +19,7 @@
             <conv:HexToBrushConverter x:Key="HexToBrushConverter"/>
             <conv:HexToTintedBrushConverter x:Key="HexToTintedBrushConverter"/>
             <conv:EqualsMultiConverter x:Key="EqualsMultiConverter"/>
+            <conv:EqualsToVisibilityMultiConverter x:Key="EqualsToVisibilityMultiConverter"/>
             <conv:NoteSelectedMultiConverter x:Key="NoteSelectedMultiConverter"/>
             <conv:NotebookSelectedMultiConverter x:Key="NotebookSelectedMultiConverter"/>
             <conv:PercentToWidthConverter x:Key="PercentToWidthConverter"/>

@@ -138,9 +138,15 @@ public partial class ReminderDialog : Window
     {
         RemindAt = _selectedDate.Date.AddHours(_selectedHour).AddMinutes(_selectedMinute);
         var formatted = TrCulture.TextInfo.ToTitleCase(RemindAt.ToString("d MMMM yyyy dddd • HH:mm", TrCulture));
-        SummaryText.Text = RemindAt <= DateTime.Now
-            ? $"{formatted} (Geçmiş bir zaman seçildi)"
-            : $"{formatted}";
+        if (RemindAt <= DateTime.Now)
+        {
+            SummaryText.Text = $"{formatted} (Geçmiş bir zaman seçildi)";
+        }
+        else
+        {
+            SummaryText.Text = $"{formatted}";
+            ErrorText.Visibility = Visibility.Collapsed;
+        }
     }
 
     private void PrevMonth_OnClick(object sender, RoutedEventArgs e)
@@ -206,9 +212,34 @@ public partial class ReminderDialog : Window
         }
     }
 
+    internal static DateTime ResolveTonightTarget(DateTime now)
+    {
+        var tonight = now.Date.AddHours(20);
+        return tonight <= now ? tonight.AddDays(1) : tonight;
+    }
+
+    internal bool TryValidateForSave(DateTime now, out string? errorMessage)
+    {
+        if (string.IsNullOrWhiteSpace(TitleBox.Text))
+        {
+            errorMessage = "Lütfen hatırlatıcı başlığı girin.";
+            return false;
+        }
+
+        RemindAt = _selectedDate.Date.AddHours(_selectedHour).AddMinutes(_selectedMinute);
+        if (RemindAt <= now)
+        {
+            errorMessage = "Geçmiş bir tarih veya saat için hatırlatıcı oluşturulamaz. Lütfen ileri bir zaman seçin.";
+            return false;
+        }
+
+        errorMessage = null;
+        return true;
+    }
+
     private void Preset30Min_OnClick(object sender, RoutedEventArgs e) => ApplyDateTime(DateTime.Now.AddMinutes(30));
     private void Preset1Hour_OnClick(object sender, RoutedEventArgs e) => ApplyDateTime(DateTime.Now.AddHours(1));
-    private void PresetTonight_OnClick(object sender, RoutedEventArgs e) => ApplyDateTime(DateTime.Today.AddHours(20));
+    private void PresetTonight_OnClick(object sender, RoutedEventArgs e) => ApplyDateTime(ResolveTonightTarget(DateTime.Now));
     private void PresetTomorrow_OnClick(object sender, RoutedEventArgs e) => ApplyDateTime(DateTime.Today.AddDays(1).AddHours(9));
     private void PresetNextMonday_OnClick(object sender, RoutedEventArgs e)
     {
@@ -219,15 +250,17 @@ public partial class ReminderDialog : Window
 
     private void Save_OnClick(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(TitleBox.Text))
+        if (!TryValidateForSave(DateTime.Now, out var error))
         {
-            ErrorText.Text = "Lütfen hatırlatıcı başlığı girin.";
+            ErrorText.Text = error!;
             ErrorText.Visibility = Visibility.Visible;
-            TitleBox.Focus();
+            if (string.IsNullOrWhiteSpace(TitleBox.Text))
+            {
+                TitleBox.Focus();
+            }
             return;
         }
 
-        RemindAt = _selectedDate.Date.AddHours(_selectedHour).AddMinutes(_selectedMinute);
         DialogResult = true;
     }
 
