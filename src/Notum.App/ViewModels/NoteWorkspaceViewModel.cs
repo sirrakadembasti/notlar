@@ -18,9 +18,18 @@ public partial class NoteWorkspaceViewModel : ObservableObject
     [ObservableProperty] private string _statusSummaryText = "0 not • 0 sabitlenen";
     [ObservableProperty] private string _autoSaveStatusText = "Otomatik kayıt aktif (10 sn) • Yerel Veritabanı";
     [ObservableProperty] private string _autoSaveStatusColorHex = "#34D399";
+    [ObservableProperty] private bool _isMultiSelectMode;
+    [ObservableProperty] private Notebook? _bulkTargetNotebook;
+    [ObservableProperty] private string _bulkTagText = string.Empty;
 
     public ObservableCollection<Note> Notes { get; } = [];
+    public ObservableCollection<long> SelectedNoteIds { get; } = [];
+    public ObservableCollection<Notebook> AvailableNotebooks { get; } = [];
     public NoteEditorViewModel Editor { get; }
+
+    public int BulkSelectedCount => SelectedNoteIds.Count;
+    public bool HasBulkSelection => SelectedNoteIds.Count > 0;
+    public string BulkSelectionLabel => $"{SelectedNoteIds.Count} not seçildi";
 
     public bool ShowListOnly => !IsEditorOpen && ViewMode != WorkspaceViewMode.SplitEditor;
     public bool ShowEditorOnly => IsEditorOpen && ViewMode != WorkspaceViewMode.SplitEditor;
@@ -39,6 +48,12 @@ public partial class NoteWorkspaceViewModel : ObservableObject
     public event EventHandler? ClearTagFilterRequested;
     public event EventHandler<ArchiveSubFilter>? ArchiveSubFilterChanged;
     public event EventHandler? EmptyTrashRequested;
+    public event EventHandler? TemplatePickerRequested;
+    public event EventHandler<(IReadOnlyList<long> NoteIds, long? NotebookId)>? BulkMoveRequested;
+    public event EventHandler<(IReadOnlyList<long> NoteIds, string TagName)>? BulkTagRequested;
+    public event EventHandler<IReadOnlyList<long>>? BulkArchiveRequested;
+    public event EventHandler<IReadOnlyList<long>>? BulkExportRequested;
+    public event EventHandler<IReadOnlyList<long>>? BulkDeleteRequested;
 
     public NoteWorkspaceViewModel(NoteEditorViewModel editor)
     {
@@ -307,4 +322,112 @@ public partial class NoteWorkspaceViewModel : ObservableObject
 
     [RelayCommand]
     private void EmptyTrash() => EmptyTrashRequested?.Invoke(this, EventArgs.Empty);
+
+    [RelayCommand]
+    private void RequestTemplatePicker() => TemplatePickerRequested?.Invoke(this, EventArgs.Empty);
+
+    [RelayCommand]
+    private void ToggleMultiSelectMode()
+    {
+        IsMultiSelectMode = !IsMultiSelectMode;
+        if (!IsMultiSelectMode)
+        {
+            ClearBulkSelection();
+        }
+    }
+
+    [RelayCommand]
+    public void ToggleNoteBulkSelection(Note? note)
+    {
+        if (note is null) return;
+        if (SelectedNoteIds.Contains(note.Id))
+        {
+            SelectedNoteIds.Remove(note.Id);
+        }
+        else
+        {
+            SelectedNoteIds.Add(note.Id);
+        }
+        NotifyBulkSelectionChanged();
+    }
+
+    [RelayCommand]
+    public void SelectAllNotesForBulk()
+    {
+        SelectedNoteIds.Clear();
+        foreach (var n in Notes)
+        {
+            SelectedNoteIds.Add(n.Id);
+        }
+        NotifyBulkSelectionChanged();
+    }
+
+    [RelayCommand]
+    public void ClearBulkSelection()
+    {
+        SelectedNoteIds.Clear();
+        NotifyBulkSelectionChanged();
+    }
+
+    [RelayCommand]
+    private void ExecuteBulkMove()
+    {
+        if (SelectedNoteIds.Count == 0) return;
+        long? nbId = BulkTargetNotebook?.Id > 0 ? BulkTargetNotebook.Id : null;
+        BulkMoveRequested?.Invoke(this, (SelectedNoteIds.ToList(), nbId));
+    }
+
+    [RelayCommand]
+    private void ExecuteBulkAddTag()
+    {
+        if (SelectedNoteIds.Count == 0 || string.IsNullOrWhiteSpace(BulkTagText)) return;
+        var tag = BulkTagText.Trim();
+        BulkTagText = string.Empty;
+        BulkTagRequested?.Invoke(this, (SelectedNoteIds.ToList(), tag));
+    }
+
+    [RelayCommand]
+    private void ExecuteBulkArchive()
+    {
+        if (SelectedNoteIds.Count == 0) return;
+        BulkArchiveRequested?.Invoke(this, SelectedNoteIds.ToList());
+    }
+
+    [RelayCommand]
+    private void ExecuteBulkExport()
+    {
+        if (SelectedNoteIds.Count == 0) return;
+        BulkExportRequested?.Invoke(this, SelectedNoteIds.ToList());
+    }
+
+    [RelayCommand]
+    private void ExecuteBulkDelete()
+    {
+        if (SelectedNoteIds.Count == 0) return;
+        BulkDeleteRequested?.Invoke(this, SelectedNoteIds.ToList());
+    }
+
+    public void UpdateBulkNotebooks(IEnumerable<Notebook> notebooks)
+    {
+        AvailableNotebooks.Clear();
+        AvailableNotebooks.Add(NoteEditorViewModel.NoneNotebook);
+        foreach (var nb in notebooks)
+        {
+            AvailableNotebooks.Add(nb);
+        }
+        BulkTargetNotebook ??= AvailableNotebooks[0];
+    }
+
+    public void ExitMultiSelectMode()
+    {
+        IsMultiSelectMode = false;
+        ClearBulkSelection();
+    }
+
+    private void NotifyBulkSelectionChanged()
+    {
+        OnPropertyChanged(nameof(BulkSelectedCount));
+        OnPropertyChanged(nameof(HasBulkSelection));
+        OnPropertyChanged(nameof(BulkSelectionLabel));
+    }
 }

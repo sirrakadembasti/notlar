@@ -179,6 +179,22 @@ public class NoteSelectedMultiConverter : IMultiValueConverter
         throw new NotSupportedException();
 }
 
+public class NoteBulkSelectedMultiConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (values.Length < 2) return false;
+        if (values[0] is Notum.App.Models.Note item && values[1] is IEnumerable<long> selectedIds)
+        {
+            return selectedIds.Contains(item.Id);
+        }
+        return false;
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
 public class NotebookSelectedMultiConverter : IMultiValueConverter
 {
     public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)

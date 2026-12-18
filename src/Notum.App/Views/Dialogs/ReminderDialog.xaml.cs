@@ -18,6 +18,7 @@ public partial class ReminderDialog : Window
 
     public string ReminderTitle => TitleBox.Text.Trim();
     public DateTime RemindAt { get; private set; }
+    public string Recurrence => (RecurrenceCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "None";
 
     public ReminderDialog(Note note)
     {

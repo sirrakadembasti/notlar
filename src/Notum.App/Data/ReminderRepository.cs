@@ -7,6 +7,9 @@ public class ReminderRepository : IReminderRepository
 {
     private readonly SqliteConnectionFactory _factory;
 
+    private const string ReminderSelectColumns =
+        "SELECT r.Id, r.NoteId, n.Title, r.Title, r.RemindAt, r.IsCompleted, r.Recurrence, r.NotifiedAt, r.CreatedAt";
+
     public ReminderRepository(SqliteConnectionFactory factory)
     {
         _factory = factory;
@@ -16,8 +19,8 @@ public class ReminderRepository : IReminderRepository
     {
         await using var conn = _factory.CreateConnection();
         await using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            SELECT r.Id, r.NoteId, n.Title, r.Title, r.RemindAt, r.IsCompleted, r.NotifiedAt, r.CreatedAt
+        cmd.CommandText = $"""
+            {ReminderSelectColumns}
             FROM Reminders r
             INNER JOIN Notes n ON n.Id = r.NoteId AND n.IsDeleted = 0 AND n.IsArchived = 0
             WHERE r.IsCompleted = 0
@@ -32,8 +35,8 @@ public class ReminderRepository : IReminderRepository
     {
         await using var conn = _factory.CreateConnection();
         await using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            SELECT r.Id, r.NoteId, n.Title, r.Title, r.RemindAt, r.IsCompleted, r.NotifiedAt, r.CreatedAt
+        cmd.CommandText = $"""
+            {ReminderSelectColumns}
             FROM Reminders r
             INNER JOIN Notes n ON n.Id = r.NoteId AND n.IsDeleted = 0
             ORDER BY r.RemindAt ASC;
@@ -45,8 +48,8 @@ public class ReminderRepository : IReminderRepository
     {
         await using var conn = _factory.CreateConnection();
         await using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            SELECT r.Id, r.NoteId, n.Title, r.Title, r.RemindAt, r.IsCompleted, r.NotifiedAt, r.CreatedAt
+        cmd.CommandText = $"""
+            {ReminderSelectColumns}
             FROM Reminders r
             INNER JOIN Notes n ON n.Id = r.NoteId
             WHERE r.NoteId = $noteId
@@ -61,8 +64,8 @@ public class ReminderRepository : IReminderRepository
         var (startUtc, endUtc) = SqliteTime.GetLocalDayUtcRange(date);
         await using var conn = _factory.CreateConnection();
         await using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            SELECT r.Id, r.NoteId, n.Title, r.Title, r.RemindAt, r.IsCompleted, r.NotifiedAt, r.CreatedAt
+        cmd.CommandText = $"""
+            {ReminderSelectColumns}
             FROM Reminders r
             INNER JOIN Notes n ON n.Id = r.NoteId AND n.IsDeleted = 0 AND n.IsArchived = 0
             WHERE r.RemindAt >= $start AND r.RemindAt < $end
@@ -77,8 +80,8 @@ public class ReminderRepository : IReminderRepository
     {
         await using var conn = _factory.CreateConnection();
         await using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            SELECT r.Id, r.NoteId, n.Title, r.Title, r.RemindAt, r.IsCompleted, r.NotifiedAt, r.CreatedAt
+        cmd.CommandText = $"""
+            {ReminderSelectColumns}
             FROM Reminders r
             INNER JOIN Notes n ON n.Id = r.NoteId AND n.IsDeleted = 0 AND n.IsArchived = 0
             WHERE r.IsCompleted = 0 AND r.NotifiedAt IS NULL AND r.RemindAt <= $now
@@ -102,19 +105,21 @@ public class ReminderRepository : IReminderRepository
         return Convert.ToInt32(await cmd.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    public async Task<Reminder> CreateAsync(long noteId, string title, DateTime remindAt)
+    public async Task<Reminder> CreateAsync(long noteId, string title, DateTime remindAt, string recurrence = "None")
     {
         var now = DateTime.Now;
+        var normRecurrence = NormalizeRecurrence(recurrence);
         await using var conn = _factory.CreateConnection();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            INSERT INTO Reminders (NoteId, Title, RemindAt, IsCompleted, CreatedAt)
-            VALUES ($noteId, $title, $remindAt, 0, $created);
+            INSERT INTO Reminders (NoteId, Title, RemindAt, IsCompleted, Recurrence, CreatedAt)
+            VALUES ($noteId, $title, $remindAt, 0, $recurrence, $created);
             SELECT last_insert_rowid();
             """;
         cmd.Parameters.AddWithValue("$noteId", noteId);
         cmd.Parameters.AddWithValue("$title", title.Trim());
         cmd.Parameters.AddWithValue("$remindAt", SqliteTime.ToUtcIso(remindAt));
+        cmd.Parameters.AddWithValue("$recurrence", normRecurrence);
         cmd.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(now));
 
         var id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
@@ -125,6 +130,7 @@ public class ReminderRepository : IReminderRepository
             Title = title.Trim(),
             RemindAt = remindAt,
             IsCompleted = false,
+            Recurrence = normRecurrence,
             CreatedAt = now
         };
     }
@@ -133,18 +139,20 @@ public class ReminderRepository : IReminderRepository
     {
         var createdAt = source.CreatedAt == default ? DateTime.Now : source.CreatedAt;
         var cleanTitle = string.IsNullOrWhiteSpace(source.Title) ? "Hatırlatıcı" : source.Title.Trim();
+        var normRecurrence = NormalizeRecurrence(source.Recurrence);
 
         await using var conn = _factory.CreateConnection();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            INSERT INTO Reminders (NoteId, Title, RemindAt, IsCompleted, NotifiedAt, CreatedAt)
-            VALUES ($noteId, $title, $remindAt, $completed, $notifiedAt, $created);
+            INSERT INTO Reminders (NoteId, Title, RemindAt, IsCompleted, Recurrence, NotifiedAt, CreatedAt)
+            VALUES ($noteId, $title, $remindAt, $completed, $recurrence, $notifiedAt, $created);
             SELECT last_insert_rowid();
             """;
         cmd.Parameters.AddWithValue("$noteId", noteId);
         cmd.Parameters.AddWithValue("$title", cleanTitle);
         cmd.Parameters.AddWithValue("$remindAt", SqliteTime.ToUtcIso(source.RemindAt));
         cmd.Parameters.AddWithValue("$completed", source.IsCompleted ? 1 : 0);
+        cmd.Parameters.AddWithValue("$recurrence", normRecurrence);
         cmd.Parameters.AddWithValue("$notifiedAt", source.NotifiedAt.HasValue ? SqliteTime.ToUtcIso(source.NotifiedAt.Value) : DBNull.Value);
         cmd.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(createdAt));
 
@@ -156,6 +164,7 @@ public class ReminderRepository : IReminderRepository
             Title = cleanTitle,
             RemindAt = source.RemindAt,
             IsCompleted = source.IsCompleted,
+            Recurrence = normRecurrence,
             NotifiedAt = source.NotifiedAt,
             CreatedAt = createdAt
         };
@@ -164,15 +173,86 @@ public class ReminderRepository : IReminderRepository
     public async Task ToggleCompleteAsync(long id)
     {
         await using var conn = _factory.CreateConnection();
+
+        long noteId = 0;
+        string title = string.Empty;
+        DateTime remindAt = DateTime.Now;
+        bool wasCompleted = false;
+        string recurrence = "None";
+
+        await using (var getCmd = conn.CreateCommand())
+        {
+            getCmd.CommandText = "SELECT NoteId, Title, RemindAt, IsCompleted, Recurrence FROM Reminders WHERE Id = $id;";
+            getCmd.Parameters.AddWithValue("$id", id);
+            await using var reader = await getCmd.ExecuteReaderAsync();
+            if (!await reader.ReadAsync())
+            {
+                return;
+            }
+            noteId = reader.GetInt64(0);
+            title = reader.GetString(1);
+            remindAt = SqliteTime.ParseToLocal(reader.GetString(2));
+            wasCompleted = reader.GetInt32(3) == 1;
+            recurrence = reader.IsDBNull(4) ? "None" : reader.GetString(4);
+        }
+
+        await using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "UPDATE Reminders SET IsCompleted = $completed WHERE Id = $id;";
+            cmd.Parameters.AddWithValue("$completed", wasCompleted ? 0 : 1);
+            cmd.Parameters.AddWithValue("$id", id);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        if (!wasCompleted && !string.Equals(recurrence, "None", StringComparison.OrdinalIgnoreCase))
+        {
+            var nextRemindAt = ComputeNextOccurrence(remindAt, recurrence);
+            await using var insertCmd = conn.CreateCommand();
+            insertCmd.CommandText = """
+                INSERT INTO Reminders (NoteId, Title, RemindAt, IsCompleted, Recurrence, CreatedAt)
+                VALUES ($noteId, $title, $remindAt, 0, $recurrence, $created);
+                """;
+            insertCmd.Parameters.AddWithValue("$noteId", noteId);
+            insertCmd.Parameters.AddWithValue("$title", title);
+            insertCmd.Parameters.AddWithValue("$remindAt", SqliteTime.ToUtcIso(nextRemindAt));
+            insertCmd.Parameters.AddWithValue("$recurrence", recurrence);
+            insertCmd.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(DateTime.UtcNow));
+            await insertCmd.ExecuteNonQueryAsync();
+        }
+    }
+
+    public async Task SnoozeAsync(long id, TimeSpan duration)
+    {
+        var snoozedUntil = DateTime.Now.Add(duration);
+        await using var conn = _factory.CreateConnection();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             UPDATE Reminders
-            SET IsCompleted = CASE WHEN IsCompleted = 0 THEN 1 ELSE 0 END
+            SET RemindAt = $remindAt,
+                IsCompleted = 0,
+                NotifiedAt = NULL
             WHERE Id = $id;
             """;
         cmd.Parameters.AddWithValue("$id", id);
+        cmd.Parameters.AddWithValue("$remindAt", SqliteTime.ToUtcIso(snoozedUntil));
         await cmd.ExecuteNonQueryAsync();
     }
+
+    private static DateTime ComputeNextOccurrence(DateTime current, string recurrence) => recurrence switch
+    {
+        "Daily" => current.AddDays(1),
+        "Weekly" => current.AddDays(7),
+        "Monthly" => current.AddMonths(1),
+        _ => current.AddDays(1)
+    };
+
+    private static string NormalizeRecurrence(string? raw) => raw?.Trim() switch
+    {
+        "Daily" => "Daily",
+        "Weekly" => "Weekly",
+        "Monthly" => "Monthly",
+        _ => "None"
+    };
 
     public async Task MarkNotifiedAsync(long id)
     {
@@ -207,8 +287,9 @@ public class ReminderRepository : IReminderRepository
                 Title = reader.GetString(3),
                 RemindAt = SqliteTime.ParseToLocal(reader.GetString(4)),
                 IsCompleted = reader.GetInt32(5) == 1,
-                NotifiedAt = reader.IsDBNull(6) ? null : SqliteTime.ParseToLocal(reader.GetString(6)),
-                CreatedAt = SqliteTime.ParseToLocal(reader.GetString(7))
+                Recurrence = reader.IsDBNull(6) ? "None" : reader.GetString(6),
+                NotifiedAt = reader.IsDBNull(7) ? null : SqliteTime.ParseToLocal(reader.GetString(7)),
+                CreatedAt = SqliteTime.ParseToLocal(reader.GetString(8))
             });
         }
         return list;

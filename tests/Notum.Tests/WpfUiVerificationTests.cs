@@ -102,6 +102,7 @@ internal static class WpfTestHost
         target["EqualsMultiConverter"] = new EqualsMultiConverter();
         target["EqualsToVisibilityMultiConverter"] = new EqualsToVisibilityMultiConverter();
         target["NoteSelectedMultiConverter"] = new NoteSelectedMultiConverter();
+        target["NoteBulkSelectedMultiConverter"] = new NoteBulkSelectedMultiConverter();
         target["NotebookSelectedMultiConverter"] = new NotebookSelectedMultiConverter();
         target["PercentToWidthConverter"] = new PercentToWidthConverter();
     }
@@ -140,7 +141,7 @@ public class WpfUiVerificationTests : IDisposable
         return new MainViewModel(noteRepo, nbRepo, tagRepo, remRepo, attRepo, setRepo, themeRepo, autoSave, attService, expService);
     }
 
-    private sealed class BindingErrorCapture : TraceListener
+    internal sealed class BindingErrorCapture : TraceListener
     {
         public List<string> Errors { get; } = [];
         private readonly SourceLevels _prevLevel;
@@ -220,11 +221,11 @@ public class WpfUiVerificationTests : IDisposable
             nbTextBlock = FindVisualChildren<TextBlock>(nbPresenter).FirstOrDefault();
             Assert.Equal("İş", nbTextBlock?.Text);
 
-            // Verify Yaz / İkili / Önizle buttons are completely removed from NoteEditorView
-            // and header shows Kaydet button instead of auto-save pill
+            // Verify F1 Markdown preview switcher (Yaz / Böl / Oku) and manual Kaydet button in NoteEditorView
             var editorButtons = FindVisualChildren<TextBlock>(editorView).Select(t => t.Text).ToList();
-            Assert.DoesNotContain("Önizle", editorButtons);
-            Assert.DoesNotContain("İkili", editorButtons);
+            Assert.Contains("Yaz", editorButtons);
+            Assert.Contains("Böl", editorButtons);
+            Assert.Contains("Oku", editorButtons);
             Assert.Contains("Kaydet", editorButtons);
             Assert.DoesNotContain("Otomatik kayıt (10 sn)", editorButtons);
 

@@ -21,6 +21,7 @@ public partial class SettingsViewModel : ObservableObject
     private readonly IThemeRepository _themeRepo;
     private readonly INotebookRepository _notebookRepo;
     private readonly ITagRepository _tagRepo;
+    private readonly IBackupService? _backupService;
     private readonly Func<Task> _onAppDataChanged;
 
     public string DatabasePath { get; }
@@ -29,11 +30,15 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private bool _isErrorMessage;
 
-    // Tab 1: General & Editor
+    // Tab 1: General & Editor & Backup/Tray
     [ObservableProperty] private double _editorFontSize = 14;
     [ObservableProperty] private string _selectedFontFamily = "Segoe UI Variable";
     [ObservableProperty] private int _autoSaveSeconds = 10;
     [ObservableProperty] private int _maxAttachmentSizeMb = 3;
+    [ObservableProperty] private bool _minimizeToTray;
+    [ObservableProperty] private bool _autoBackupEnabled;
+    [ObservableProperty] private int _autoBackupIntervalHours = 24;
+    [ObservableProperty] private string _autoBackupFolder = string.Empty;
     [ObservableProperty] private ViewModeOptionItem _selectedDefaultViewMode;
     [ObservableProperty] private SortOptionItem _selectedDefaultSort;
 
@@ -101,6 +106,7 @@ public partial class SettingsViewModel : ObservableObject
     public bool CanDeleteSelectedTag => EditingTagId > 0;
 
     public Func<string, string, bool>? ConfirmAction { get; set; }
+    public Func<string?>? BrowseBackupFolderAction { get; set; }
 
     public SettingsViewModel(
         ISettingsRepository settingsRepo,
@@ -108,7 +114,8 @@ public partial class SettingsViewModel : ObservableObject
         INotebookRepository notebookRepo,
         ITagRepository tagRepo,
         string databasePath,
-        Func<Task> onAppDataChanged)
+        Func<Task> onAppDataChanged,
+        IBackupService? backupService = null)
     {
         _settingsRepo = settingsRepo;
         _themeRepo = themeRepo;
@@ -116,6 +123,7 @@ public partial class SettingsViewModel : ObservableObject
         _tagRepo = tagRepo;
         DatabasePath = databasePath;
         _onAppDataChanged = onAppDataChanged;
+        _backupService = backupService;
 
         _selectedDefaultViewMode = ViewModeOptions[0];
         _selectedDefaultSort = SortOptions[0];
@@ -208,6 +216,14 @@ public partial class SettingsViewModel : ObservableObject
             ActiveThemeId = themeId;
         }
 
+        MinimizeToTray = string.Equals(all.GetValueOrDefault("MinimizeToTray", "false"), "true", StringComparison.OrdinalIgnoreCase);
+        AutoBackupEnabled = string.Equals(all.GetValueOrDefault("AutoBackupEnabled", "false"), "true", StringComparison.OrdinalIgnoreCase);
+        if (int.TryParse(all.GetValueOrDefault("AutoBackupIntervalHours", "24"), out var backupHrs))
+        {
+            AutoBackupIntervalHours = Math.Clamp(backupHrs, 1, 720);
+        }
+        AutoBackupFolder = all.GetValueOrDefault("AutoBackupFolder", string.Empty);
+
         await RefreshThemesAsync();
         await RefreshFoldersAsync();
         await RefreshTagsAsync();
@@ -261,9 +277,42 @@ public partial class SettingsViewModel : ObservableObject
         await _settingsRepo.SetAsync("MaxAttachmentSizeMb", clampedMaxMb.ToString(CultureInfo.InvariantCulture));
         await _settingsRepo.SetAsync("DefaultViewMode", SelectedDefaultViewMode.Mode.ToString());
         await _settingsRepo.SetAsync("DefaultSortOption", SelectedDefaultSort.Option.ToString());
+        await _settingsRepo.SetAsync("MinimizeToTray", MinimizeToTray ? "true" : "false");
+        await _settingsRepo.SetAsync("AutoBackupEnabled", AutoBackupEnabled ? "true" : "false");
+        await _settingsRepo.SetAsync("AutoBackupIntervalHours", Math.Clamp(AutoBackupIntervalHours, 1, 720).ToString(CultureInfo.InvariantCulture));
+        await _settingsRepo.SetAsync("AutoBackupFolder", AutoBackupFolder?.Trim() ?? string.Empty);
 
         await _onAppDataChanged();
-        SetSuccess("Genel ve editör ayarları kaydedilip uygulandı.");
+        SetSuccess("Genel, editör, yedekleme ve tepsi ayarları kaydedildi.");
+    }
+
+    [RelayCommand]
+    private void BrowseBackupFolder()
+    {
+        var picked = BrowseBackupFolderAction?.Invoke();
+        if (!string.IsNullOrWhiteSpace(picked))
+        {
+            AutoBackupFolder = picked;
+        }
+    }
+
+    [RelayCommand]
+    private async Task RunBackupNowAsync()
+    {
+        if (_backupService is null) return;
+        try
+        {
+            await _settingsRepo.SetAsync("AutoBackupFolder", AutoBackupFolder?.Trim() ?? string.Empty);
+            var zipPath = await _backupService.RunScheduledBackupIfDueAsync(force: true);
+            if (!string.IsNullOrWhiteSpace(zipPath))
+            {
+                SetSuccess($"Tam yedek (.zip) oluşturuldu: {System.IO.Path.GetFileName(zipPath)}");
+            }
+        }
+        catch (Exception ex)
+        {
+            SetError($"Yedekleme hatası: {ex.Message}");
+        }
     }
 
     // --- Tab 2: Theme CRUD ---

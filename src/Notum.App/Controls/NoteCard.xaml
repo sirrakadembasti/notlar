@@ -9,6 +9,8 @@
             CornerRadius="13"
             BorderThickness="1"
             Cursor="Hand"
+            MouseLeftButtonDown="CardRoot_OnMouseLeftButtonDown"
+            MouseMove="CardRoot_OnMouseMove"
             MouseLeftButtonUp="CardRoot_OnMouseLeftButtonUp">
         <Border.Style>
             <Style TargetType="Border">
@@ -49,13 +51,17 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
-            <!-- Left Pin / Note Type Button -->
-            <Button Grid.Column="0"
-                    Click="PinButton_OnClick"
-                    VerticalAlignment="Top"
-                    Margin="0,1,10,0"
-                    ToolTip="Sabitle / Sabitlemeyi Kaldır"
-                    Cursor="Hand">
+            <!-- Left Pin / Note Type Button + Optional Bulk Selection Checkbox -->
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,1,10,0">
+                <CheckBox IsChecked="{Binding IsBulkSelected, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}, Mode=OneWay}"
+                          Click="BulkCheckBox_OnClick"
+                          Visibility="{Binding IsMultiSelectMode, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}, Converter={StaticResource BoolToVisibilityConverter}}"
+                          VerticalAlignment="Center"
+                          Margin="0,0,7,0"/>
+                <Button Click="PinButton_OnClick"
+                        VerticalAlignment="Top"
+                        ToolTip="Sabitle / Sabitlemeyi Kaldır"
+                        Cursor="Hand">
                 <Button.Template>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="PinBox"
@@ -100,6 +106,7 @@
                     </ControlTemplate>
                 </Button.Template>
             </Button>
+            </StackPanel>
 
             <!-- Center Title, Snippet & Meta Row -->
             <Grid Grid.Column="1" VerticalAlignment="Center">
@@ -109,10 +116,11 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <!-- Title + Favorite Star in Star/Auto Grid (never hard-clips in narrow split list or wide cards) -->
+                <!-- Title + Lock Pill + Favorite Star in Star/Auto Grid (never hard-clips in narrow split list or wide cards) -->
                 <Grid Grid.Row="0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0"
@@ -121,7 +129,18 @@
                                FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimaryBrush}"
                                TextTrimming="CharacterEllipsis"/>
-                    <Path Grid.Column="1"
+                    <Border Grid.Column="1"
+                            Background="{DynamicResource AccentOrangeBgBrush}"
+                            BorderBrush="{DynamicResource AccentOrangeBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="5"
+                            Padding="5,1"
+                            Margin="5,0,0,0"
+                            VerticalAlignment="Center"
+                            Visibility="{Binding IsLocked, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <TextBlock Text="Kilitli" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentOrangeLightBrush}"/>
+                    </Border>
+                    <Path Grid.Column="2"
                           Data="{StaticResource IconStar}"
                           Fill="{DynamicResource AccentOrangeLightBrush}"
                           Width="12" Height="12"

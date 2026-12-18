@@ -88,61 +88,121 @@
                 </StackPanel>
             </StackPanel>
 
-            <!-- Right: 2 View Mode Icons (Kart / Önizlemeli) -->
-            <Border Grid.Column="1"
-                    Background="{DynamicResource GlassFillBrush}"
-                    BorderBrush="{DynamicResource DividerBrush}"
-                    BorderThickness="1"
-                    CornerRadius="9"
-                    Padding="3">
-                <StackPanel Orientation="Horizontal">
-                    <Button Command="{Binding SwitchViewModeCommand}"
-                            CommandParameter="Card"
-                            ToolTip="Kart Görünümü"
-                            Cursor="Hand"
-                            Padding="7,5">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource GlassIconButtonStyle}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding ViewMode}" Value="Card">
-                                        <Setter Property="Background" Value="{DynamicResource NavActiveBgBrush}"/>
-                                        <Setter Property="Foreground" Value="{DynamicResource AccentBlueLightBrush}"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                        <Path Data="{StaticResource IconCardView}"
-                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                              StrokeThickness="1.6"
-                              Width="14" Height="14" Stretch="Uniform"/>
-                    </Button>
+            <!-- Right: Template, Multi-Select & 2 View Mode Icons (Kart / Önizlemeli) -->
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Style="{StaticResource GlassPillButtonStyle}"
+                        Command="{Binding RequestTemplatePickerCommand}"
+                        ToolTip="Şablondan Yeni Not Oluştur"
+                        Padding="9,5"
+                        Margin="0,0,6,0">
+                    <TextBlock Text="Şablonlar" FontSize="11.5"/>
+                </Button>
 
-                    <Button Command="{Binding SwitchViewModeCommand}"
-                            CommandParameter="SplitEditor"
-                            ToolTip="Önizlemeli Görünüm (Liste + Editör)"
-                            Cursor="Hand"
-                            Padding="7,5">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource GlassIconButtonStyle}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding ViewMode}" Value="SplitEditor">
-                                        <Setter Property="Background" Value="{DynamicResource NavActiveBgBrush}"/>
-                                        <Setter Property="Foreground" Value="{DynamicResource AccentBlueLightBrush}"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                        <Path Data="{StaticResource IconSplitView}"
-                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                              StrokeThickness="1.6"
-                              Width="14" Height="14" Stretch="Uniform"/>
-                    </Button>
-                </StackPanel>
-            </Border>
+                <Button Command="{Binding ToggleMultiSelectModeCommand}"
+                        ToolTip="Toplu İşlem İçin Çoklu Seçim"
+                        Padding="9,5"
+                        Margin="0,0,8,0">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource GlassPillButtonStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsMultiSelectMode}" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource AccentBlueBgBrush}"/>
+                                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBlueBorderBrush}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                    <TextBlock Text="Seç" FontSize="11.5"/>
+                </Button>
+
+                <Border Background="{DynamicResource GlassFillBrush}"
+                        BorderBrush="{DynamicResource DividerBrush}"
+                        BorderThickness="1"
+                        CornerRadius="9"
+                        Padding="3">
+                    <StackPanel Orientation="Horizontal">
+                        <Button Command="{Binding SwitchViewModeCommand}"
+                                CommandParameter="Card"
+                                ToolTip="Kart Görünümü"
+                                Cursor="Hand"
+                                Padding="7,5">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource GlassIconButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ViewMode}" Value="Card">
+                                            <Setter Property="Background" Value="{DynamicResource NavActiveBgBrush}"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource AccentBlueLightBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <Path Data="{StaticResource IconCardView}"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.6"
+                                  Width="14" Height="14" Stretch="Uniform"/>
+                        </Button>
+
+                        <Button Command="{Binding SwitchViewModeCommand}"
+                                CommandParameter="SplitEditor"
+                                ToolTip="Önizlemeli Görünüm (Liste + Editör)"
+                                Cursor="Hand"
+                                Padding="7,5">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource GlassIconButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ViewMode}" Value="SplitEditor">
+                                            <Setter Property="Background" Value="{DynamicResource NavActiveBgBrush}"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource AccentBlueLightBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <Path Data="{StaticResource IconSplitView}"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.6"
+                                  Width="14" Height="14" Stretch="Uniform"/>
+                        </Button>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
         </Grid>
 
-        <!-- Row 1: Unified Single-Editor Workspace Grid (List Pane + Optional Splitter + Single ActiveEditorView) -->
+        <!-- Row 1: Unified Single-Editor Workspace Grid + Optional Bulk Action Bar -->
         <Grid Grid.Row="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- Bulk Actions Bar (F8) -->
+            <Border Grid.Row="0"
+                    Background="{DynamicResource BgSurfaceElevatedBrush}"
+                    BorderBrush="{DynamicResource AccentBlueBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="10,7"
+                    Margin="0,0,0,8"
+                    Visibility="{Binding IsMultiSelectMode, Converter={StaticResource BoolToVisibilityConverter}}">
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding BulkSelectionLabel}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AccentBlueLightBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <Button Content="Tümünü Seç" Style="{StaticResource GlassPillButtonStyle}" Command="{Binding SelectAllNotesForBulkCommand}" Padding="8,4" Margin="0,2,6,2"/>
+                    <ComboBox Style="{StaticResource GlassComboBoxStyle}"
+                              ItemsSource="{Binding AvailableNotebooks}"
+                              SelectedItem="{Binding BulkTargetNotebook}"
+                              DisplayMemberPath="Name"
+                              MinWidth="110"
+                              Margin="0,2,4,2"/>
+                    <Button Content="Taşı" Style="{StaticResource GlassPillButtonStyle}" Command="{Binding ExecuteBulkMoveCommand}" IsEnabled="{Binding HasBulkSelection}" Padding="8,4" Margin="0,2,8,2"/>
+                    <TextBox Text="{Binding BulkTagText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource GlassTextBoxStyle}" Width="90" FontSize="11.5" Padding="6,4" Margin="0,2,4,2" ToolTip="Toplu eklenecek etiket"/>
+                    <Button Content="+ Etiket" Style="{StaticResource GlassPillButtonStyle}" Command="{Binding ExecuteBulkAddTagCommand}" IsEnabled="{Binding HasBulkSelection}" Padding="8,4" Margin="0,2,8,2"/>
+                    <Button Content="Arşivle" Style="{StaticResource GlassPillButtonStyle}" Command="{Binding ExecuteBulkArchiveCommand}" IsEnabled="{Binding HasBulkSelection}" Padding="8,4" Margin="0,2,6,2"/>
+                    <Button Content="Dışa Aktar" Style="{StaticResource GlassPillButtonStyle}" Command="{Binding ExecuteBulkExportCommand}" IsEnabled="{Binding HasBulkSelection}" Padding="8,4" Margin="0,2,6,2"/>
+                    <Button Content="Çöpe Taşı" Style="{StaticResource GlassPillButtonStyle}" Command="{Binding ExecuteBulkDeleteCommand}" IsEnabled="{Binding HasBulkSelection}" Padding="8,4" Margin="0,2,6,2"/>
+                    <Button Content="Kapat" Style="{StaticResource GlassIconButtonStyle}" Command="{Binding ToggleMultiSelectModeCommand}" Padding="7,4" Margin="0,2,0,2"/>
+                </WrapPanel>
+            </Border>
+
+            <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="ListCol" Width="*"/>
                 <ColumnDefinition x:Name="SplitterCol" Width="0"/>
@@ -182,8 +242,17 @@
                             <DataTemplate>
                                 <controls:NoteCard IsGridCard="True"
                                                    IsCompact="False"
+                                                   IsMultiSelectMode="{Binding DataContext.IsMultiSelectMode, RelativeSource={RelativeSource AncestorType={x:Type views:NoteListView}}}"
+                                                   ToggleBulkSelectCommand="{Binding DataContext.ToggleNoteBulkSelectionCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteListView}}}"
                                                    OpenCommand="{Binding DataContext.OpenNoteCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteListView}}}"
                                                    TogglePinCommand="{Binding DataContext.TogglePinCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteListView}}}">
+                                    <controls:NoteCard.IsBulkSelected>
+                                        <MultiBinding Converter="{StaticResource NoteBulkSelectedMultiConverter}">
+                                            <Binding/>
+                                            <Binding Path="DataContext.SelectedNoteIds" RelativeSource="{RelativeSource AncestorType={x:Type views:NoteListView}}"/>
+                                            <Binding Path="DataContext.BulkSelectedCount" RelativeSource="{RelativeSource AncestorType={x:Type views:NoteListView}}"/>
+                                        </MultiBinding>
+                                    </controls:NoteCard.IsBulkSelected>
                                     <controls:NoteCard.IsSelected>
                                         <MultiBinding Converter="{StaticResource NoteSelectedMultiConverter}">
                                             <Binding/>
@@ -244,8 +313,17 @@
                             <DataTemplate>
                                 <controls:NoteCard IsGridCard="False"
                                                    IsCompact="True"
+                                                   IsMultiSelectMode="{Binding DataContext.IsMultiSelectMode, RelativeSource={RelativeSource AncestorType={x:Type views:NoteListView}}}"
+                                                   ToggleBulkSelectCommand="{Binding DataContext.ToggleNoteBulkSelectionCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteListView}}}"
                                                    OpenCommand="{Binding DataContext.OpenNoteCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteListView}}}"
                                                    TogglePinCommand="{Binding DataContext.TogglePinCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteListView}}}">
+                                    <controls:NoteCard.IsBulkSelected>
+                                        <MultiBinding Converter="{StaticResource NoteBulkSelectedMultiConverter}">
+                                            <Binding/>
+                                            <Binding Path="DataContext.SelectedNoteIds" RelativeSource="{RelativeSource AncestorType={x:Type views:NoteListView}}"/>
+                                            <Binding Path="DataContext.BulkSelectedCount" RelativeSource="{RelativeSource AncestorType={x:Type views:NoteListView}}"/>
+                                        </MultiBinding>
+                                    </controls:NoteCard.IsBulkSelected>
                                     <controls:NoteCard.IsSelected>
                                         <MultiBinding Converter="{StaticResource NoteSelectedMultiConverter}">
                                             <Binding/>
@@ -294,6 +372,7 @@
                                   Grid.Column="2"
                                   DataContext="{Binding Editor}"
                                   Visibility="{Binding DataContext.ShowEditorPane, RelativeSource={RelativeSource AncestorType={x:Type views:NoteListView}}, Converter={StaticResource BoolToVisibilityConverter}}"/>
+            </Grid>
         </Grid>
 
         <!-- Row 2: Bottom Quick Add Input Bar (Hidden in Full Editor mode) -->

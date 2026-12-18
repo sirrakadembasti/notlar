@@ -53,6 +53,34 @@ public class AttachmentService : IAttachmentService
         var noteDir = Path.Combine(_factory.AttachmentsRoot, noteId.ToString(CultureInfo.InvariantCulture));
         Directory.CreateDirectory(noteDir);
 
+        var destPath = BuildUniqueDestPath(noteDir, fileName);
+        File.Copy(sourceFilePath, destPath, overwrite: false);
+        return await PersistCopiedFileAsync(noteId, fileName, destPath, info.Length);
+    }
+
+    public async Task<Attachment> AttachBytesAsync(long noteId, string fileName, byte[] data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        var safeFileName = string.IsNullOrWhiteSpace(fileName) ? $"pasted_{DateTime.Now:yyyyMMdd_HHmmss}.png" : Path.GetFileName(fileName);
+        if (data.LongLength > MaxFileSizeBytes)
+        {
+            double fileMb = data.LongLength / (1024.0 * 1024.0);
+            throw new InvalidOperationException(
+                $"\"{safeFileName}\" dosyası ({fileMb:0.##} MB), izin verilen maksimum dosya boyutu limitini ({MaxFileSizeMb:0.##} MB) aşıyor. Bu limiti Ayarlar > Genel & Editör bölümünden değiştirebilirsiniz.");
+        }
+
+        var noteDir = Path.Combine(_factory.AttachmentsRoot, noteId.ToString(CultureInfo.InvariantCulture));
+        Directory.CreateDirectory(noteDir);
+
+        var destPath = BuildUniqueDestPath(noteDir, safeFileName);
+        await File.WriteAllBytesAsync(destPath, data);
+        return await PersistCopiedFileAsync(noteId, safeFileName, destPath, data.LongLength);
+    }
+
+    public string ResolveAttachmentPath(string storedPath) => _factory.ResolveAttachmentPath(storedPath);
+
+    private static string BuildUniqueDestPath(string noteDir, string fileName)
+    {
         var destPath = Path.Combine(noteDir, fileName);
         if (File.Exists(destPath))
         {
@@ -60,12 +88,15 @@ public class AttachmentService : IAttachmentService
             var ext = Path.GetExtension(fileName);
             destPath = Path.Combine(noteDir, $"{stem}_{Guid.NewGuid().ToString("N")[..8]}{ext}");
         }
+        return destPath;
+    }
 
-        File.Copy(sourceFilePath, destPath, overwrite: false);
+    private async Task<Attachment> PersistCopiedFileAsync(long noteId, string fileName, string destPath, long sizeBytes)
+    {
         try
         {
             var storedRelative = _factory.ToRelativeAttachmentPath(destPath);
-            return await _repository.AddAsync(noteId, fileName, storedRelative, info.Length);
+            return await _repository.AddAsync(noteId, fileName, storedRelative, sizeBytes);
         }
         catch
         {

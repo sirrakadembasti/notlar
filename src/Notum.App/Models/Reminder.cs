@@ -12,8 +12,20 @@ public class Reminder
     public string Title { get; set; } = string.Empty;
     public DateTime RemindAt { get; set; }
     public bool IsCompleted { get; set; }
+    public string Recurrence { get; set; } = "None"; // "None" | "Daily" | "Weekly" | "Monthly"
     public DateTime? NotifiedAt { get; set; }
     public DateTime CreatedAt { get; set; }
+
+    public string RecurrenceBadgeText => Recurrence switch
+    {
+        "Daily" => "Günlük",
+        "Weekly" => "Haftalık",
+        "Monthly" => "Aylık",
+        _ => string.Empty
+    };
+
+    public bool HasRecurrence => !string.Equals(Recurrence, "None", StringComparison.OrdinalIgnoreCase)
+                                 && !string.IsNullOrWhiteSpace(Recurrence);
 
     public string TimeBadgeText
     {

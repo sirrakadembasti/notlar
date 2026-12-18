@@ -136,6 +136,15 @@
                             <Button Content="18:00" Style="{StaticResource GlassPillButtonStyle}" Click="QuickTime_OnClick" Tag="18:00" Padding="7,3" Margin="0,0,4,4"/>
                             <Button Content="20:00" Style="{StaticResource GlassPillButtonStyle}" Click="QuickTime_OnClick" Tag="20:00" Padding="7,3" Margin="0,0,0,4"/>
                         </WrapPanel>
+                        <TextBlock Text="Tekrar Sıklığı" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,8,0,4"/>
+                        <ComboBox x:Name="RecurrenceCombo"
+                                  Style="{StaticResource GlassComboBoxStyle}"
+                                  SelectedIndex="0">
+                            <ComboBoxItem Content="Tekrar Yok" Tag="None"/>
+                            <ComboBoxItem Content="Günlük" Tag="Daily"/>
+                            <ComboBoxItem Content="Haftalık" Tag="Weekly"/>
+                            <ComboBoxItem Content="Aylık" Tag="Monthly"/>
+                        </ComboBox>
                     </StackPanel>
                 </Border>
             </Grid>

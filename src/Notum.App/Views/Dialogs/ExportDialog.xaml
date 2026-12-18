@@ -65,9 +65,23 @@
 
             <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="0,2,0,12"/>
 
-            <Button Style="{StaticResource GlassPillButtonStyle}" Click="ImportJson_OnClick" HorizontalAlignment="Left" Padding="14,8">
-                <TextBlock Text="JSON Yedeğinden Geri Yükle..."/>
-            </Button>
+            <WrapPanel Orientation="Horizontal" Margin="0,0,0,4">
+                <Button Style="{StaticResource GlassPillButtonStyle}" Click="ImportJson_OnClick" Padding="11,7" Margin="0,0,6,6">
+                    <TextBlock Text="JSON Geri Yükle..." FontSize="11.5"/>
+                </Button>
+                <Button Style="{StaticResource GlassPillButtonStyle}" Click="ExportZip_OnClick" Padding="11,7" Margin="0,0,6,6">
+                    <TextBlock Text="Tam Yedek (.zip)" FontSize="11.5"/>
+                </Button>
+                <Button Style="{StaticResource GlassPillButtonStyle}" Click="ImportZip_OnClick" Padding="11,7" Margin="0,0,6,6">
+                    <TextBlock Text="ZIP Geri Yükle..." FontSize="11.5"/>
+                </Button>
+                <Button Style="{StaticResource GlassPillButtonStyle}" Click="ImportMarkdown_OnClick" Padding="11,7" Margin="0,0,6,6">
+                    <TextBlock Text="Markdown (.md) İçe Aktar..." FontSize="11.5"/>
+                </Button>
+                <Button Style="{StaticResource GlassPillButtonStyle}" Click="ImportMarkdownFolder_OnClick" Padding="11,7" Margin="0,0,0,6">
+                    <TextBlock Text="Klasörden .md İçe Aktar..." FontSize="11.5"/>
+                </Button>
+            </WrapPanel>
 
             <TextBlock x:Name="StatusText"
                        FontSize="12"

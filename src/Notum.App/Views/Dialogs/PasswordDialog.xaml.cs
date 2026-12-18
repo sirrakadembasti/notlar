@@ -1,0 +1,63 @@
+using System.Windows;
+using System.Windows.Input;
+
+namespace Notum.App.Views.Dialogs;
+
+public partial class PasswordDialog : Window
+{
+    private readonly bool _requireConfirmation;
+
+    public string EnteredPassword { get; private set; } = string.Empty;
+
+    public PasswordDialog(string title, bool requireConfirmation = false)
+    {
+        InitializeComponent();
+        _requireConfirmation = requireConfirmation;
+        HeadingText.Text = string.IsNullOrWhiteSpace(title) ? "Parola Girin" : title;
+        SubtitleText.Text = requireConfirmation
+            ? "Not içeriği AES-256 ile yerel olarak şifrelenecektir. Parolanızı unutmayın."
+            : "Şifreli not içeriğini açmak için parolanızı girin.";
+        ConfirmPanel.Visibility = requireConfirmation ? Visibility.Visible : Visibility.Collapsed;
+
+        Loaded += (_, _) => PasswordInput.Focus();
+    }
+
+    private void Confirm_OnClick(object sender, RoutedEventArgs e)
+    {
+        var pwd = PasswordInput.Password;
+        if (string.IsNullOrWhiteSpace(pwd))
+        {
+            ShowError("Parola boş olamaz.");
+            PasswordInput.Focus();
+            return;
+        }
+
+        if (_requireConfirmation && pwd.Length < 4)
+        {
+            ShowError("Parola en az 4 karakter olmalıdır.");
+            PasswordInput.Focus();
+            return;
+        }
+
+        if (_requireConfirmation && !string.Equals(pwd, ConfirmInput.Password, StringComparison.Ordinal))
+        {
+            ShowError("Parolalar eşleşmiyor.");
+            ConfirmInput.Focus();
+            return;
+        }
+
+        EnteredPassword = pwd;
+        DialogResult = true;
+    }
+
+    private void ShowError(string msg)
+    {
+        ErrorText.Text = msg;
+        ErrorText.Visibility = Visibility.Visible;
+    }
+
+    private void Cancel_OnClick(object sender, RoutedEventArgs e) => DialogResult = false;
+
+    private void Dialog_OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e) =>
+        DialogDragHelper.TryDragMove(this, e);
+}

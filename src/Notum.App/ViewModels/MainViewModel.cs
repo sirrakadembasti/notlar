@@ -19,6 +19,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly IThemeRepository _themeRepo;
     private readonly IAutoSaveService _autoSaveService;
     private readonly IAttachmentService _attachmentService;
+    private readonly ITemplateRepository? _templateRepo;
+    private readonly IBackupService? _backupService;
+    private readonly IMarkdownImportService? _markdownImportService;
     private readonly IDispatcherService _dispatcher;
 
     private bool _initialSettingsApplied;
@@ -29,6 +32,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _isNotificationsOpen;
     [ObservableProperty] private bool _isCalendarViewOpen;
     [ObservableProperty] private int _dueNotificationCount;
+    [ObservableProperty] private bool _minimizeToTray;
 
     public SidebarViewModel Sidebar { get; }
     public StatsHeaderViewModel StatsHeader { get; }
@@ -40,6 +44,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public ISettingsRepository SettingsRepository => _settingsRepo;
     public INotebookRepository NotebookRepository => _notebookRepo;
     public ITagRepository TagRepository => _tagRepo;
+    public ITemplateRepository? TemplateRepository => _templateRepo;
+    public IBackupService? BackupService => _backupService;
+    public IMarkdownImportService? MarkdownImportService => _markdownImportService;
 
     public ObservableCollection<Reminder> UpcomingReminders { get; } = [];
 
@@ -72,9 +79,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     // UI Dialog Hooks (set by MainWindow)
     public Func<Notebook?, IReadOnlyList<string>, Task<(bool Confirmed, string Name, string ColorHex)>>? ShowNotebookDialog { get; set; }
-    public Func<Note, Task<(bool Confirmed, string Title, DateTime RemindAt)>>? ShowReminderDialog { get; set; }
+    public Func<Note, Task<(bool Confirmed, string Title, DateTime RemindAt, string Recurrence)>>? ShowReminderDialog { get; set; }
     public Func<Task>? ShowExportDialog { get; set; }
     public Func<Task>? ShowSettingsDialog { get; set; }
+    public Func<Task<NoteTemplate?>>? ShowTemplatePickerDialog { get; set; }
+    public Func<string?>? ShowBulkExportSavePath { get; set; }
     public Action? FocusEditorTitleRequested { get; set; }
 
     public MainViewModel(
@@ -88,7 +97,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
         IAutoSaveService autoSaveService,
         IAttachmentService attachmentService,
         IExportService exportService,
-        IDispatcherService? dispatcher = null)
+        IDispatcherService? dispatcher = null,
+        ITemplateRepository? templateRepo = null,
+        IBackupService? backupService = null,
+        IMarkdownImportService? markdownImportService = null)
     {
         _noteRepo = noteRepo;
         _notebookRepo = notebookRepo;
@@ -99,6 +111,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _autoSaveService = autoSaveService;
         _attachmentService = attachmentService;
         ExportService = exportService;
+        _templateRepo = templateRepo;
+        _backupService = backupService;
+        _markdownImportService = markdownImportService;
         _dispatcher = dispatcher ?? new WpfDispatcherService();
 
         Sidebar = new SidebarViewModel();
@@ -187,6 +202,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             if (ShowSettingsDialog is not null) await ShowSettingsDialog();
         }, "Sidebar.OpenSettingsRequested");
+        Sidebar.NoteDroppedOnNotebookRequested += (_, args) => RunEventAsync(async () =>
+        {
+            await _autoSaveService.FlushAsync();
+            await _noteRepo.MoveToNotebookAsync(args.NoteId, args.Target.Id);
+            await RefreshAllAsync(reloadEditor: Workspace.Editor.CurrentNote?.Id == args.NoteId);
+        }, "Sidebar.NoteDroppedOnNotebookRequested");
 
         CalendarAgenda.OpenNoteRequested += (_, note) => RunEventAsync(() => OpenNoteByIdAsync(note.Id), "CalendarAgenda.OpenNoteRequested");
         CalendarAgenda.OpenNoteByIdRequested += (_, noteId) => RunEventAsync(() => OpenNoteByIdAsync(noteId), "CalendarAgenda.OpenNoteByIdRequested");
@@ -276,7 +297,30 @@ public partial class MainViewModel : ObservableObject, IDisposable
             IsCommandPaletteOpen = false;
             await OpenNoteByIdAsync(note.Id);
         }, "CommandPalette.NoteChosen");
+        CommandPalette.ActionChosen += (_, action) => RunEventAsync(() => ExecutePaletteActionAsync(action), "CommandPalette.ActionChosen");
         CommandPalette.CloseRequested += (_, _) => IsCommandPaletteOpen = false;
+
+        Workspace.TemplatePickerRequested += (_, _) => RunEventAsync(OpenTemplateAndCreateNoteAsync, "Workspace.TemplatePickerRequested");
+        Workspace.BulkMoveRequested += (_, args) => RunEventAsync(() => BulkMoveNotesAsync(args.NoteIds, args.NotebookId), "Workspace.BulkMoveRequested");
+        Workspace.BulkTagRequested += (_, args) => RunEventAsync(() => BulkTagNotesAsync(args.NoteIds, args.TagName), "Workspace.BulkTagRequested");
+        Workspace.BulkArchiveRequested += (_, ids) => RunEventAsync(() => BulkArchiveNotesAsync(ids), "Workspace.BulkArchiveRequested");
+        Workspace.BulkExportRequested += (_, ids) => RunEventAsync(async () =>
+        {
+            var path = ShowBulkExportSavePath?.Invoke();
+            if (!string.IsNullOrWhiteSpace(path))
+            {
+                await BulkExportNotesAsync(ids, path);
+            }
+        }, "Workspace.BulkExportRequested");
+        Workspace.BulkDeleteRequested += (_, ids) => RunEventAsync(() => BulkDeleteNotesAsync(ids), "Workspace.BulkDeleteRequested");
+
+        Workspace.Editor.WikiLinkNavigationRequested += (_, title) => RunEventAsync(() => OpenOrCreateWikiLinkAsync(title), "Editor.WikiLinkNavigationRequested");
+        Workspace.Editor.NoteDuplicated += (_, copy) => RunEventAsync(async () =>
+        {
+            await RefreshAllAsync(reloadEditor: false);
+            await OpenNoteByIdAsync(copy.Id);
+        }, "Editor.NoteDuplicated");
+        Workspace.Editor.SaveAsTemplateRequested += (_, note) => RunEventAsync(() => SaveNoteAsTemplateAsync(note), "Editor.SaveAsTemplateRequested");
     }
 
     public async Task OpenCalendarDateAsync(DateTime date)
@@ -349,6 +393,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
             _attachmentService.UpdateMaxFileSizeMb(maxMb);
         }
 
+        MinimizeToTray = string.Equals(all.GetValueOrDefault("MinimizeToTray", "false"), "true", StringComparison.OrdinalIgnoreCase);
+
         if (!_initialSettingsApplied)
         {
             _initialSettingsApplied = true;
@@ -375,6 +421,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         var notebooks = await _notebookRepo.GetAllWithCountsAsync();
         Sidebar.SetNotebooks(notebooks);
+        Workspace.UpdateBulkNotebooks(notebooks);
         Workspace.Editor.UpdateNotebooks(notebooks);
 
         var tags = await _tagRepo.GetAllWithCountsAsync();
@@ -708,12 +755,250 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private async Task HandleAddReminderAsync(Note note)
     {
         if (ShowReminderDialog is null) return;
-        var (confirmed, title, remindAt) = await ShowReminderDialog(note);
+        var (confirmed, title, remindAt, recurrence) = await ShowReminderDialog(note);
         if (!confirmed || string.IsNullOrWhiteSpace(title)) return;
-        await _reminderRepo.CreateAsync(note.Id, title, remindAt);
+        await _reminderRepo.CreateAsync(note.Id, title, remindAt, recurrence);
         await Workspace.Editor.RefreshRemindersAsync();
         await RefreshAllAsync(reloadEditor: false);
         await RefreshNotificationsAsync();
+    }
+
+    [RelayCommand]
+    public async Task SnoozeReminderAsync(object? parameter)
+    {
+        if (parameter is not Reminder reminder) return;
+        await _reminderRepo.SnoozeAsync(reminder.Id, TimeSpan.FromMinutes(15));
+        await Workspace.Editor.RefreshRemindersAsync();
+        await RefreshAllAsync(reloadEditor: false);
+        await RefreshNotificationsAsync();
+    }
+
+    [RelayCommand]
+    public async Task SnoozeReminderHourAsync(object? parameter)
+    {
+        if (parameter is not Reminder reminder) return;
+        await _reminderRepo.SnoozeAsync(reminder.Id, TimeSpan.FromHours(1));
+        await Workspace.Editor.RefreshRemindersAsync();
+        await RefreshAllAsync(reloadEditor: false);
+        await RefreshNotificationsAsync();
+    }
+
+    [RelayCommand]
+    public void NavigateByShortcut(string slot)
+    {
+        IsCommandPaletteOpen = false;
+        IsNotificationsOpen = false;
+        switch (slot)
+        {
+            case "1":
+                Sidebar.SelectFilterCommand.Execute(nameof(NavigationFilter.AllNotes));
+                break;
+            case "2":
+                Sidebar.SelectFilterCommand.Execute(nameof(NavigationFilter.Pinned));
+                break;
+            case "3":
+                Sidebar.SelectFilterCommand.Execute(nameof(NavigationFilter.Favorites));
+                break;
+            case "4":
+                Sidebar.SelectFilterCommand.Execute(nameof(NavigationFilter.WithReminders));
+                break;
+            case "5":
+                Sidebar.OpenCalendarCommand.Execute(null);
+                break;
+            case "6":
+                Sidebar.SelectFilterCommand.Execute(nameof(NavigationFilter.ArchiveTrash));
+                break;
+        }
+    }
+
+    public async Task<Note> CreateNoteFromTemplateAsync(NoteTemplate template)
+    {
+        await _autoSaveService.FlushAsync();
+        IsCalendarViewOpen = false;
+
+        long? nbId = Sidebar.ActiveFilter == NavigationFilter.Notebook ? Sidebar.SelectedNotebook?.Id : null;
+        if (Sidebar.ActiveFilter is NavigationFilter.ArchiveTrash or NavigationFilter.WithReminders or NavigationFilter.Calendar)
+        {
+            Sidebar.ActiveFilter = NavigationFilter.AllNotes;
+            Workspace.IsArchiveView = false;
+            StatsHeader.UpdateHeader(NavigationFilter.AllNotes, null);
+        }
+
+        var todayStr = DateTime.Now.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+        var renderedContent = (template.Content ?? string.Empty).Replace("{{DATE}}", todayStr, StringComparison.Ordinal);
+
+        var created = await _noteRepo.CreateAsync(template.Name, renderedContent, nbId);
+        await RefreshAllAsync(reloadEditor: false);
+        Workspace.SelectedNote = Workspace.Notes.FirstOrDefault(n => n.Id == created.Id) ?? created;
+        Workspace.IsEditorOpen = true;
+        await Workspace.Editor.LoadNoteAsync(created);
+        FocusEditorTitleRequested?.Invoke();
+        return created;
+    }
+
+    private async Task OpenTemplateAndCreateNoteAsync()
+    {
+        if (ShowTemplatePickerDialog is null) return;
+        var chosen = await ShowTemplatePickerDialog();
+        if (chosen is not null)
+        {
+            await CreateNoteFromTemplateAsync(chosen);
+        }
+    }
+
+    private async Task SaveNoteAsTemplateAsync(Note note)
+    {
+        if (_templateRepo is null) return;
+        var cleanTitle = NoteEditorViewModel.IsDefaultPlaceholderTitle(note.Title) ? "Yeni Şablon" : note.Title;
+        var content = Workspace.Editor.Content;
+        try
+        {
+            await _templateRepo.CreateAsync($"{cleanTitle} Şablonu", "Özel", content);
+            ShowWarningMessage?.Invoke($"\"{cleanTitle} Şablonu\" kaydedildi.");
+        }
+        catch (SqliteException)
+        {
+            await _templateRepo.CreateAsync($"{cleanTitle} Şablonu ({DateTime.Now:HHmmss})", "Özel", content);
+            ShowWarningMessage?.Invoke("Şablon kaydedildi.");
+        }
+    }
+
+    public async Task OpenOrCreateWikiLinkAsync(string targetTitle)
+    {
+        var clean = targetTitle.Trim();
+        if (string.IsNullOrWhiteSpace(clean)) return;
+
+        var all = await _noteRepo.GetAllForExportAsync();
+        var match = all.FirstOrDefault(n => string.Equals(n.Title.Trim(), clean, StringComparison.OrdinalIgnoreCase));
+        if (match is not null)
+        {
+            await OpenNoteByIdAsync(match.Id);
+            return;
+        }
+
+        await _autoSaveService.FlushAsync();
+        var created = await _noteRepo.CreateAsync(clean, $"# {clean}\n\n");
+        await RefreshAllAsync(reloadEditor: false);
+        await OpenNoteByIdAsync(created.Id);
+    }
+
+    public async Task BulkMoveNotesAsync(IReadOnlyList<long> noteIds, long? notebookId)
+    {
+        if (noteIds.Count == 0) return;
+        await _autoSaveService.FlushAsync();
+        foreach (var id in noteIds)
+        {
+            await _noteRepo.MoveToNotebookAsync(id, notebookId);
+        }
+        Workspace.ExitMultiSelectMode();
+        await RefreshAllAsync(reloadEditor: false);
+    }
+
+    public async Task BulkTagNotesAsync(IReadOnlyList<long> noteIds, string rawTag)
+    {
+        if (noteIds.Count == 0 || string.IsNullOrWhiteSpace(rawTag)) return;
+        await _autoSaveService.FlushAsync();
+        foreach (var id in noteIds)
+        {
+            await _tagRepo.AddTagToNoteAsync(id, rawTag);
+        }
+        Workspace.ExitMultiSelectMode();
+        await RefreshAllAsync(reloadEditor: false);
+    }
+
+    public async Task BulkArchiveNotesAsync(IReadOnlyList<long> noteIds)
+    {
+        if (noteIds.Count == 0) return;
+        await _autoSaveService.FlushAsync();
+        foreach (var id in noteIds)
+        {
+            await _noteRepo.SetArchivedAsync(id, true);
+        }
+        Workspace.ExitMultiSelectMode();
+        await RefreshAllAsync(reloadEditor: false);
+        await SyncSplitEditorAfterFilterChangeAsync();
+    }
+
+    public async Task BulkExportNotesAsync(IReadOnlyList<long> noteIds, string filePath)
+    {
+        if (noteIds.Count == 0 || string.IsNullOrWhiteSpace(filePath)) return;
+        await _autoSaveService.FlushAsync();
+        var notes = new List<Note>(noteIds.Count);
+        foreach (var id in noteIds)
+        {
+            var n = await _noteRepo.GetByIdAsync(id);
+            if (n is not null) notes.Add(n);
+        }
+        if (notes.Count == 0) return;
+        await ExportService.ExportMarkdownNotesAsync(filePath, notes);
+        Workspace.ExitMultiSelectMode();
+    }
+
+    public async Task BulkDeleteNotesAsync(IReadOnlyList<long> noteIds)
+    {
+        if (noteIds.Count == 0) return;
+        if (ConfirmAction is not null && !ConfirmAction(
+            "Seçili Notları Çöpe Taşı",
+            $"{noteIds.Count} not çöp kutusuna taşınacak. Devam etmek istiyor musunuz?"))
+        {
+            return;
+        }
+        await _autoSaveService.FlushAsync();
+        foreach (var id in noteIds)
+        {
+            await _noteRepo.SoftDeleteAsync(id);
+        }
+        Workspace.ExitMultiSelectMode();
+        await RefreshAllAsync(reloadEditor: false);
+        await SyncSplitEditorAfterFilterChangeAsync();
+    }
+
+    private async Task ExecutePaletteActionAsync(PaletteActionItem action)
+    {
+        IsCommandPaletteOpen = false;
+        switch (action.Id)
+        {
+            case "new-note":
+                await CreateNewNoteAsync();
+                break;
+            case "from-template":
+                await OpenTemplateAndCreateNoteAsync();
+                break;
+            case "open-calendar":
+                await OpenCalendarDateAsync(DateTime.Today);
+                break;
+            case "open-export":
+                if (ShowExportDialog is not null) await ShowExportDialog();
+                break;
+            case "backup-zip":
+                if (_backupService is not null)
+                {
+                    var path = await _backupService.RunScheduledBackupIfDueAsync(force: true);
+                    if (!string.IsNullOrWhiteSpace(path))
+                    {
+                        ShowWarningMessage?.Invoke($"Tam ZIP yedeği oluşturuldu:\n{path}");
+                    }
+                }
+                break;
+            case "open-settings":
+                if (ShowSettingsDialog is not null) await ShowSettingsDialog();
+                break;
+            case "toggle-theme":
+                await CycleNextThemeAsync();
+                break;
+        }
+    }
+
+    private async Task CycleNextThemeAsync()
+    {
+        var themes = await _themeRepo.GetAllAsync();
+        if (themes.Count == 0) return;
+        var currentStr = await _settingsRepo.GetAsync("ActiveThemeId", "1");
+        long.TryParse(currentStr, out var currentId);
+        int idx = themes.FindIndex(t => t.Id == currentId);
+        var next = themes[(idx + 1) % themes.Count];
+        await _settingsRepo.SetAsync("ActiveThemeId", next.Id.ToString(CultureInfo.InvariantCulture));
+        ThemeService.ApplyTheme(next);
     }
 
     public async Task OnClosingAsync()

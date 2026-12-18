@@ -12,10 +12,23 @@ public interface INoteRepository
         NoteSortOption sortOption = NoteSortOption.LastModifiedDesc);
 
     Task<List<Note>> SearchAsync(string query, int limit = 25);
+    Task<List<Note>> SearchAdvancedAsync(
+        string? freeText = null,
+        string? tagFilter = null,
+        string? folderFilter = null,
+        bool? pinnedOnly = null,
+        bool? favoriteOnly = null,
+        bool? lockedOnly = null,
+        int limit = 25);
     Task<Note?> GetByIdAsync(long id);
     Task<Note> CreateAsync(string title, string content = "", long? notebookId = null, bool isPinned = false, bool isFavorite = false);
     Task<Note> ImportNoteAsync(Note source, long? mappedNotebookId);
     Task<Note?> UpdateContentAsync(long id, string title, string content, long? notebookId);
+    Task MoveToNotebookAsync(long noteId, long? notebookId);
+    Task<Note> DuplicateAsync(long noteId);
+    Task LockNoteAsync(long id, string encryptedPayload, string salt, string hash);
+    Task UnlockNotePersistentlyAsync(long id, string plaintext);
+    Task<Note?> UpdateLockedContentAsync(long id, string title, string encryptedPayload, string salt, string hash, long? notebookId);
     Task TogglePinAsync(long id);
     Task ToggleFavoriteAsync(long id);
     Task SetArchivedAsync(long id, bool isArchived);
@@ -61,9 +74,10 @@ public interface IReminderRepository
     Task<List<Reminder>> GetByDateAsync(DateTime date);
     Task<List<Reminder>> GetDueUnnotifiedAsync();
     Task<int> GetDueActiveCountAsync();
-    Task<Reminder> CreateAsync(long noteId, string title, DateTime remindAt);
+    Task<Reminder> CreateAsync(long noteId, string title, DateTime remindAt, string recurrence = "None");
     Task<Reminder> ImportReminderAsync(long noteId, Reminder source);
     Task ToggleCompleteAsync(long id);
+    Task SnoozeAsync(long id, TimeSpan duration);
     Task MarkNotifiedAsync(long id);
     Task DeleteAsync(long id);
 }
@@ -88,5 +102,13 @@ public interface IThemeRepository
     Task<AppTheme?> GetByIdAsync(long id);
     Task<AppTheme> CreateAsync(AppTheme theme);
     Task<bool> UpdateAsync(AppTheme theme);
+    Task<bool> DeleteAsync(long id);
+}
+
+public interface ITemplateRepository
+{
+    Task<List<NoteTemplate>> GetAllAsync();
+    Task<NoteTemplate> CreateAsync(string name, string category, string content);
+    Task<bool> UpdateAsync(NoteTemplate template);
     Task<bool> DeleteAsync(long id);
 }

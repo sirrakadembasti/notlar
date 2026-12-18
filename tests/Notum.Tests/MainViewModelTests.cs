@@ -423,7 +423,10 @@ public class MainViewModelTests : IDisposable
         Assert.NotEmpty(palette.Results);
 
         palette.SearchQuery = "FTS5";
-        await Task.Delay(160);
+        for (int i = 0; i < 30 && palette.Results.Count != 1; i++)
+        {
+            await Task.Delay(50);
+        }
         Assert.Single(palette.Results);
 
         palette.Dispose();

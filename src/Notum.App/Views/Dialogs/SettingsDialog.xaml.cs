@@ -20,6 +20,11 @@ public partial class SettingsDialog : Window
             var dlg = new ConfirmDialog(title, msg) { Owner = this };
             return dlg.ShowDialog() == true;
         };
+        _viewModel.BrowseBackupFolderAction = () =>
+        {
+            var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "Otomatik Yedekleme Klasörü Seçin" };
+            return dlg.ShowDialog(this) == true ? dlg.FolderName : null;
+        };
         DataContext = _viewModel;
         Loaded += async (_, _) =>
         {

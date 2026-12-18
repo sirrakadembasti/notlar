@@ -27,6 +27,8 @@ public partial class MainWindow : Window
     private bool _closeFlushCompleted;
     private IntPtr _lastMonitorHandle;
 
+    public Func<bool>? ShouldHideToTrayOnClose { get; set; }
+
     public MainWindow(MainViewModel viewModel, ISettingsRepository settingsRepo, string dbPath)
     {
         InitializeComponent();
@@ -72,7 +74,7 @@ public partial class MainWindow : Window
         {
             var dlg = new ReminderDialog(note) { Owner = this };
             var ok = dlg.ShowDialog() == true;
-            return Task.FromResult((ok, dlg.ReminderTitle, dlg.RemindAt));
+            return Task.FromResult((ok, dlg.ReminderTitle, dlg.RemindAt, dlg.Recurrence));
         };
 
         _viewModel.ShowExportDialog = () =>
@@ -80,7 +82,9 @@ public partial class MainWindow : Window
             var dlg = new ExportDialog(
                 _viewModel.ExportService,
                 _viewModel.Workspace.Editor.CurrentNote ?? _viewModel.Workspace.SelectedNote,
-                () => _viewModel.RefreshAllAsync())
+                () => _viewModel.RefreshAllAsync(),
+                _viewModel.BackupService,
+                _viewModel.MarkdownImportService)
             { Owner = this };
             dlg.ShowDialog();
             return Task.CompletedTask;
@@ -98,11 +102,38 @@ public partial class MainWindow : Window
                 {
                     await _viewModel.LoadSettingsAsync();
                     await _viewModel.RefreshAllAsync(reloadEditor: false);
-                });
+                },
+                _viewModel.BackupService);
             var dlg = new SettingsDialog(settingsVm) { Owner = this };
             dlg.ShowDialog();
             await _viewModel.LoadSettingsAsync();
             await _viewModel.RefreshAllAsync(reloadEditor: false);
+        };
+
+        _viewModel.ShowTemplatePickerDialog = () =>
+        {
+            if (_viewModel.TemplateRepository is null)
+            {
+                return Task.FromResult<Models.NoteTemplate?>(null);
+            }
+            var dlg = new TemplatePickerDialog(_viewModel.TemplateRepository) { Owner = this };
+            return Task.FromResult(dlg.ShowDialog() == true ? dlg.SelectedTemplate : null);
+        };
+
+        _viewModel.Workspace.Editor.RequestPasswordInput = (title, confirm) =>
+        {
+            var dlg = new PasswordDialog(title, confirm) { Owner = this };
+            return dlg.ShowDialog() == true ? dlg.EnteredPassword : null;
+        };
+
+        _viewModel.ShowBulkExportSavePath = () =>
+        {
+            var dlg = new Microsoft.Win32.SaveFileDialog
+            {
+                Filter = "Markdown Dosyası (*.md)|*.md",
+                FileName = $"Notum_Secili_Notlar_{DateTime.Now:yyyyMMdd}"
+            };
+            return dlg.ShowDialog(this) == true ? dlg.FileName : null;
         };
     }
 
@@ -124,6 +155,13 @@ public partial class MainWindow : Window
 
     private async void MainWindow_OnClosing(object? sender, CancelEventArgs e)
     {
+        if (ShouldHideToTrayOnClose?.Invoke() == true)
+        {
+            e.Cancel = true;
+            Hide();
+            return;
+        }
+
         bool isInteractiveWindow = Left > -10000 && Top > -10000;
         if (_closeFlushCompleted || (!_viewModel.HasPendingAutoSave && !isInteractiveWindow))
         {

@@ -8,7 +8,9 @@ public partial class App : Application
 {
     private const string SingleInstanceMutexName = "Local\\Notum_SingleInstance_Mutex_v1";
     private AppCompositionRoot? _root;
+    private ITrayNotificationService? _trayService;
     private Mutex? _instanceMutex;
+    private bool _allowRealClose;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -38,14 +40,68 @@ public partial class App : Application
 
         _root = AppCompositionRoot.Create();
         _root.NotificationService.Start();
+        _root.BackupService.Start();
 
         var mainWindow = _root.CreateMainWindow();
         MainWindow = mainWindow;
+
+        _trayService = new TrayNotificationService();
+        _trayService.Initialize();
+        _trayService.OpenRequested += (_, _) => RestoreMainWindowFromTray(mainWindow);
+        _trayService.NewNoteRequested += (_, _) =>
+        {
+            RestoreMainWindowFromTray(mainWindow);
+            _ = AppLogger.RunSafeAsync(() => _root.MainViewModel.CreateNewNoteAsync(), "Tray.NewNote");
+        };
+        _trayService.ReminderClicked += (_, noteId) =>
+        {
+            RestoreMainWindowFromTray(mainWindow);
+            _ = AppLogger.RunSafeAsync(() => _root.MainViewModel.OpenNoteByIdAsync(noteId), "Tray.OpenReminder");
+        };
+        _trayService.ExitRequested += (_, _) =>
+        {
+            _allowRealClose = true;
+            mainWindow.Close();
+        };
+
+        _root.NotificationService.NewDueRemindersArrived += (_, dueList) =>
+        {
+            if (dueList.Count == 0 || _trayService is null) return;
+            var first = dueList[0];
+            var body = dueList.Count == 1
+                ? $"{first.NoteTitle} — {first.Title}"
+                : $"{first.Title} ve {dueList.Count - 1} hatırlatıcı daha";
+            _trayService.ShowReminderToast("Notum Hatırlatıcısı", body, first.NoteId);
+        };
+
+        mainWindow.StateChanged += (_, _) =>
+        {
+            if (mainWindow.WindowState == WindowState.Minimized && _root.MainViewModel.MinimizeToTray)
+            {
+                mainWindow.Hide();
+            }
+        };
+        mainWindow.ShouldHideToTrayOnClose = () => !_allowRealClose && _root.MainViewModel.MinimizeToTray;
+
         mainWindow.Show();
+    }
+
+    private static void RestoreMainWindowFromTray(MainWindow window)
+    {
+        window.Dispatcher.Invoke(() =>
+        {
+            window.Show();
+            if (window.WindowState == WindowState.Minimized)
+            {
+                window.WindowState = WindowState.Normal;
+            }
+            window.Activate();
+        });
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _trayService?.Dispose();
         _root?.Dispose();
         if (_instanceMutex is not null)
         {

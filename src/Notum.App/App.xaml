@@ -20,6 +20,7 @@
             <conv:EqualsMultiConverter x:Key="EqualsMultiConverter"/>
             <conv:EqualsToVisibilityMultiConverter x:Key="EqualsToVisibilityMultiConverter"/>
             <conv:NoteSelectedMultiConverter x:Key="NoteSelectedMultiConverter"/>
+            <conv:NoteBulkSelectedMultiConverter x:Key="NoteBulkSelectedMultiConverter"/>
             <conv:NotebookSelectedMultiConverter x:Key="NotebookSelectedMultiConverter"/>
             <conv:PercentToWidthConverter x:Key="PercentToWidthConverter"/>
         </ResourceDictionary>

@@ -43,4 +43,25 @@ public partial class SidebarView : UserControl
              + bottomHeight
              + 12;
     }
+
+    private void NotebookButton_OnDragOver(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetDataPresent("NotumNoteId"))
+        {
+            e.Effects = DragDropEffects.Move;
+            e.Handled = true;
+        }
+    }
+
+    private void NotebookButton_OnDrop(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent("NotumNoteId")) return;
+        if (e.Data.GetData("NotumNoteId") is long noteId
+            && sender is Button { CommandParameter: Models.Notebook target }
+            && DataContext is ViewModels.SidebarViewModel vm)
+        {
+            vm.DropNoteOnNotebook(noteId, target);
+            e.Handled = true;
+        }
+    }
 }

@@ -8,21 +8,30 @@ public sealed class AppCompositionRoot : IDisposable
 {
     public SqliteConnectionFactory ConnectionFactory { get; }
     public ISettingsRepository SettingsRepository { get; }
+    public ITemplateRepository TemplateRepository { get; }
     public IAutoSaveService AutoSaveService { get; }
     public IReminderNotificationService NotificationService { get; }
+    public IBackupService BackupService { get; }
+    public IMarkdownImportService MarkdownImportService { get; }
     public MainViewModel MainViewModel { get; }
 
     private AppCompositionRoot(
         SqliteConnectionFactory connectionFactory,
         ISettingsRepository settingsRepository,
+        ITemplateRepository templateRepository,
         IAutoSaveService autoSaveService,
         IReminderNotificationService notificationService,
+        IBackupService backupService,
+        IMarkdownImportService markdownImportService,
         MainViewModel mainViewModel)
     {
         ConnectionFactory = connectionFactory;
         SettingsRepository = settingsRepository;
+        TemplateRepository = templateRepository;
         AutoSaveService = autoSaveService;
         NotificationService = notificationService;
+        BackupService = backupService;
+        MarkdownImportService = markdownImportService;
         MainViewModel = mainViewModel;
     }
 
@@ -39,10 +48,13 @@ public sealed class AppCompositionRoot : IDisposable
         IAttachmentRepository attachmentRepo = new AttachmentRepository(factory);
         ISettingsRepository settingsRepo = new SettingsRepository(factory);
         IThemeRepository themeRepo = new ThemeRepository(factory);
+        ITemplateRepository templateRepo = new TemplateRepository(factory);
 
         IAutoSaveService autoSaveService = new AutoSaveService(10_000);
         IAttachmentService attachmentService = new AttachmentService(factory, attachmentRepo);
         IExportService exportService = new ExportService(noteRepo, notebookRepo, tagRepo, reminderRepo, settingsRepo, themeRepo);
+        IBackupService backupService = new BackupService(factory, exportService, settingsRepo);
+        IMarkdownImportService markdownImportService = new MarkdownImportService(noteRepo, notebookRepo, tagRepo);
         IDispatcherService effectiveDispatcher = dispatcher ?? new WpfDispatcherService();
 
         var mainVm = new MainViewModel(
@@ -56,13 +68,24 @@ public sealed class AppCompositionRoot : IDisposable
             autoSaveService,
             attachmentService,
             exportService,
-            effectiveDispatcher);
+            effectiveDispatcher,
+            templateRepo,
+            backupService,
+            markdownImportService);
 
         IReminderNotificationService notificationService = new ReminderNotificationService(reminderRepo);
         notificationService.DueRemindersUpdated += (_, _) =>
             _ = AppLogger.RunSafeAsync(() => mainVm.RefreshNotificationsAsync(), "NotificationService.DueRemindersUpdated");
 
-        return new AppCompositionRoot(factory, settingsRepo, autoSaveService, notificationService, mainVm);
+        return new AppCompositionRoot(
+            factory,
+            settingsRepo,
+            templateRepo,
+            autoSaveService,
+            notificationService,
+            backupService,
+            markdownImportService,
+            mainVm);
     }
 
     public MainWindow CreateMainWindow() =>
@@ -70,6 +93,7 @@ public sealed class AppCompositionRoot : IDisposable
 
     public void Dispose()
     {
+        BackupService.Dispose();
         NotificationService.Dispose();
         MainViewModel.Dispose();
         AutoSaveService.Dispose();

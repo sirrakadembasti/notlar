@@ -28,6 +28,8 @@ public interface IAttachmentService
 
     void UpdateMaxFileSizeMb(double maxSizeMb);
     Task<Attachment> AttachFileAsync(long noteId, string sourceFilePath);
+    Task<Attachment> AttachBytesAsync(long noteId, string fileName, byte[] data);
+    string ResolveAttachmentPath(string storedPath);
     void OpenAttachment(Attachment attachment);
     Task RemoveAttachmentAsync(Attachment attachment);
 }
@@ -35,6 +37,7 @@ public interface IAttachmentService
 public interface IExportService
 {
     Task ExportMarkdownAsync(string filePath, Note? singleNote = null);
+    Task ExportMarkdownNotesAsync(string filePath, IEnumerable<Note> notes);
     Task ExportJsonAsync(string filePath, Note? singleNote = null);
     Task<int> ImportJsonBackupAsync(string filePath);
     Task ExportPdfAsync(string filePath, Note? singleNote = null);
@@ -48,4 +51,35 @@ public interface IReminderNotificationService : IDisposable
 
     void Start();
     Task RefreshAsync();
+}
+
+public class MarkdownImportResult
+{
+    public int ImportedCount { get; set; }
+    public int SkippedDuplicateCount { get; set; }
+    public List<string> ImportedTitles { get; } = [];
+}
+
+public interface IBackupService : IDisposable
+{
+    void Start();
+    Task CreateFullZipBackupAsync(string targetZipPath);
+    Task<int> RestoreFromZipBackupAsync(string zipPath);
+    Task<string?> RunScheduledBackupIfDueAsync(bool force = false);
+}
+
+public interface IMarkdownImportService
+{
+    Task<MarkdownImportResult> ImportMarkdownFilesAsync(IEnumerable<string> filePaths, string? rootFolderForNotebooks = null);
+}
+
+public interface ITrayNotificationService : IDisposable
+{
+    event EventHandler? OpenRequested;
+    event EventHandler? NewNoteRequested;
+    event EventHandler? ExitRequested;
+    event EventHandler<long>? ReminderClicked;
+
+    void Initialize();
+    void ShowReminderToast(string title, string body, long noteId);
 }

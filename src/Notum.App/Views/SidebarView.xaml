@@ -253,6 +253,9 @@
                             <DataTemplate>
                                 <Button Command="{Binding DataContext.SelectNotebookCommand, RelativeSource={RelativeSource AncestorType={x:Type views:SidebarView}}}"
                                         CommandParameter="{Binding}"
+                                        AllowDrop="True"
+                                        DragOver="NotebookButton_OnDragOver"
+                                        Drop="NotebookButton_OnDrop"
                                         Cursor="Hand"
                                         HorizontalContentAlignment="Stretch"
                                         Margin="0,1">

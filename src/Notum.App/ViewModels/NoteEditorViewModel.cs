@@ -61,28 +61,60 @@ public partial class NoteEditorViewModel : ObservableObject
     // Auto-save pending highlight for editor Save button
     [ObservableProperty] private bool _isSavePending;
 
+    // Faz 5: Preview Mode, Find/Replace, Vault Lock, WikiLinks/Backlinks
+    [ObservableProperty] private EditorPreviewMode _previewMode = EditorPreviewMode.Edit;
+    [ObservableProperty] private bool _isFindReplaceOpen;
+    [ObservableProperty] private bool _isReplaceVisible;
+    [ObservableProperty] private string _findQuery = string.Empty;
+    [ObservableProperty] private string _replaceText = string.Empty;
+    [ObservableProperty] private string _findMatchStatus = string.Empty;
+    [ObservableProperty] private bool _isNoteLocked;
+    [ObservableProperty] private bool _isNoteUnlockedInSession;
+
+    private string? _sessionPassword;
+
     public ObservableCollection<Notebook> AvailableNotebooks { get; } = [NoneNotebook];
     public ObservableCollection<Tag> Tags { get; } = [];
     public ObservableCollection<Attachment> Attachments { get; } = [];
     public ObservableCollection<Reminder> Reminders { get; } = [];
     public ObservableCollection<ChecklistItemInfo> ChecklistItems { get; } = [];
+    public ObservableCollection<string> OutgoingWikiLinks { get; } = [];
+    public ObservableCollection<Note> Backlinks { get; } = [];
 
     public bool HasNote => CurrentNote is not null;
     public bool HasChecklist => ChecklistTotal > 0;
     public bool HasAttachments => Attachments.Count > 0;
     public bool HasReminders => Reminders.Count > 0;
     public bool IsEditable => !IsDeleted;
-    public bool ShowFormattingToolbar => HasNote && IsEditable;
+    public bool IsLockedAndSealed => IsNoteLocked && !IsNoteUnlockedInSession;
+    public bool CanEditActiveContent => IsEditable && !IsLockedAndSealed;
+    public bool IsEditOnlyMode => HasNote && !IsLockedAndSealed && PreviewMode == EditorPreviewMode.Edit;
+    public bool IsSplitPreviewMode => HasNote && !IsLockedAndSealed && PreviewMode == EditorPreviewMode.Split;
+    public bool IsPreviewOnlyMode => HasNote && !IsLockedAndSealed && PreviewMode == EditorPreviewMode.Preview;
+    public bool ShowEditorBoxPane => IsEditOnlyMode || IsSplitPreviewMode;
+    public bool ShowMarkdownPreviewPane => IsSplitPreviewMode || IsPreviewOnlyMode;
+    public bool ShowFormattingToolbar => HasNote && CanEditActiveContent;
+    public bool HasOutgoingWikiLinks => OutgoingWikiLinks.Count > 0;
+    public bool HasBacklinks => Backlinks.Count > 0;
+    public bool HasLinkInsights => HasOutgoingWikiLinks || HasBacklinks;
     public string ChecklistSummaryHeader => $"Kontrol Listesi ({ChecklistCompleted}/{ChecklistTotal} tamamlandı)";
+    public string LockToggleTooltip => IsNoteLocked ? "Not Kilidini Kaldır" : "Notu Parola ile Kilitle";
 
     public Func<string, string, bool>? ConfirmAction { get; set; }
     public Action<string>? ShowWarningMessage { get; set; }
+    public Func<string, bool, string?>? RequestPasswordInput { get; set; }
 
     public event EventHandler? NoteSaved;
     public event EventHandler? NoteRemoved;
     public event EventHandler? CloseRequested;
     public event EventHandler<Note>? AddReminderRequested;
     public event EventHandler<string>? ToolbarInsertRequested;
+    public event EventHandler<string>? WikiLinkNavigationRequested;
+    public event EventHandler<Note>? NoteDuplicated;
+    public event EventHandler<Note>? SaveAsTemplateRequested;
+    public event EventHandler<bool>? FindNextRequested;
+    public event EventHandler<bool>? ReplaceRequested;
+    public event EventHandler<string>? RawSnippetInsertRequested;
 
     public NoteEditorViewModel(
         INoteRepository noteRepo,
@@ -105,6 +137,28 @@ public partial class NoteEditorViewModel : ObservableObject
     partial void OnIsDeletedChanged(bool value)
     {
         OnPropertyChanged(nameof(IsEditable));
+        NotifyEditorStateFlags();
+    }
+
+    partial void OnIsNoteLockedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(LockToggleTooltip));
+        NotifyEditorStateFlags();
+    }
+
+    partial void OnIsNoteUnlockedInSessionChanged(bool value) => NotifyEditorStateFlags();
+
+    partial void OnPreviewModeChanged(EditorPreviewMode value) => NotifyEditorStateFlags();
+
+    private void NotifyEditorStateFlags()
+    {
+        OnPropertyChanged(nameof(IsLockedAndSealed));
+        OnPropertyChanged(nameof(CanEditActiveContent));
+        OnPropertyChanged(nameof(IsEditOnlyMode));
+        OnPropertyChanged(nameof(IsSplitPreviewMode));
+        OnPropertyChanged(nameof(IsPreviewOnlyMode));
+        OnPropertyChanged(nameof(ShowEditorBoxPane));
+        OnPropertyChanged(nameof(ShowMarkdownPreviewPane));
         OnPropertyChanged(nameof(ShowFormattingToolbar));
     }
 
@@ -153,6 +207,11 @@ public partial class NoteEditorViewModel : ObservableObject
         _suppressAutoSave = true;
         try
         {
+            _sessionPassword = null;
+            IsNoteUnlockedInSession = false;
+            IsFindReplaceOpen = false;
+            FindMatchStatus = string.Empty;
+
             if (note is null)
             {
                 CurrentNote = null;
@@ -163,10 +222,13 @@ public partial class NoteEditorViewModel : ObservableObject
                 IsFavorite = false;
                 IsArchived = false;
                 IsDeleted = false;
+                IsNoteLocked = false;
                 Tags.Clear();
                 Attachments.Clear();
                 Reminders.Clear();
                 ChecklistItems.Clear();
+                OutgoingWikiLinks.Clear();
+                Backlinks.Clear();
                 WordCount = 0;
                 CharCount = 0;
                 ReadingMinutes = 1;
@@ -177,7 +239,7 @@ public partial class NoteEditorViewModel : ObservableObject
                 LiveStatsText = "0 kelime • 1 dk okuma";
                 NotifyCollectionFlags();
                 OnPropertyChanged(nameof(HasNote));
-                OnPropertyChanged(nameof(ShowFormattingToolbar));
+                NotifyEditorStateFlags();
                 OnPropertyChanged(nameof(ChecklistSummaryHeader));
                 return;
             }
@@ -196,7 +258,8 @@ public partial class NoteEditorViewModel : ObservableObject
 
             CurrentNote = fresh;
             Title = IsDefaultPlaceholderTitle(fresh.Title) ? string.Empty : fresh.Title;
-            Content = fresh.Content;
+            IsNoteLocked = fresh.IsLocked;
+            Content = fresh.IsLocked ? string.Empty : fresh.Content;
             SelectedNotebook = fresh.NotebookId.HasValue
                 ? AvailableNotebooks.FirstOrDefault(n => n.Id == fresh.NotebookId.Value) ?? NoneNotebook
                 : NoneNotebook;
@@ -216,11 +279,22 @@ public partial class NoteEditorViewModel : ObservableObject
             Reminders.Clear();
             foreach (var rem in reminders) Reminders.Add(rem);
 
-            RecalculateLiveMetrics(fresh.Content);
+            RecalculateLiveMetrics(fresh.IsLocked ? string.Empty : fresh.Content);
+            RefreshOutgoingWikiLinks(fresh.IsLocked ? string.Empty : fresh.Content);
             NotifyCollectionFlags();
             OnPropertyChanged(nameof(HasNote));
-            OnPropertyChanged(nameof(ShowFormattingToolbar));
+            NotifyEditorStateFlags();
             OnPropertyChanged(nameof(ChecklistSummaryHeader));
+
+            if (!fresh.IsLocked)
+            {
+                await RefreshBacklinksAsync(fresh, myVersion);
+            }
+            else
+            {
+                Backlinks.Clear();
+                NotifyCollectionFlags();
+            }
         }
         finally
         {
@@ -236,6 +310,7 @@ public partial class NoteEditorViewModel : ObservableObject
     partial void OnContentChanged(string value)
     {
         RecalculateLiveMetrics(value);
+        RefreshOutgoingWikiLinks(value);
         TriggerDebouncedSave();
     }
 
@@ -283,16 +358,28 @@ public partial class NoteEditorViewModel : ObservableObject
 
     private void TriggerDebouncedSave()
     {
-        if (_suppressAutoSave || CurrentNote is null || IsDeleted) return;
+        if (_suppressAutoSave || CurrentNote is null || !CanEditActiveContent) return;
 
         var noteId = CurrentNote.Id;
         var titleSnapshot = string.IsNullOrWhiteSpace(Title) ? DefaultNewNoteTitle : Title.Trim();
         var contentSnapshot = Content;
         var notebookIdSnapshot = ResolveSelectedNotebookId();
+        bool saveEncrypted = IsNoteLocked && IsNoteUnlockedInSession && !string.IsNullOrEmpty(_sessionPassword);
+        var pwdSnapshot = _sessionPassword;
 
         _autoSaveService.ScheduleSave(async () =>
         {
-            var updated = await _noteRepo.UpdateContentAsync(noteId, titleSnapshot, contentSnapshot, notebookIdSnapshot);
+            Note? updated;
+            if (saveEncrypted && !string.IsNullOrEmpty(pwdSnapshot))
+            {
+                var (payload, salt, hash) = NoteEncryptionService.Encrypt(contentSnapshot, pwdSnapshot);
+                updated = await _noteRepo.UpdateLockedContentAsync(noteId, titleSnapshot, payload, salt, hash, notebookIdSnapshot);
+            }
+            else
+            {
+                updated = await _noteRepo.UpdateContentAsync(noteId, titleSnapshot, contentSnapshot, notebookIdSnapshot);
+            }
+
             if (updated is not null)
             {
                 void ApplyUpdated()
@@ -313,16 +400,28 @@ public partial class NoteEditorViewModel : ObservableObject
     [RelayCommand]
     public async Task SaveNowAsync()
     {
-        if (CurrentNote is null || IsDeleted) return;
+        if (CurrentNote is null || !CanEditActiveContent) return;
 
         var noteId = CurrentNote.Id;
         var titleSnapshot = string.IsNullOrWhiteSpace(Title) ? DefaultNewNoteTitle : Title.Trim();
         var contentSnapshot = Content;
         var notebookIdSnapshot = ResolveSelectedNotebookId();
+        bool saveEncrypted = IsNoteLocked && IsNoteUnlockedInSession && !string.IsNullOrEmpty(_sessionPassword);
+        var pwdSnapshot = _sessionPassword;
 
         await _autoSaveService.RunImmediateSaveAsync(async () =>
         {
-            var updated = await _noteRepo.UpdateContentAsync(noteId, titleSnapshot, contentSnapshot, notebookIdSnapshot);
+            Note? updated;
+            if (saveEncrypted && !string.IsNullOrEmpty(pwdSnapshot))
+            {
+                var (payload, salt, hash) = NoteEncryptionService.Encrypt(contentSnapshot, pwdSnapshot);
+                updated = await _noteRepo.UpdateLockedContentAsync(noteId, titleSnapshot, payload, salt, hash, notebookIdSnapshot);
+            }
+            else
+            {
+                updated = await _noteRepo.UpdateContentAsync(noteId, titleSnapshot, contentSnapshot, notebookIdSnapshot);
+            }
+
             if (updated is not null)
             {
                 void ApplyUpdated()
@@ -528,13 +627,281 @@ public partial class NoteEditorViewModel : ObservableObject
     [RelayCommand]
     private void InsertSnippet(string token)
     {
-        if (CurrentNote is null || IsDeleted) return;
+        if (CurrentNote is null || !CanEditActiveContent) return;
         ToolbarInsertRequested?.Invoke(this, token);
+    }
+
+    [RelayCommand]
+    private void SetPreviewMode(string modeName)
+    {
+        if (Enum.TryParse<EditorPreviewMode>(modeName, out var mode))
+        {
+            PreviewMode = mode;
+        }
+    }
+
+    [RelayCommand]
+    public void OpenFind(bool showReplace = false)
+    {
+        if (CurrentNote is null || IsLockedAndSealed) return;
+        IsFindReplaceOpen = true;
+        IsReplaceVisible = showReplace && CanEditActiveContent;
+    }
+
+    [RelayCommand]
+    private void CloseFindReplace()
+    {
+        IsFindReplaceOpen = false;
+        FindMatchStatus = string.Empty;
+    }
+
+    [RelayCommand]
+    private void FindNext() => FindNextRequested?.Invoke(this, true);
+
+    [RelayCommand]
+    private void FindPrevious() => FindNextRequested?.Invoke(this, false);
+
+    [RelayCommand]
+    private void ReplaceNext()
+    {
+        if (!CanEditActiveContent) return;
+        ReplaceRequested?.Invoke(this, false);
+    }
+
+    [RelayCommand]
+    private void ReplaceAll()
+    {
+        if (!CanEditActiveContent) return;
+        ReplaceRequested?.Invoke(this, true);
+    }
+
+    [RelayCommand]
+    private async Task DuplicateNoteAsync()
+    {
+        if (CurrentNote is null || IsDeleted) return;
+        await _autoSaveService.FlushAsync();
+        var copy = await _noteRepo.DuplicateAsync(CurrentNote.Id);
+        NoteDuplicated?.Invoke(this, copy);
+    }
+
+    [RelayCommand]
+    private void RequestSaveAsTemplate()
+    {
+        if (CurrentNote is null || !CanEditActiveContent) return;
+        SaveAsTemplateRequested?.Invoke(this, CurrentNote);
+    }
+
+    [RelayCommand]
+    public async Task UnlockSessionAsync()
+    {
+        if (CurrentNote is null || !IsNoteLocked) return;
+        var pwd = RequestPasswordInput?.Invoke($"\"{CurrentNote.Title}\" Kilidini Aç", false);
+        if (string.IsNullOrEmpty(pwd)) return;
+
+        await UnlockWithPasswordAsync(pwd);
+    }
+
+    public async Task<bool> UnlockWithPasswordAsync(string password)
+    {
+        if (CurrentNote is null || !IsNoteLocked) return false;
+        if (!NoteEncryptionService.TryDecrypt(CurrentNote.Content, CurrentNote.LockSalt, CurrentNote.LockHash, password, out var plaintext))
+        {
+            ShowWarningMessage?.Invoke("Girilen parola hatalı.");
+            return false;
+        }
+
+        _sessionPassword = password;
+        _suppressAutoSave = true;
+        try
+        {
+            IsNoteUnlockedInSession = true;
+            Content = plaintext;
+            RecalculateLiveMetrics(plaintext);
+            RefreshOutgoingWikiLinks(plaintext);
+        }
+        finally
+        {
+            _suppressAutoSave = false;
+        }
+
+        await RefreshBacklinksAsync(CurrentNote, _loadVersion);
+        return true;
+    }
+
+    [RelayCommand]
+    private async Task ToggleLockAsync()
+    {
+        if (CurrentNote is null || IsDeleted) return;
+        if (!IsNoteLocked)
+        {
+            var pwd = RequestPasswordInput?.Invoke($"\"{CurrentNote.Title}\" Notunu Şifrele", true);
+            if (string.IsNullOrWhiteSpace(pwd)) return;
+            await LockWithPasswordAsync(pwd);
+        }
+        else
+        {
+            var pwd = _sessionPassword ?? RequestPasswordInput?.Invoke($"\"{CurrentNote.Title}\" Kalıcı Kilidi Kaldır", false);
+            if (string.IsNullOrWhiteSpace(pwd)) return;
+            await RemoveLockWithPasswordAsync(pwd);
+        }
+    }
+
+    public async Task LockWithPasswordAsync(string password)
+    {
+        if (CurrentNote is null || IsDeleted || string.IsNullOrWhiteSpace(password)) return;
+        await _autoSaveService.FlushAsync();
+
+        var plaintext = IsNoteLocked && !IsNoteUnlockedInSession ? string.Empty : Content;
+        var (payload, salt, hash) = NoteEncryptionService.Encrypt(plaintext, password);
+        await _noteRepo.LockNoteAsync(CurrentNote.Id, payload, salt, hash);
+
+        var refreshed = await _noteRepo.GetByIdAsync(CurrentNote.Id);
+        _sessionPassword = null;
+        _suppressAutoSave = true;
+        try
+        {
+            if (refreshed is not null) CurrentNote = refreshed;
+            IsNoteLocked = true;
+            IsNoteUnlockedInSession = false;
+            Content = string.Empty;
+            RecalculateLiveMetrics(string.Empty);
+            RefreshOutgoingWikiLinks(string.Empty);
+            Backlinks.Clear();
+            NotifyCollectionFlags();
+        }
+        finally
+        {
+            _suppressAutoSave = false;
+        }
+        NoteSaved?.Invoke(this, EventArgs.Empty);
+    }
+
+    public async Task<bool> RemoveLockWithPasswordAsync(string password)
+    {
+        if (CurrentNote is null || !IsNoteLocked) return false;
+        string plaintext;
+        if (IsNoteUnlockedInSession)
+        {
+            if (!NoteEncryptionService.VerifyPassword(CurrentNote.LockSalt, CurrentNote.LockHash, password))
+            {
+                ShowWarningMessage?.Invoke("Girilen parola hatalı.");
+                return false;
+            }
+            plaintext = Content;
+        }
+        else if (!NoteEncryptionService.TryDecrypt(CurrentNote.Content, CurrentNote.LockSalt, CurrentNote.LockHash, password, out plaintext))
+        {
+            ShowWarningMessage?.Invoke("Girilen parola hatalı.");
+            return false;
+        }
+
+        await _autoSaveService.FlushAsync();
+        await _noteRepo.UnlockNotePersistentlyAsync(CurrentNote.Id, plaintext);
+        var refreshed = await _noteRepo.GetByIdAsync(CurrentNote.Id);
+
+        _sessionPassword = null;
+        _suppressAutoSave = true;
+        try
+        {
+            if (refreshed is not null) CurrentNote = refreshed;
+            IsNoteLocked = false;
+            IsNoteUnlockedInSession = false;
+            Content = plaintext;
+            RecalculateLiveMetrics(plaintext);
+            RefreshOutgoingWikiLinks(plaintext);
+        }
+        finally
+        {
+            _suppressAutoSave = false;
+        }
+        NoteSaved?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
+    public async Task AttachBytesAndInsertImageAsync(string fileName, byte[] imageBytes)
+    {
+        if (CurrentNote is null || !CanEditActiveContent) return;
+        var att = await _attachmentService.AttachBytesAsync(CurrentNote.Id, fileName, imageBytes);
+        Attachments.Insert(0, att);
+        NotifyCollectionFlags();
+        RawSnippetInsertRequested?.Invoke(this, $"\n![{att.FileName}](attachment:{att.FileName})\n");
+        NoteSaved?.Invoke(this, EventArgs.Empty);
+    }
+
+    public async Task AttachDroppedFileAsync(string filePath)
+    {
+        if (CurrentNote is null || !CanEditActiveContent) return;
+        var att = await _attachmentService.AttachFileAsync(CurrentNote.Id, filePath);
+        Attachments.Insert(0, att);
+        NotifyCollectionFlags();
+
+        var ext = System.IO.Path.GetExtension(filePath);
+        if (ext.Equals(".png", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".jpg", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".jpeg", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".gif", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".bmp", StringComparison.OrdinalIgnoreCase))
+        {
+            RawSnippetInsertRequested?.Invoke(this, $"\n![{att.FileName}](attachment:{att.FileName})\n");
+        }
+        NoteSaved?.Invoke(this, EventArgs.Empty);
+    }
+
+    public string? ResolveAttachmentPath(string fileNameOrStoredPath)
+    {
+        var match = Attachments.FirstOrDefault(a =>
+            string.Equals(a.FileName, fileNameOrStoredPath, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(a.StoredPath, fileNameOrStoredPath, StringComparison.OrdinalIgnoreCase));
+        if (match is null) return null;
+        var full = _attachmentService.ResolveAttachmentPath(match.StoredPath);
+        return System.IO.File.Exists(full) ? full : null;
+    }
+
+    [RelayCommand]
+    private void NavigateWikiLink(string? title)
+    {
+        if (!string.IsNullOrWhiteSpace(title))
+        {
+            WikiLinkNavigationRequested?.Invoke(this, title);
+        }
+    }
+
+    [RelayCommand]
+    private void NavigateBacklink(Note? note)
+    {
+        if (note is not null && !string.IsNullOrWhiteSpace(note.Title))
+        {
+            WikiLinkNavigationRequested?.Invoke(this, note.Title);
+        }
+    }
+
+    private void RefreshOutgoingWikiLinks(string markdown)
+    {
+        OutgoingWikiLinks.Clear();
+        foreach (var link in WikiLinkService.ExtractWikiLinks(markdown))
+        {
+            OutgoingWikiLinks.Add(link);
+        }
+        OnPropertyChanged(nameof(HasOutgoingWikiLinks));
+        OnPropertyChanged(nameof(HasLinkInsights));
+    }
+
+    private async Task RefreshBacklinksAsync(Note target, int loadVersion)
+    {
+        var found = await WikiLinkService.FindBacklinksAsync(_noteRepo, target);
+        if (loadVersion != _loadVersion) return;
+
+        Backlinks.Clear();
+        foreach (var b in found) Backlinks.Add(b);
+        NotifyCollectionFlags();
     }
 
     private void NotifyCollectionFlags()
     {
         OnPropertyChanged(nameof(HasAttachments));
         OnPropertyChanged(nameof(HasReminders));
+        OnPropertyChanged(nameof(HasOutgoingWikiLinks));
+        OnPropertyChanged(nameof(HasBacklinks));
+        OnPropertyChanged(nameof(HasLinkInsights));
     }
 }

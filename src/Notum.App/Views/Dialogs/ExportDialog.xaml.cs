@@ -11,15 +11,24 @@ namespace Notum.App.Views.Dialogs;
 public partial class ExportDialog : Window
 {
     private readonly IExportService _exportService;
+    private readonly IBackupService? _backupService;
+    private readonly IMarkdownImportService? _markdownImportService;
     private readonly Note? _selectedNote;
     private readonly Func<Task> _onImported;
 
-    public ExportDialog(IExportService exportService, Note? selectedNote, Func<Task> onImported)
+    public ExportDialog(
+        IExportService exportService,
+        Note? selectedNote,
+        Func<Task> onImported,
+        IBackupService? backupService = null,
+        IMarkdownImportService? markdownImportService = null)
     {
         InitializeComponent();
         _exportService = exportService;
         _selectedNote = selectedNote;
         _onImported = onImported;
+        _backupService = backupService;
+        _markdownImportService = markdownImportService;
 
         if (_selectedNote is null)
         {
@@ -126,6 +135,98 @@ public partial class ExportDialog : Window
     }
 
     private void Close_OnClick(object sender, RoutedEventArgs e) => Close();
+
+    private async void ExportZip_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (_backupService is null)
+        {
+            SetError("Tam yedekleme servisi kullanılabilir değil.");
+            return;
+        }
+        try
+        {
+            var dlg = new SaveFileDialog
+            {
+                Filter = "Notum Tam Yedek (*.zip)|*.zip",
+                FileName = $"Notum_TamYedek_{DateTime.Now:yyyyMMdd_HHmm}"
+            };
+            if (dlg.ShowDialog() != true) return;
+            await _backupService.CreateFullZipBackupAsync(dlg.FileName);
+            SetSuccess($"Tam ZIP yedeği oluşturuldu: {dlg.FileName}");
+        }
+        catch (Exception ex)
+        {
+            SetError($"ZIP yedekleme hatası: {ex.Message}");
+        }
+    }
+
+    private async void ImportZip_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (_backupService is null)
+        {
+            SetError("Tam yedekleme servisi kullanılabilir değil.");
+            return;
+        }
+        try
+        {
+            var dlg = new OpenFileDialog { Filter = "Notum Tam Yedek (*.zip)|*.zip" };
+            if (dlg.ShowDialog() != true) return;
+            var count = await _backupService.RestoreFromZipBackupAsync(dlg.FileName);
+            await _onImported();
+            SetSuccess($"{count} not ve ekleri ZIP yedeğinden geri yüklendi.");
+        }
+        catch (Exception ex)
+        {
+            SetError($"ZIP geri yükleme hatası: {ex.Message}");
+        }
+    }
+
+    private async void ImportMarkdown_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (_markdownImportService is null)
+        {
+            SetError("Markdown içe aktarma servisi kullanılabilir değil.");
+            return;
+        }
+        try
+        {
+            var dlg = new OpenFileDialog
+            {
+                Filter = "Markdown Dosyaları (*.md)|*.md",
+                Multiselect = true
+            };
+            if (dlg.ShowDialog() != true) return;
+            var res = await _markdownImportService.ImportMarkdownFilesAsync(dlg.FileNames);
+            await _onImported();
+            SetSuccess($"{res.ImportedCount} Markdown notu içe aktarıldı ({res.SkippedDuplicateCount} mükerrer atlandı).");
+        }
+        catch (Exception ex)
+        {
+            SetError($"Markdown içe aktarma hatası: {ex.Message}");
+        }
+    }
+
+    private async void ImportMarkdownFolder_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (_markdownImportService is null)
+        {
+            SetError("Markdown içe aktarma servisi kullanılabilir değil.");
+            return;
+        }
+        try
+        {
+            var dlg = new OpenFolderDialog { Title = "Markdown Klasörü Seçin" };
+            if (dlg.ShowDialog() != true || string.IsNullOrWhiteSpace(dlg.FolderName)) return;
+            var files = Directory.GetFiles(dlg.FolderName, "*.md", SearchOption.AllDirectories);
+            var res = await _markdownImportService.ImportMarkdownFilesAsync(files, dlg.FolderName);
+            await _onImported();
+            SetSuccess($"{res.ImportedCount} Markdown notu klasörden içe aktarıldı ({res.SkippedDuplicateCount} mükerrer atlandı).");
+        }
+        catch (Exception ex)
+        {
+            SetError($"Klasörden içe aktarma hatası: {ex.Message}");
+        }
+    }
 
     private void Dialog_OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e) =>
         DialogDragHelper.TryDragMove(this, e);

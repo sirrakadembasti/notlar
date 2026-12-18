@@ -1,7 +1,7 @@
 # Notum — Mimari Denetim, Hata Giderme ve Geliştirme Yol Haritası (v2)
 
 > **Tarih:** 18 Aralık 2026  
-> **Mevcut Test Baz Çizgisi:** `dotnet test --no-restore --verbosity normal` -> **75 / 75 test başarılı** (`0 Uyarı, 0 Hata`). Faz 1, Faz 2, Faz 3 ve Faz 4 tamamlanmıştır; Faz 5–6 görevleri yeni özellik planı ve ek final doğrulama/regresyon kapısını kapsar.  
+> **Mevcut Test Baz Çizgisi:** `dotnet test --no-restore --verbosity normal` -> **87 / 87 test başarılı** (`0 Uyarı, 0 Hata`). Faz 1, Faz 2, Faz 3, Faz 4 ve Faz 5 tamamlanmıştır; Faz 6 final doğrulama ve regresyon kapısını kapsar.  
 > **Kapsam:** Bu yol haritası, Notum (.NET 9 WPF + SQLite FTS5) kod tabanının uçtan uca denetimi sonrası tespit edilen kritik/yüksek/orta öncelikli hataları, yapısal-mimari borçları, ölü kod temizliğini ve yeni özellik geliştirme fazlarını içerir.  
 > **Kural:** Her görev tamamlanıp ilgili birim/UI testiyle doğrulandığında `[ ]` işareti `[x]` olarak güncellenmelidir.
 
@@ -15,7 +15,7 @@
 | **Faz 2** | Veri Katmanı, Eşzamanlılık (`AutoSaveService`) & Yedekleme Güvenilirliği (`B9–B14`) | Kritik/Yüksek | `[x]` Tamamlandı |
 | **Faz 3** | Mimari İyileştirme, Hata Yönetimi (`async void`) ve Ölü Kod Temizliği (`A1–A5`) | Orta/Yüksek | `[x]` Tamamlandı |
 | **Faz 4** | Performans, UI Sanallaştırma, Çoklu Monitör ve Tema/Kontrast Cilası (`U1–U4`) | Orta | `[x]` Tamamlandı |
-| **Faz 5** | Yeni Özellik Geliştirmeleri (Markdown Önizleme, Gerçek Bildirimler, Üretkenlik) (`F1–F13`) | Planlı | `[ ]` Bekliyor |
+| **Faz 5** | Yeni Özellik Geliştirmeleri (Markdown Önizleme, Gerçek Bildirimler, Üretkenlik) (`F1–F5, F7–F12`) | Planlı | `[x]` Tamamlandı |
 | **Faz 6** | Regresyon Test Paketi ve Final Doğrulama (`dotnet build` & `dotnet test`) | Zorunlu | `[ ]` Bekliyor |
 
 ---
@@ -120,18 +120,17 @@
 
 ## Faz 5: Yeni Özellik Geliştirme Yol Haritası (Öneriler)
 
-- [ ] **F1 — Gerçek Markdown Önizleme & Bölünmüş Editör:** Zaten projede yer alan `Markdig` ile Düzenle / Yan Yana Önizleme / Okuma modları, tıklanabilir bağlantılar, tablolar ve sözdizimi vurgulu kod blokları; ayrıca PDF ihracında zengin Markdown biçimlendirmesi.
-- [ ] **F2 — Gerçek Windows Masaüstü Bildirimleri (Toast) & Sistem Tepsisi (System Tray):** Vadesi gelen hatırlatıcılarda yerel Windows Toast bildirimi, ses uyarısı, "15 dk / 1 saat ertele (Snooze)", tekrarlayan hatırlatıcılar (günlük/haftalık/aylık) ve tepsiye küçültme.
-- [ ] **F3 — Not İçi Arama/Değiştirme (`Ctrl+F` / `Ctrl+H`) & Gelişmiş Komut Paleti:** Editör içi bul/değiştir; komut paletinde `tag:`, `folder:`, `is:pinned` arama operatörleri, eşleşen terim vurgulaması ve hızlı komut çalıştırma (tema değiştir, dışa aktar vb.).
-- [ ] **F4 — Sürükle-Bırak (Drag & Drop) & Panodan Görsel Yapıştırma (`Ctrl+V`):** Dosya/görselleri doğrudan editöre sürükleyip ekleme, ekran görüntüsünü yapıştırıp satır içi önizleme, notları sol menüdeki klasörlere sürükleyerek taşıma.
-- [ ] **F5 — Not Şablonları (Templates) & Not Çoğaltma:** Toplantı Notu, Günlük Plan, Proje Kontrol Listesi gibi yerleşik ve özel şablonlar + mevcut notu tek tıkla çoğaltma.
--
-- [ ] **F7 — Notlar Arası Bağlantı (`[[WikiLinks]]`) & Geri Bağlantılar (Backlinks):** Notlar arası iç bağlantılar ve ilgili notun alt kısmında ona bağlanan diğer notları listeleme.
-- [ ] **F8 — Çoklu Seçim ve Toplu İşlemler (Bulk Actions):** Birden fazla not seçerek toplu klasör taşıma, etiketleme, arşivleme, dışa aktarma veya silme.
-- [ ] **F9 — Şifreli / Kilitli Notlar (Gizlilik Kasası):** Hassas notlar için parolama sistemi yapılması ve   kilit açma.
-- [ ] **F10 — Otomatik Zamanlanmış Tam Yedekleme & Bulut Klasör Senkronizasyonu:** Veritabanı + ek dosyaları içeren zamanlanmış `.zip` yedekleri ve OneDrive/Dropbox klasörüne otomatik yedekleme.
-- [ ] **F11 — Markdown (`.md`) Toplu İçe Aktarma:** Obsidian/Notion veya klasör bazlı `.md` dosyalarını YAML frontmatter ve etiketleriyle birlikte içe aktarma.
-- [ ] **F12 — Zengin Klavye Kısayolları:**  `Ctrl+B`, `Ctrl+I`, `Ctrl+Shift+K`, `Ctrl+Shift+L` biçimlendirme kısayolları ve `Ctrl+1..6` navigasyon kısayolları.
+- [x] **F1 — Gerçek Markdown Önizleme & Bölünmüş Editör:** Zaten projede yer alan `Markdig` ile Düzenle / Yan Yana Önizleme / Okuma modları, tıklanabilir bağlantılar, tablolar ve sözdizimi vurgulu kod blokları; ayrıca PDF ihracında zengin Markdown biçimlendirmesi.
+- [x] **F2 — Gerçek Windows Masaüstü Bildirimleri (Toast) & Sistem Tepsisi (System Tray):** Vadesi gelen hatırlatıcılarda yerel Windows Toast bildirimi, ses uyarısı, "15 dk / 1 saat ertele (Snooze)", tekrarlayan hatırlatıcılar (günlük/haftalık/aylık) ve tepsiye küçültme.
+- [x] **F3 — Not İçi Arama/Değiştirme (`Ctrl+F` / `Ctrl+H`) & Gelişmiş Komut Paleti:** Editör içi bul/değiştir; komut paletinde `tag:`, `folder:`, `is:pinned` arama operatörleri, eşleşen terim vurgulaması ve hızlı komut çalıştırma (tema değiştir, dışa aktar vb.).
+- [x] **F4 — Sürükle-Bırak (Drag & Drop) & Panodan Görsel Yapıştırma (`Ctrl+V`):** Dosya/görselleri doğrudan editöre sürükleyip ekleme, ekran görüntüsünü yapıştırıp satır içi önizleme, notları sol menüdeki klasörlere sürükleyerek taşıma.
+- [x] **F5 — Not Şablonları (Templates) & Not Çoğaltma:** Toplantı Notu, Günlük Plan, Proje Kontrol Listesi gibi yerleşik ve özel şablonlar + mevcut notu tek tıkla çoğaltma.
+- [x] **F7 — Notlar Arası Bağlantı (`[[WikiLinks]]`) & Geri Bağlantılar (Backlinks):** Notlar arası iç bağlantılar ve ilgili notun alt kısmında ona bağlanan diğer notları listeleme.
+- [x] **F8 — Çoklu Seçim ve Toplu İşlemler (Bulk Actions):** Birden fazla not seçerek toplu klasör taşıma, etiketleme, arşivleme, dışa aktarma veya silme.
+- [x] **F9 — Şifreli / Kilitli Notlar (Gizlilik Kasası):** Hassas notlar için parolama sistemi yapılması ve   kilit açma.
+- [x] **F10 — Otomatik Zamanlanmış Tam Yedekleme & Bulut Klasör Senkronizasyonu:** Veritabanı + ek dosyaları içeren zamanlanmış `.zip` yedekleri ve OneDrive/Dropbox klasörüne otomatik yedekleme.
+- [x] **F11 — Markdown (`.md`) Toplu İçe Aktarma:** Obsidian/Notion veya klasör bazlı `.md` dosyalarını YAML frontmatter ve etiketleriyle birlikte içe aktarma.
+- [x] **F12 — Zengin Klavye Kısayolları:**  `Ctrl+B`, `Ctrl+I`, `Ctrl+Shift+K`, `Ctrl+Shift+L` biçimlendirme kısayolları ve `Ctrl+1..6` navigasyon kısayolları.
 
 
 ---

@@ -2,6 +2,11 @@ using System.IO;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using Markdig;
+using Markdig.Syntax;
+using Markdig.Syntax.Inlines;
+using MdTables = Markdig.Extensions.Tables;
+using MdTasks = Markdig.Extensions.TaskLists;
 using Notum.App.Data;
 using Notum.App.Models;
 using QuestPDF.Fluent;
@@ -29,6 +34,10 @@ public class ExportService : IExportService
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
+    private static readonly MarkdownPipeline PdfMarkdownPipeline = new MarkdownPipelineBuilder()
+        .UseAdvancedExtensions()
+        .Build();
+
     private static readonly HashSet<string> RestorableSettingKeys = new(StringComparer.OrdinalIgnoreCase)
     {
         "EditorFontSize",
@@ -36,7 +45,11 @@ public class ExportService : IExportService
         "AutoSaveDelayMs",
         "MaxAttachmentSizeMb",
         "DefaultViewMode",
-        "DefaultSortOption"
+        "DefaultSortOption",
+        "MinimizeToTray",
+        "AutoBackupEnabled",
+        "AutoBackupIntervalHours",
+        "AutoBackupFolder"
     };
 
     private readonly INoteRepository _noteRepo;
@@ -75,7 +88,12 @@ public class ExportService : IExportService
         var notes = singleNote is not null
             ? [singleNote]
             : await _noteRepo.GetAllForExportAsync();
+        await ExportMarkdownNotesAsync(filePath, notes);
+    }
 
+    public async Task ExportMarkdownNotesAsync(string filePath, IEnumerable<Note> notesToExport)
+    {
+        var notes = notesToExport.ToList();
         var sb = new StringBuilder();
         for (int i = 0; i < notes.Count; i++)
         {
@@ -103,7 +121,7 @@ public class ExportService : IExportService
             sb.AppendLine();
             sb.AppendLine($"# {note.Title}");
             sb.AppendLine();
-            sb.AppendLine(note.Content);
+            sb.AppendLine(note.IsLocked ? "[🔒 Şifreli not — içerik dışa aktarımda gizlendi]" : note.Content);
         }
 
         await File.WriteAllTextAsync(filePath, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
@@ -337,8 +355,19 @@ public class ExportService : IExportService
 
                                 card.Item().PaddingTop(4).LineHorizontal(0.5f).LineColor("#E2E8F0");
 
-                                var formattedBody = FormatBodyForPdf(note.Content);
-                                card.Item().PaddingTop(4).Text(formattedBody).LineHeight(1.4f);
+                                if (note.IsLocked)
+                                {
+                                    card.Item().PaddingTop(4).Text("[🔒 Şifreli not — içerik dışa aktarımda gizlendi]")
+                                        .Italic().FontColor("#64748B");
+                                }
+                                else
+                                {
+                                    card.Item().PaddingTop(4).Column(bodyCol =>
+                                    {
+                                        bodyCol.Spacing(4);
+                                        RenderMarkdownToPdf(bodyCol, note.Content);
+                                    });
+                                }
                             });
                         }
                     });
@@ -355,43 +384,143 @@ public class ExportService : IExportService
         });
     }
 
-    private static string FormatBodyForPdf(string content)
+    private static void RenderMarkdownToPdf(ColumnDescriptor bodyCol, string content)
     {
         if (string.IsNullOrWhiteSpace(content))
         {
-            return "(Boş not)";
+            bodyCol.Item().Text("(Boş not)").Italic().FontColor("#64748B");
+            return;
         }
 
-        var lines = content.Replace("\r\n", "\n").Split('\n');
-        var sb = new StringBuilder();
-        foreach (var raw in lines)
+        var doc = Markdown.Parse(content, PdfMarkdownPipeline);
+        foreach (var block in doc)
         {
-            var line = raw.TrimEnd();
-            if (line.StartsWith("- [x] ", StringComparison.OrdinalIgnoreCase) || line.StartsWith("* [x] ", StringComparison.OrdinalIgnoreCase))
+            RenderPdfBlock(bodyCol, block);
+        }
+    }
+
+    private static void RenderPdfBlock(ColumnDescriptor col, Block block)
+    {
+        switch (block)
+        {
+            case HeadingBlock h:
+                col.Item().PaddingTop(4).Text(t =>
+                {
+                    float size = h.Level switch { 1 => 14f, 2 => 12.5f, _ => 11.2f };
+                    RenderPdfInlines(t, h.Inline, bold: true, size: size);
+                });
+                break;
+
+            case ParagraphBlock p:
+                col.Item().Text(t => RenderPdfInlines(t, p.Inline));
+                break;
+
+            case QuoteBlock q:
+                col.Item().BorderLeft(2.5f).BorderColor("#3B82F6").Background("#EFF6FF").Padding(8).Column(qc =>
+                {
+                    qc.Spacing(2);
+                    foreach (var child in q) RenderPdfBlock(qc, child);
+                });
+                break;
+
+            case CodeBlock c:
+                var codeLines = c.Lines.Lines?.Take(c.Lines.Count).Select(l => l.Slice.ToString()) ?? [];
+                col.Item().Border(0.5f).BorderColor("#CBD5E1").Background("#F1F5F9").Padding(8)
+                    .Text(string.Join("\n", codeLines)).FontFamily("Consolas").FontSize(9.2f).FontColor("#0F172A");
+                break;
+
+            case ListBlock list:
+                int index = 1;
+                foreach (var itemObj in list)
+                {
+                    if (itemObj is not ListItemBlock li) continue;
+                    string prefix = list.IsOrdered ? $"{index++}. " : "• ";
+                    foreach (var sub in li)
+                    {
+                        if (sub is ParagraphBlock lp)
+                        {
+                            bool hasTask = lp.Inline?.Any(i => i is MdTasks.TaskList) == true;
+                            col.Item().PaddingLeft(10).Text(t =>
+                            {
+                                if (!hasTask) t.Span(prefix).SemiBold().FontColor("#3B82F6");
+                                RenderPdfInlines(t, lp.Inline);
+                            });
+                        }
+                        else
+                        {
+                            RenderPdfBlock(col, sub);
+                        }
+                    }
+                }
+                break;
+
+            case MdTables.Table table:
+                col.Item().Border(0.5f).BorderColor("#CBD5E1").Column(tc =>
+                {
+                    foreach (var rowObj in table)
+                    {
+                        if (rowObj is not MdTables.TableRow mdRow) continue;
+                        tc.Item().Background(mdRow.IsHeader ? "#E2E8F0" : "#FFFFFF")
+                            .BorderBottom(0.5f).BorderColor("#CBD5E1").Padding(4)
+                            .Row(r =>
+                            {
+                                foreach (var cellObj in mdRow)
+                                {
+                                    if (cellObj is not MdTables.TableCell mdCell) continue;
+                                    r.RelativeItem().Text(t =>
+                                    {
+                                        foreach (var sub in mdCell)
+                                        {
+                                            if (sub is ParagraphBlock cp)
+                                                RenderPdfInlines(t, cp.Inline, bold: mdRow.IsHeader);
+                                        }
+                                    });
+                                }
+                            });
+                    }
+                });
+                break;
+        }
+    }
+
+    private static void RenderPdfInlines(TextDescriptor text, ContainerInline? container, bool bold = false, bool italic = false, float size = 10.5f)
+    {
+        if (container is null) return;
+        foreach (var inline in container)
+        {
+            switch (inline)
             {
-                sb.AppendLine($"☑ {line[6..]}");
-            }
-            else if (line.StartsWith("- [ ] ", StringComparison.Ordinal) || line.StartsWith("* [ ] ", StringComparison.Ordinal))
-            {
-                sb.AppendLine($"☐ {line[6..]}");
-            }
-            else if (line.StartsWith("### ", StringComparison.Ordinal))
-            {
-                sb.AppendLine(line[4..].ToUpperInvariant());
-            }
-            else if (line.StartsWith("## ", StringComparison.Ordinal))
-            {
-                sb.AppendLine(line[3..]);
-            }
-            else if (line.StartsWith("# ", StringComparison.Ordinal))
-            {
-                sb.AppendLine(line[2..]);
-            }
-            else
-            {
-                sb.AppendLine(line);
+                case LiteralInline lit:
+                    {
+                        var span = text.Span(lit.Content.ToString()).FontSize(size);
+                        if (bold) span.Bold();
+                        if (italic) span.Italic();
+                        break;
+                    }
+                case MdTasks.TaskList task:
+                    text.Span(task.Checked ? "☑ " : "☐ ").Bold().FontColor(task.Checked ? "#059669" : "#2563EB");
+                    break;
+                case EmphasisInline emph:
+                    bool nextBold = bold || emph.DelimiterCount >= 2;
+                    bool nextItalic = italic || (emph.DelimiterCount == 1 && emph.DelimiterChar != '~');
+                    RenderPdfInlines(text, emph, nextBold, nextItalic, size);
+                    break;
+                case CodeInline code:
+                    text.Span($" {code.Content} ").FontFamily("Consolas").FontSize(size - 0.5f).BackgroundColor("#E2E8F0");
+                    break;
+                case LinkInline link:
+                    RenderPdfInlines(text, link, bold, italic, size);
+                    break;
+                case AutolinkInline auto:
+                    text.Span(auto.Url).FontSize(size).FontColor("#2563EB");
+                    break;
+                case LineBreakInline:
+                    text.Span("\n");
+                    break;
+                case ContainerInline nested:
+                    RenderPdfInlines(text, nested, bold, italic, size);
+                    break;
             }
         }
-        return sb.ToString().TrimEnd();
     }
 }

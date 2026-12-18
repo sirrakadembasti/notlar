@@ -37,6 +37,7 @@ public partial class SidebarViewModel : ObservableObject
     public event EventHandler? ExportRequested;
     public event EventHandler? OpenSettingsRequested;
     public event EventHandler<DateTime>? OpenCalendarDateRequested;
+    public event EventHandler<(long NoteId, Notebook Target)>? NoteDroppedOnNotebookRequested;
 
     partial void OnActiveFilterChanged(NavigationFilter value)
     {
@@ -133,4 +134,9 @@ public partial class SidebarViewModel : ObservableObject
 
     [RelayCommand]
     private void OpenSettings() => OpenSettingsRequested?.Invoke(this, EventArgs.Empty);
+
+    public void DropNoteOnNotebook(long noteId, Notebook target)
+    {
+        NoteDroppedOnNotebookRequested?.Invoke(this, (noteId, target));
+    }
 }

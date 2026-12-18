@@ -9,6 +9,18 @@ public class NoteRepository : INoteRepository
 {
     private readonly SqliteConnectionFactory _factory;
 
+    private const string NoteSelectColumns = """
+        SELECT n.Id, n.NotebookId, nb.Name, nb.ColorHex,
+               n.Title, n.Content, n.Excerpt, n.NoteType,
+               n.IsPinned, n.IsFavorite, n.IsArchived, n.IsDeleted, n.DeletedAt,
+               n.WordCount, n.CharCount, n.ReadingMinutes,
+               n.ChecklistTotal, n.ChecklistCompleted,
+               n.LastOpenedAt, n.CreatedAt, n.UpdatedAt,
+               (SELECT COUNT(*) FROM Attachments a WHERE a.NoteId = n.Id) AS AttachmentCount,
+               (SELECT MIN(r.RemindAt) FROM Reminders r WHERE r.NoteId = n.Id AND r.IsCompleted = 0) AS NextReminderAt,
+               n.IsLocked, n.LockSalt, n.LockHash
+        """;
+
     public NoteRepository(SqliteConnectionFactory factory)
     {
         _factory = factory;
@@ -83,14 +95,7 @@ public class NoteRepository : INoteRepository
         };
 
         cmd.CommandText = $"""
-            SELECT n.Id, n.NotebookId, nb.Name, nb.ColorHex,
-                   n.Title, n.Content, n.Excerpt, n.NoteType,
-                   n.IsPinned, n.IsFavorite, n.IsArchived, n.IsDeleted, n.DeletedAt,
-                   n.WordCount, n.CharCount, n.ReadingMinutes,
-                   n.ChecklistTotal, n.ChecklistCompleted,
-                   n.LastOpenedAt, n.CreatedAt, n.UpdatedAt,
-                   (SELECT COUNT(*) FROM Attachments a WHERE a.NoteId = n.Id) AS AttachmentCount,
-                   (SELECT MIN(r.RemindAt) FROM Reminders r WHERE r.NoteId = n.Id AND r.IsCompleted = 0) AS NextReminderAt
+            {NoteSelectColumns}
             FROM Notes n
             LEFT JOIN Notebooks nb ON nb.Id = n.NotebookId
             WHERE {string.Join(" AND ", whereClauses)}
@@ -155,34 +160,26 @@ public class NoteRepository : INoteRepository
             try
             {
                 await using var cmd = conn.CreateCommand();
-                cmd.CommandText = """
+                cmd.CommandText = $"""
                     WITH fts_hits AS (
                         SELECT rowid AS NoteId, bm25(NotesFts, 5.0, 1.0) AS RankScore
                         FROM NotesFts
                         WHERE NotesFts MATCH $fts
                     )
-                    SELECT n.Id, n.NotebookId, nb.Name, nb.ColorHex,
-                           n.Title, n.Content, n.Excerpt, n.NoteType,
-                           n.IsPinned, n.IsFavorite, n.IsArchived, n.IsDeleted, n.DeletedAt,
-                           n.WordCount, n.CharCount, n.ReadingMinutes,
-                           n.ChecklistTotal, n.ChecklistCompleted,
-                           n.LastOpenedAt, n.CreatedAt, n.UpdatedAt,
-                           (SELECT COUNT(*) FROM Attachments a WHERE a.NoteId = n.Id) AS AttachmentCount,
-                           (SELECT MIN(r.RemindAt) FROM Reminders r WHERE r.NoteId = n.Id AND r.IsCompleted = 0) AS NextReminderAt
+                    {NoteSelectColumns}
                     FROM Notes n
                     LEFT JOIN Notebooks nb ON nb.Id = n.NotebookId
                     LEFT JOIN fts_hits fh ON fh.NoteId = n.Id
                     WHERE n.IsDeleted = 0
                       AND (
-                            fh.NoteId IS NOT NULL
-                            OR n.Title LIKE $like ESCAPE '\'
-                            OR n.Content LIKE $like ESCAPE '\'
+                            n.Title LIKE $like ESCAPE '\'
                             OR COALESCE(nb.Name, '') LIKE $like ESCAPE '\'
                             OR EXISTS (
                                 SELECT 1 FROM NoteTags nt
                                 INNER JOIN Tags t ON t.Id = nt.TagId
                                 WHERE nt.NoteId = n.Id AND t.Name LIKE $like ESCAPE '\'
                             )
+                            OR (n.IsLocked = 0 AND (fh.NoteId IS NOT NULL OR n.Content LIKE $like ESCAPE '\'))
                           )
                     ORDER BY CASE WHEN n.Title LIKE $like ESCAPE '\' THEN 0 ELSE 1 END,
                              COALESCE(fh.RankScore, 1000000.0) ASC,
@@ -205,27 +202,20 @@ public class NoteRepository : INoteRepository
         }
 
         await using var likeCmd = conn.CreateCommand();
-        likeCmd.CommandText = """
-            SELECT n.Id, n.NotebookId, nb.Name, nb.ColorHex,
-                   n.Title, n.Content, n.Excerpt, n.NoteType,
-                   n.IsPinned, n.IsFavorite, n.IsArchived, n.IsDeleted, n.DeletedAt,
-                   n.WordCount, n.CharCount, n.ReadingMinutes,
-                   n.ChecklistTotal, n.ChecklistCompleted,
-                   n.LastOpenedAt, n.CreatedAt, n.UpdatedAt,
-                   (SELECT COUNT(*) FROM Attachments a WHERE a.NoteId = n.Id) AS AttachmentCount,
-                   (SELECT MIN(r.RemindAt) FROM Reminders r WHERE r.NoteId = n.Id AND r.IsCompleted = 0) AS NextReminderAt
+        likeCmd.CommandText = $"""
+            {NoteSelectColumns}
             FROM Notes n
             LEFT JOIN Notebooks nb ON nb.Id = n.NotebookId
             WHERE n.IsDeleted = 0
               AND (
                     n.Title LIKE $like ESCAPE '\'
-                    OR n.Content LIKE $like ESCAPE '\'
                     OR COALESCE(nb.Name, '') LIKE $like ESCAPE '\'
                     OR EXISTS (
                         SELECT 1 FROM NoteTags nt
                         INNER JOIN Tags t ON t.Id = nt.TagId
                         WHERE nt.NoteId = n.Id AND t.Name LIKE $like ESCAPE '\'
                     )
+                    OR (n.IsLocked = 0 AND n.Content LIKE $like ESCAPE '\')
                   )
             ORDER BY CASE WHEN n.Title LIKE $like ESCAPE '\' THEN 0 ELSE 1 END, n.IsPinned DESC, n.UpdatedAt DESC
             LIMIT $limit;
@@ -238,19 +228,97 @@ public class NoteRepository : INoteRepository
         return notes;
     }
 
+    public async Task<List<Note>> SearchAdvancedAsync(
+        string? freeText = null,
+        string? tagFilter = null,
+        string? folderFilter = null,
+        bool? pinnedOnly = null,
+        bool? favoriteOnly = null,
+        bool? lockedOnly = null,
+        int limit = 25)
+    {
+        var trimmed = freeText?.Trim() ?? string.Empty;
+        var hasText = !string.IsNullOrWhiteSpace(trimmed);
+        var hasOperator = !string.IsNullOrWhiteSpace(tagFilter)
+                          || !string.IsNullOrWhiteSpace(folderFilter)
+                          || pinnedOnly.HasValue
+                          || favoriteOnly.HasValue
+                          || lockedOnly.HasValue;
+
+        if (!hasText && !hasOperator)
+        {
+            return [];
+        }
+
+        if (hasText && !hasOperator)
+        {
+            return await SearchAsync(trimmed, limit);
+        }
+
+        var escapedLike = trimmed.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
+        var likePattern = $"%{escapedLike}%";
+
+        await using var conn = _factory.CreateConnection();
+        await using var cmd = conn.CreateCommand();
+        var where = new List<string> { "n.IsDeleted = 0" };
+
+        if (!string.IsNullOrWhiteSpace(tagFilter))
+        {
+            var tagEsc = tagFilter.Trim().TrimStart('#').Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
+            where.Add("""
+                EXISTS (
+                    SELECT 1 FROM NoteTags nt
+                    INNER JOIN Tags t ON t.Id = nt.TagId
+                    WHERE nt.NoteId = n.Id AND t.Name LIKE $opTag ESCAPE '\'
+                )
+                """);
+            cmd.Parameters.AddWithValue("$opTag", $"%{tagEsc}%");
+        }
+
+        if (!string.IsNullOrWhiteSpace(folderFilter))
+        {
+            var folderEsc = folderFilter.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
+            where.Add("COALESCE(nb.Name, '') LIKE $opFolder ESCAPE '\\'");
+            cmd.Parameters.AddWithValue("$opFolder", $"%{folderEsc}%");
+        }
+
+        if (pinnedOnly == true) where.Add("n.IsPinned = 1");
+        if (favoriteOnly == true) where.Add("n.IsFavorite = 1");
+        if (lockedOnly == true) where.Add("n.IsLocked = 1");
+
+        if (hasText)
+        {
+            where.Add("""
+                (
+                    n.Title LIKE $like ESCAPE '\'
+                    OR COALESCE(nb.Name, '') LIKE $like ESCAPE '\'
+                    OR (n.IsLocked = 0 AND n.Content LIKE $like ESCAPE '\')
+                )
+                """);
+            cmd.Parameters.AddWithValue("$like", likePattern);
+        }
+
+        cmd.CommandText = $"""
+            {NoteSelectColumns}
+            FROM Notes n
+            LEFT JOIN Notebooks nb ON nb.Id = n.NotebookId
+            WHERE {string.Join(" AND ", where)}
+            ORDER BY n.IsPinned DESC, n.UpdatedAt DESC
+            LIMIT $limit;
+            """;
+        cmd.Parameters.AddWithValue("$limit", limit);
+
+        var notes = await ReadNotesAsync(cmd);
+        await HydrateTagsAsync(conn, notes);
+        return notes;
+    }
+
     public async Task<Note?> GetByIdAsync(long id)
     {
         await using var conn = _factory.CreateConnection();
         await using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            SELECT n.Id, n.NotebookId, nb.Name, nb.ColorHex,
-                   n.Title, n.Content, n.Excerpt, n.NoteType,
-                   n.IsPinned, n.IsFavorite, n.IsArchived, n.IsDeleted, n.DeletedAt,
-                   n.WordCount, n.CharCount, n.ReadingMinutes,
-                   n.ChecklistTotal, n.ChecklistCompleted,
-                   n.LastOpenedAt, n.CreatedAt, n.UpdatedAt,
-                   (SELECT COUNT(*) FROM Attachments a WHERE a.NoteId = n.Id) AS AttachmentCount,
-                   (SELECT MIN(r.RemindAt) FROM Reminders r WHERE r.NoteId = n.Id AND r.IsCompleted = 0) AS NextReminderAt
+        cmd.CommandText = $"""
+            {NoteSelectColumns}
             FROM Notes n
             LEFT JOIN Notebooks nb ON nb.Id = n.NotebookId
             WHERE n.Id = $id;
@@ -428,6 +496,157 @@ public class NoteRepository : INoteRepository
         return await GetByIdAsync(id);
     }
 
+    public async Task MoveToNotebookAsync(long noteId, long? notebookId)
+    {
+        await using var conn = _factory.CreateConnection();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE Notes SET NotebookId = $nbId, UpdatedAt = $now WHERE Id = $id;";
+        cmd.Parameters.AddWithValue("$nbId", (object?)notebookId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$now", SqliteTime.ToUtcIso(DateTime.UtcNow));
+        cmd.Parameters.AddWithValue("$id", noteId);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task<Note> DuplicateAsync(long noteId)
+    {
+        var source = await GetByIdAsync(noteId)
+            ?? throw new InvalidOperationException("Çoğaltılacak not bulunamadı.");
+
+        var copyTitle = $"{source.Title} (Kopya)";
+        if (source.IsLocked)
+        {
+            var now = DateTime.UtcNow;
+            await using var conn = _factory.CreateConnection();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                INSERT INTO Notes (
+                    NotebookId, Title, Content, Excerpt, NoteType,
+                    IsPinned, IsFavorite, IsArchived, IsDeleted,
+                    IsLocked, LockSalt, LockHash,
+                    WordCount, CharCount, ReadingMinutes,
+                    ChecklistTotal, ChecklistCompleted,
+                    LastOpenedAt, CreatedAt, UpdatedAt
+                ) VALUES (
+                    $nbId, $title, $content, '🔒 Şifreli not — kilidi açın', 'note',
+                    0, $fav, 0, 0,
+                    1, $salt, $hash,
+                    0, 0, 1,
+                    0, 0,
+                    $now, $now, $now
+                );
+                SELECT last_insert_rowid();
+                """;
+            cmd.Parameters.AddWithValue("$nbId", (object?)source.NotebookId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$title", copyTitle);
+            cmd.Parameters.AddWithValue("$content", source.Content);
+            cmd.Parameters.AddWithValue("$fav", source.IsFavorite ? 1 : 0);
+            cmd.Parameters.AddWithValue("$salt", (object?)source.LockSalt ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$hash", (object?)source.LockHash ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$now", SqliteTime.ToUtcIso(now));
+            var id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
+            return (await GetByIdAsync(id))!;
+        }
+
+        var duplicated = await CreateAsync(copyTitle, source.Content, source.NotebookId, isPinned: false, isFavorite: source.IsFavorite);
+        if (source.Tags.Count > 0)
+        {
+            var tagRepo = new TagRepository(_factory);
+            await tagRepo.SetNoteTagsAsync(duplicated.Id, source.Tags.Select(t => t.Name));
+            duplicated = (await GetByIdAsync(duplicated.Id))!;
+        }
+        return duplicated;
+    }
+
+    public async Task LockNoteAsync(long id, string encryptedPayload, string salt, string hash)
+    {
+        await using var conn = _factory.CreateConnection();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            UPDATE Notes
+            SET Content = $content,
+                Excerpt = '🔒 Şifreli not — kilidi açın',
+                NoteType = 'note',
+                IsLocked = 1,
+                LockSalt = $salt,
+                LockHash = $hash,
+                WordCount = 0,
+                CharCount = 0,
+                ReadingMinutes = 1,
+                ChecklistTotal = 0,
+                ChecklistCompleted = 0,
+                UpdatedAt = $updated
+            WHERE Id = $id;
+            """;
+        cmd.Parameters.AddWithValue("$id", id);
+        cmd.Parameters.AddWithValue("$content", encryptedPayload);
+        cmd.Parameters.AddWithValue("$salt", salt);
+        cmd.Parameters.AddWithValue("$hash", hash);
+        cmd.Parameters.AddWithValue("$updated", SqliteTime.ToUtcIso(DateTime.UtcNow));
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task UnlockNotePersistentlyAsync(long id, string plaintext)
+    {
+        var metrics = MarkdownMetricsService.Analyze(plaintext);
+        await using var conn = _factory.CreateConnection();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            UPDATE Notes
+            SET Content = $content,
+                Excerpt = $excerpt,
+                NoteType = $type,
+                IsLocked = 0,
+                LockSalt = NULL,
+                LockHash = NULL,
+                WordCount = $words,
+                CharCount = $chars,
+                ReadingMinutes = $readMin,
+                ChecklistTotal = $chkTotal,
+                ChecklistCompleted = $chkDone,
+                UpdatedAt = $updated
+            WHERE Id = $id;
+            """;
+        cmd.Parameters.AddWithValue("$id", id);
+        cmd.Parameters.AddWithValue("$content", plaintext);
+        cmd.Parameters.AddWithValue("$excerpt", metrics.Excerpt);
+        cmd.Parameters.AddWithValue("$type", metrics.NoteType);
+        cmd.Parameters.AddWithValue("$words", metrics.WordCount);
+        cmd.Parameters.AddWithValue("$chars", metrics.CharCount);
+        cmd.Parameters.AddWithValue("$readMin", metrics.ReadingMinutes);
+        cmd.Parameters.AddWithValue("$chkTotal", metrics.ChecklistTotal);
+        cmd.Parameters.AddWithValue("$chkDone", metrics.ChecklistCompleted);
+        cmd.Parameters.AddWithValue("$updated", SqliteTime.ToUtcIso(DateTime.UtcNow));
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task<Note?> UpdateLockedContentAsync(long id, string title, string encryptedPayload, string salt, string hash, long? notebookId)
+    {
+        var cleanTitle = string.IsNullOrWhiteSpace(title) ? "Adsız Not" : title.Trim();
+        await using var conn = _factory.CreateConnection();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            UPDATE Notes
+            SET NotebookId = $nbId,
+                Title = $title,
+                Content = $content,
+                LockSalt = $salt,
+                LockHash = $hash,
+                Excerpt = '🔒 Şifreli not — kilidi açın',
+                IsLocked = 1,
+                UpdatedAt = $updated
+            WHERE Id = $id;
+            """;
+        cmd.Parameters.AddWithValue("$id", id);
+        cmd.Parameters.AddWithValue("$nbId", (object?)notebookId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$title", cleanTitle);
+        cmd.Parameters.AddWithValue("$content", encryptedPayload);
+        cmd.Parameters.AddWithValue("$salt", salt);
+        cmd.Parameters.AddWithValue("$hash", hash);
+        cmd.Parameters.AddWithValue("$updated", SqliteTime.ToUtcIso(DateTime.UtcNow));
+        int affected = await cmd.ExecuteNonQueryAsync();
+        return affected > 0 ? await GetByIdAsync(id) : null;
+    }
+
     public async Task TogglePinAsync(long id)
     {
         await ExecuteFlagSqlAsync("UPDATE Notes SET IsPinned = CASE WHEN IsPinned = 0 THEN 1 ELSE 0 END WHERE Id = $id;", id);
@@ -537,7 +756,8 @@ public class NoteRepository : INoteRepository
                    n.ChecklistTotal, n.ChecklistCompleted,
                    n.LastOpenedAt, n.CreatedAt, n.UpdatedAt,
                    0 AS AttachmentCount,
-                   NULL AS NextReminderAt
+                   NULL AS NextReminderAt,
+                   n.IsLocked, n.LockSalt, n.LockHash
             FROM Notes n
             LEFT JOIN Notebooks nb ON nb.Id = n.NotebookId
             WHERE n.IsDeleted = 0 AND n.IsArchived = 0
@@ -674,15 +894,8 @@ public class NoteRepository : INoteRepository
     {
         await using var conn = _factory.CreateConnection();
         await using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            SELECT n.Id, n.NotebookId, nb.Name, nb.ColorHex,
-                   n.Title, n.Content, n.Excerpt, n.NoteType,
-                   n.IsPinned, n.IsFavorite, n.IsArchived, n.IsDeleted, n.DeletedAt,
-                   n.WordCount, n.CharCount, n.ReadingMinutes,
-                   n.ChecklistTotal, n.ChecklistCompleted,
-                   n.LastOpenedAt, n.CreatedAt, n.UpdatedAt,
-                   (SELECT COUNT(*) FROM Attachments a WHERE a.NoteId = n.Id) AS AttachmentCount,
-                   (SELECT MIN(r.RemindAt) FROM Reminders r WHERE r.NoteId = n.Id AND r.IsCompleted = 0) AS NextReminderAt
+        cmd.CommandText = $"""
+            {NoteSelectColumns}
             FROM Notes n
             LEFT JOIN Notebooks nb ON nb.Id = n.NotebookId
             WHERE n.IsDeleted = 0
@@ -774,15 +987,8 @@ public class NoteRepository : INoteRepository
         var (startUtc, endUtc) = SqliteTime.GetLocalDayUtcRange(date);
         await using var conn = _factory.CreateConnection();
         await using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            SELECT n.Id, n.NotebookId, nb.Name, nb.ColorHex,
-                   n.Title, n.Content, n.Excerpt, n.NoteType,
-                   n.IsPinned, n.IsFavorite, n.IsArchived, n.IsDeleted, n.DeletedAt,
-                   n.WordCount, n.CharCount, n.ReadingMinutes,
-                   n.ChecklistTotal, n.ChecklistCompleted,
-                   n.LastOpenedAt, n.CreatedAt, n.UpdatedAt,
-                   (SELECT COUNT(*) FROM Attachments a WHERE a.NoteId = n.Id) AS AttachmentCount,
-                   (SELECT MIN(r.RemindAt) FROM Reminders r WHERE r.NoteId = n.Id AND r.IsCompleted = 0) AS NextReminderAt
+        cmd.CommandText = $"""
+            {NoteSelectColumns}
             FROM Notes n
             LEFT JOIN Notebooks nb ON nb.Id = n.NotebookId
             WHERE n.IsDeleted = 0
@@ -861,7 +1067,10 @@ public class NoteRepository : INoteRepository
                 CreatedAt = SqliteTime.ParseToLocal(reader.GetString(19)),
                 UpdatedAt = SqliteTime.ParseToLocal(reader.GetString(20)),
                 AttachmentCount = reader.GetInt32(21),
-                NextReminderAt = reader.IsDBNull(22) ? null : SqliteTime.ParseToLocal(reader.GetString(22))
+                NextReminderAt = reader.IsDBNull(22) ? null : SqliteTime.ParseToLocal(reader.GetString(22)),
+                IsLocked = reader.FieldCount > 23 && !reader.IsDBNull(23) && reader.GetInt32(23) == 1,
+                LockSalt = reader.FieldCount > 24 && !reader.IsDBNull(24) ? reader.GetString(24) : null,
+                LockHash = reader.FieldCount > 25 && !reader.IsDBNull(25) ? reader.GetString(25) : null
             });
         }
         return list;

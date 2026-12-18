@@ -1,0 +1,89 @@
+using System.Media;
+using Drawing = System.Drawing;
+using WinForms = System.Windows.Forms;
+
+namespace Notum.App.Services;
+
+public sealed class TrayNotificationService : ITrayNotificationService
+{
+    private WinForms.NotifyIcon? _notifyIcon;
+    private long _lastReminderNoteId;
+    private bool _disposed;
+
+    public event EventHandler? OpenRequested;
+    public event EventHandler? NewNoteRequested;
+    public event EventHandler? ExitRequested;
+    public event EventHandler<long>? ReminderClicked;
+
+    public void Initialize()
+    {
+        if (_notifyIcon is not null || _disposed) return;
+
+        var menu = new WinForms.ContextMenuStrip();
+        menu.Items.Add("Notum'u Aç", null, (_, _) => OpenRequested?.Invoke(this, EventArgs.Empty));
+        menu.Items.Add("Yeni Not", null, (_, _) => NewNoteRequested?.Invoke(this, EventArgs.Empty));
+        menu.Items.Add(new WinForms.ToolStripSeparator());
+        menu.Items.Add("Çıkış", null, (_, _) => ExitRequested?.Invoke(this, EventArgs.Empty));
+
+        _notifyIcon = new WinForms.NotifyIcon
+        {
+            Text = "Notum — Yaz. Düzenle. Hatırla.",
+            Icon = CreateAppTrayIcon(),
+            ContextMenuStrip = menu,
+            Visible = true
+        };
+        _notifyIcon.DoubleClick += (_, _) => OpenRequested?.Invoke(this, EventArgs.Empty);
+        _notifyIcon.BalloonTipClicked += (_, _) =>
+        {
+            if (_lastReminderNoteId > 0)
+            {
+                ReminderClicked?.Invoke(this, _lastReminderNoteId);
+            }
+            else
+            {
+                OpenRequested?.Invoke(this, EventArgs.Empty);
+            }
+        };
+    }
+
+    public void ShowReminderToast(string title, string body, long noteId)
+    {
+        _lastReminderNoteId = noteId;
+        try { SystemSounds.Exclamation.Play(); } catch { }
+
+        if (_notifyIcon is null) return;
+        _notifyIcon.ShowBalloonTip(
+            5000,
+            string.IsNullOrWhiteSpace(title) ? "Notum Hatırlatıcısı" : title,
+            string.IsNullOrWhiteSpace(body) ? "Zamanı gelen bir hatırlatıcınız var." : body,
+            WinForms.ToolTipIcon.Info);
+    }
+
+    private static Drawing.Icon CreateAppTrayIcon()
+    {
+        using var bmp = new Drawing.Bitmap(32, 32);
+        using (var g = Drawing.Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using var bgBrush = new Drawing.SolidBrush(Drawing.Color.FromArgb(54, 98, 232));
+            g.FillEllipse(bgBrush, 1, 1, 30, 30);
+            using var pen = new Drawing.Pen(Drawing.Color.White, 2.5f);
+            g.DrawLine(pen, 10, 22, 10, 10);
+            g.DrawLine(pen, 10, 10, 22, 22);
+            g.DrawLine(pen, 22, 22, 22, 10);
+        }
+        return Drawing.Icon.FromHandle(bmp.GetHicon());
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        if (_notifyIcon is not null)
+        {
+            _notifyIcon.Visible = false;
+            _notifyIcon.Dispose();
+            _notifyIcon = null;
+        }
+    }
+}

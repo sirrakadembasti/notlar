@@ -7,7 +7,7 @@ namespace Notum.App.Data;
 
 public class DatabaseInitializer
 {
-    public const int CurrentSchemaVersion = 2;
+    public const int CurrentSchemaVersion = 3;
 
     private readonly SqliteConnectionFactory _factory;
 
@@ -43,11 +43,20 @@ public class DatabaseInitializer
             }
         }
 
-        if (version < CurrentSchemaVersion)
+        if (version < 2)
         {
             MigrateToV2UtcAndRelativeAttachments(conn);
+            SetUserVersion(conn, 2);
+            version = 2;
+        }
+
+        if (version < CurrentSchemaVersion)
+        {
+            MigrateToV3Faz5Features(conn);
             SetUserVersion(conn, CurrentSchemaVersion);
         }
+
+        SeedTemplatesIfEmpty(conn);
     }
 
     private static int GetUserVersion(SqliteConnection conn)
@@ -106,6 +115,159 @@ public class DatabaseInitializer
             upd.ExecuteNonQuery();
         }
 
+        tx.Commit();
+    }
+
+    private static void MigrateToV3Faz5Features(SqliteConnection conn)
+    {
+        EnsureColumnExists(conn, "Notes", "IsLocked", "INTEGER NOT NULL DEFAULT 0");
+        EnsureColumnExists(conn, "Notes", "LockSalt", "TEXT NULL");
+        EnsureColumnExists(conn, "Notes", "LockHash", "TEXT NULL");
+        EnsureColumnExists(conn, "Reminders", "Recurrence", "TEXT NOT NULL DEFAULT 'None'");
+
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            CREATE TABLE IF NOT EXISTS NoteTemplates (
+                Id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                Name        TEXT NOT NULL UNIQUE,
+                Category    TEXT NOT NULL DEFAULT 'Genel',
+                Content     TEXT NOT NULL DEFAULT '',
+                IsBuiltIn   INTEGER NOT NULL DEFAULT 0,
+                CreatedAt   TEXT NOT NULL
+            );
+
+            INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES ('MinimizeToTray', 'false');
+            INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES ('AutoBackupEnabled', 'false');
+            INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES ('AutoBackupIntervalHours', '24');
+            INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES ('AutoBackupFolder', '');
+            INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES ('LastAutoBackupUtc', '');
+            """;
+        cmd.ExecuteNonQuery();
+    }
+
+    private static void EnsureColumnExists(SqliteConnection conn, string tableName, string columnName, string columnDef)
+    {
+        var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var infoCmd = conn.CreateCommand())
+        {
+            infoCmd.CommandText = $"PRAGMA table_info({tableName});";
+            using var reader = infoCmd.ExecuteReader();
+            while (reader.Read())
+            {
+                existing.Add(reader.GetString(1));
+            }
+        }
+
+        if (!existing.Contains(columnName))
+        {
+            using var alterCmd = conn.CreateCommand();
+            alterCmd.CommandText = $"ALTER TABLE {tableName} ADD COLUMN {columnName} {columnDef};";
+            alterCmd.ExecuteNonQuery();
+        }
+    }
+
+    private static void SeedTemplatesIfEmpty(SqliteConnection conn)
+    {
+        using var countCmd = conn.CreateCommand();
+        countCmd.CommandText = "SELECT COUNT(*) FROM NoteTemplates;";
+        if (Convert.ToInt64(countCmd.ExecuteScalar()) > 0)
+        {
+            return;
+        }
+
+        var now = SqliteTime.ToUtcIso(DateTime.UtcNow);
+        (string Name, string Category, string Content)[] builtIn =
+        [
+            (
+                "Toplantı Notu",
+                "İş",
+                """
+                # Toplantı Başlığı
+
+                - **Tarih:** {{DATE}}
+                - **Katılımcılar:** 
+
+                ## Gündem
+                1. 
+
+                ## Alınan Kararlar
+                - 
+
+                ## Aksiyon Maddeleri
+                - [ ] 
+                """
+            ),
+            (
+                "Günlük Plan",
+                "Kişisel",
+                """
+                # Günlük Plan — {{DATE}}
+
+                ## Günün Öncelikleri
+                - [ ] En önemli görev #1
+                - [ ] En önemli görev #2
+
+                ## Notlar & Düşünceler
+
+
+                ## Akşam Değerlendirmesi
+                - Bugün neler iyi gitti?
+                """
+            ),
+            (
+                "Proje Kontrol Listesi",
+                "Mühendislik",
+                """
+                # Proje Kontrol Listesi
+
+                ## Kapsam & Gereksinimler
+                - [ ] Gereksinimler netleştirildi
+                - [ ] Mimari tasarım gözden geçirildi
+
+                ## Geliştirme & Test
+                - [ ] Birim testleri eklendi
+                - [ ] Entegrasyon testleri geçti
+
+                ## Yayın Öncesi
+                - [ ] Sürüm notları güncellendi
+                """
+            ),
+            (
+                "Kitap / Makale Özeti",
+                "Öğrenme",
+                """
+                # Kitap / Makale Özeti
+
+                - **Yazar / Kaynak:** 
+                - **Tarih:** {{DATE}}
+
+                ## Ana Fikir
+                > "Buraya en çarpıcı alıntıyı ekleyin."
+
+                ## Önemli Çıkarımlar
+                - 
+
+                ## İlgili Notlar
+                - [[]]
+                """
+            )
+        ];
+
+        using var tx = conn.BeginTransaction();
+        foreach (var t in builtIn)
+        {
+            using var insert = conn.CreateCommand();
+            insert.Transaction = tx;
+            insert.CommandText = """
+                INSERT OR IGNORE INTO NoteTemplates (Name, Category, Content, IsBuiltIn, CreatedAt)
+                VALUES ($name, $cat, $content, 1, $created);
+                """;
+            insert.Parameters.AddWithValue("$name", t.Name);
+            insert.Parameters.AddWithValue("$cat", t.Category);
+            insert.Parameters.AddWithValue("$content", t.Content);
+            insert.Parameters.AddWithValue("$created", now);
+            insert.ExecuteNonQuery();
+        }
         tx.Commit();
     }
 
@@ -309,6 +471,9 @@ public class DatabaseInitializer
                 IsFavorite          INTEGER NOT NULL DEFAULT 0,
                 IsArchived          INTEGER NOT NULL DEFAULT 0,
                 IsDeleted           INTEGER NOT NULL DEFAULT 0,
+                IsLocked            INTEGER NOT NULL DEFAULT 0,
+                LockSalt            TEXT NULL,
+                LockHash            TEXT NULL,
                 DeletedAt           TEXT NULL,
                 WordCount           INTEGER NOT NULL DEFAULT 0,
                 CharCount           INTEGER NOT NULL DEFAULT 0,
@@ -339,7 +504,17 @@ public class DatabaseInitializer
                 Title       TEXT NOT NULL,
                 RemindAt    TEXT NOT NULL,
                 IsCompleted INTEGER NOT NULL DEFAULT 0,
+                Recurrence  TEXT NOT NULL DEFAULT 'None',
                 NotifiedAt  TEXT NULL,
+                CreatedAt   TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS NoteTemplates (
+                Id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                Name        TEXT NOT NULL UNIQUE,
+                Category    TEXT NOT NULL DEFAULT 'Genel',
+                Content     TEXT NOT NULL DEFAULT '',
+                IsBuiltIn   INTEGER NOT NULL DEFAULT 0,
                 CreatedAt   TEXT NOT NULL
             );
 

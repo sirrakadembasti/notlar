@@ -1,8 +1,14 @@
+using System.ComponentModel;
+using System.IO;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using Notum.App.Models;
+using Notum.App.Services;
 using Notum.App.ViewModels;
 
 namespace Notum.App.Views;
@@ -50,18 +56,83 @@ public partial class NoteEditorView : UserControl
         if (_vm is not null)
         {
             _vm.ToolbarInsertRequested -= OnToolbarInsertRequested;
+            _vm.RawSnippetInsertRequested -= OnRawSnippetInsertRequested;
+            _vm.FindNextRequested -= OnFindNextRequested;
+            _vm.ReplaceRequested -= OnReplaceRequested;
+            _vm.PropertyChanged -= OnVmPropertyChanged;
         }
 
         _vm = DataContext as NoteEditorViewModel;
         if (_vm is not null)
         {
             _vm.ToolbarInsertRequested += OnToolbarInsertRequested;
+            _vm.RawSnippetInsertRequested += OnRawSnippetInsertRequested;
+            _vm.FindNextRequested += OnFindNextRequested;
+            _vm.ReplaceRequested += OnReplaceRequested;
+            _vm.PropertyChanged += OnVmPropertyChanged;
+            RefreshMarkdownPreview();
         }
+    }
+
+    private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(NoteEditorViewModel.Content)
+            or nameof(NoteEditorViewModel.PreviewMode)
+            or nameof(NoteEditorViewModel.ShowMarkdownPreviewPane)
+            or nameof(NoteEditorViewModel.EditorFontSize)
+            or nameof(NoteEditorViewModel.IsNoteUnlockedInSession)
+            or nameof(NoteEditorViewModel.CurrentNote))
+        {
+            RefreshMarkdownPreview();
+        }
+        else if (e.PropertyName is nameof(NoteEditorViewModel.FindQuery))
+        {
+            UpdateFindMatchCount();
+        }
+    }
+
+    private void RefreshMarkdownPreview()
+    {
+        if (_vm is null || !_vm.ShowMarkdownPreviewPane)
+        {
+            return;
+        }
+
+        MarkdownPreviewViewer.Document = MarkdownFlowDocumentRenderer.Render(
+            _vm.Content,
+            _vm.EditorFontSize,
+            path => _vm.ResolveAttachmentPath(path),
+            title => _vm.NavigateWikiLinkCommand.Execute(title));
+    }
+
+    private void OnRawSnippetInsertRequested(object? sender, string raw)
+    {
+        if (_vm is null || !_vm.CanEditActiveContent) return;
+        InsertRawIntoEditor(raw);
+    }
+
+    private void InsertRawIntoEditor(string insertion)
+    {
+        var current = EditorTextBox.Text ?? string.Empty;
+        var selStart = Math.Clamp(EditorTextBox.SelectionStart, 0, current.Length);
+        EditorTextBox.Focus();
+        EditorTextBox.BeginChange();
+        try
+        {
+            EditorTextBox.SelectedText = insertion;
+        }
+        finally
+        {
+            EditorTextBox.EndChange();
+        }
+        var updatedLength = EditorTextBox.Text?.Length ?? 0;
+        EditorTextBox.CaretIndex = Math.Min(updatedLength, selStart + insertion.Length);
+        EditorTextBox.SelectionLength = 0;
     }
 
     private void OnToolbarInsertRequested(object? sender, string token)
     {
-        if (_vm is null || !_vm.IsEditable || !IsVisible) return;
+        if (_vm is null || !_vm.CanEditActiveContent || !IsVisible) return;
         var current = EditorTextBox.Text ?? string.Empty;
         var selStart = Math.Clamp(EditorTextBox.SelectionStart, 0, current.Length);
         var selected = EditorTextBox.SelectedText;
@@ -81,19 +152,229 @@ public partial class NoteEditorView : UserControl
             _ => selected
         };
 
-        EditorTextBox.Focus();
-        EditorTextBox.BeginChange();
+        InsertRawIntoEditor(insertion);
+    }
+
+    private async void EditorTextBox_OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (_vm is null || !_vm.HasNote) return;
+        var mods = Keyboard.Modifiers;
+
+        if (mods == ModifierKeys.Control)
+        {
+            switch (e.Key)
+            {
+                case Key.B:
+                    _vm.InsertSnippetCommand.Execute("Bold");
+                    e.Handled = true;
+                    break;
+                case Key.I:
+                    _vm.InsertSnippetCommand.Execute("Italic");
+                    e.Handled = true;
+                    break;
+                case Key.F:
+                    _vm.OpenFind(false);
+                    FocusFindBox();
+                    e.Handled = true;
+                    break;
+                case Key.H:
+                    _vm.OpenFind(true);
+                    FocusFindBox();
+                    e.Handled = true;
+                    break;
+                case Key.V:
+                    if (_vm.CanEditActiveContent && await TryPasteClipboardImageAsync())
+                    {
+                        e.Handled = true;
+                    }
+                    break;
+            }
+        }
+        else if (mods == (ModifierKeys.Control | ModifierKeys.Shift))
+        {
+            if (e.Key == Key.K)
+            {
+                _vm.InsertSnippetCommand.Execute("Code");
+                e.Handled = true;
+            }
+            else if (e.Key == Key.L)
+            {
+                _vm.InsertSnippetCommand.Execute("Checklist");
+                e.Handled = true;
+            }
+        }
+        else if (e.Key == Key.Escape && _vm.IsFindReplaceOpen)
+        {
+            _vm.CloseFindReplaceCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
+
+    private void FocusFindBox()
+    {
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+        {
+            FindQueryBox.Focus();
+            FindQueryBox.SelectAll();
+        });
+    }
+
+    private async Task<bool> TryPasteClipboardImageAsync()
+    {
+        if (_vm is null || !_vm.CanEditActiveContent) return false;
         try
         {
-            EditorTextBox.SelectedText = insertion;
+            if (!Clipboard.ContainsImage()) return false;
+            var image = Clipboard.GetImage();
+            if (image is null) return false;
+
+            using var ms = new MemoryStream();
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(image));
+            encoder.Save(ms);
+
+            var fileName = $"ekran_goruntusu_{DateTime.Now:yyyyMMdd_HHmmss}.png";
+            await _vm.AttachBytesAndInsertImageAsync(fileName, ms.ToArray());
+            return true;
         }
-        finally
+        catch (Exception ex)
         {
-            EditorTextBox.EndChange();
+            MessageBox.Show($"Görsel yapıştırılamadı: {ex.Message}", "Notum", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return true;
         }
-        var updatedLength = EditorTextBox.Text?.Length ?? 0;
-        EditorTextBox.CaretIndex = Math.Min(updatedLength, selStart + insertion.Length);
-        EditorTextBox.SelectionLength = 0;
+    }
+
+    private void EditorTextBox_OnPreviewDragOver(object sender, DragEventArgs e)
+    {
+        if (_vm?.CanEditActiveContent == true && e.Data.GetDataPresent(DataFormats.FileDrop))
+        {
+            e.Effects = DragDropEffects.Copy;
+            e.Handled = true;
+        }
+    }
+
+    private async void EditorTextBox_OnPreviewDrop(object sender, DragEventArgs e)
+    {
+        if (_vm is null || !_vm.CanEditActiveContent || !e.Data.GetDataPresent(DataFormats.FileDrop))
+        {
+            return;
+        }
+
+        e.Handled = true;
+        if (e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
+
+        foreach (var file in files)
+        {
+            try
+            {
+                await _vm.AttachDroppedFileAsync(file);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Dosya eklenemedi: {ex.Message}", "Notum", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+    }
+
+    private void FindQueryBox_OnKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            _vm?.FindNextCommand.Execute(null);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            _vm?.CloseFindReplaceCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
+
+    private void UpdateFindMatchCount()
+    {
+        if (_vm is null) return;
+        var query = _vm.FindQuery;
+        var text = EditorTextBox.Text ?? string.Empty;
+        if (string.IsNullOrEmpty(query) || string.IsNullOrEmpty(text))
+        {
+            _vm.FindMatchStatus = string.Empty;
+            return;
+        }
+
+        int count = Regex.Matches(text, Regex.Escape(query), RegexOptions.IgnoreCase).Count;
+        _vm.FindMatchStatus = count == 0 ? "0 eşleşme" : $"{count} eşleşme";
+    }
+
+    private void OnFindNextRequested(object? sender, bool forward)
+    {
+        if (_vm is null || string.IsNullOrEmpty(_vm.FindQuery)) return;
+        var text = EditorTextBox.Text ?? string.Empty;
+        var query = _vm.FindQuery;
+        if (string.IsNullOrEmpty(text)) return;
+
+        int foundIdx;
+        if (forward)
+        {
+            int start = Math.Min(text.Length, EditorTextBox.SelectionStart + Math.Max(1, EditorTextBox.SelectionLength));
+            foundIdx = text.IndexOf(query, start, StringComparison.OrdinalIgnoreCase);
+            if (foundIdx < 0) foundIdx = text.IndexOf(query, 0, StringComparison.OrdinalIgnoreCase);
+        }
+        else
+        {
+            int start = Math.Max(0, EditorTextBox.SelectionStart - 1);
+            foundIdx = text.Length > 0 ? text.LastIndexOf(query, start, StringComparison.OrdinalIgnoreCase) : -1;
+            if (foundIdx < 0) foundIdx = text.LastIndexOf(query, text.Length - 1, StringComparison.OrdinalIgnoreCase);
+        }
+
+        if (foundIdx >= 0)
+        {
+            EditorTextBox.Focus();
+            EditorTextBox.Select(foundIdx, query.Length);
+        }
+        UpdateFindMatchCount();
+    }
+
+    private void OnReplaceRequested(object? sender, bool replaceAll)
+    {
+        if (_vm is null || !_vm.CanEditActiveContent || string.IsNullOrEmpty(_vm.FindQuery)) return;
+        var query = _vm.FindQuery;
+        var replacement = _vm.ReplaceText ?? string.Empty;
+        var text = EditorTextBox.Text ?? string.Empty;
+
+        if (replaceAll)
+        {
+            var updated = Regex.Replace(text, Regex.Escape(query), replacement.Replace("$", "$$"), RegexOptions.IgnoreCase);
+            if (!string.Equals(updated, text, StringComparison.Ordinal))
+            {
+                EditorTextBox.BeginChange();
+                try
+                {
+                    EditorTextBox.SelectAll();
+                    EditorTextBox.SelectedText = updated;
+                }
+                finally
+                {
+                    EditorTextBox.EndChange();
+                }
+            }
+        }
+        else
+        {
+            if (string.Equals(EditorTextBox.SelectedText, query, StringComparison.OrdinalIgnoreCase))
+            {
+                EditorTextBox.BeginChange();
+                try
+                {
+                    EditorTextBox.SelectedText = replacement;
+                }
+                finally
+                {
+                    EditorTextBox.EndChange();
+                }
+            }
+            OnFindNextRequested(sender, true);
+        }
+        UpdateFindMatchCount();
     }
 
     private async void AttachFileButton_OnClick(object sender, RoutedEventArgs e)

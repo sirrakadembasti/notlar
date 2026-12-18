@@ -25,6 +25,12 @@
         <KeyBinding Key="N" Modifiers="Control" Command="{Binding TriggerNewNoteShortcutCommand}"/>
         <KeyBinding Key="K" Modifiers="Control" Command="{Binding ToggleCommandPaletteCommand}"/>
         <KeyBinding Key="S" Modifiers="Control" Command="{Binding SaveActiveNoteCommand}"/>
+        <KeyBinding Key="D1" Modifiers="Control" Command="{Binding NavigateByShortcutCommand}" CommandParameter="1"/>
+        <KeyBinding Key="D2" Modifiers="Control" Command="{Binding NavigateByShortcutCommand}" CommandParameter="2"/>
+        <KeyBinding Key="D3" Modifiers="Control" Command="{Binding NavigateByShortcutCommand}" CommandParameter="3"/>
+        <KeyBinding Key="D4" Modifiers="Control" Command="{Binding NavigateByShortcutCommand}" CommandParameter="4"/>
+        <KeyBinding Key="D5" Modifiers="Control" Command="{Binding NavigateByShortcutCommand}" CommandParameter="5"/>
+        <KeyBinding Key="D6" Modifiers="Control" Command="{Binding NavigateByShortcutCommand}" CommandParameter="6"/>
         <KeyBinding Key="Escape" Command="{Binding HandleEscapeCommand}"/>
     </Window.InputBindings>
 
@@ -219,17 +225,31 @@
                                             Cursor="Hand"
                                             Margin="0,0,0,6">
                                         <Border Background="{DynamicResource GlassFillBrush}" CornerRadius="8" Padding="9,7">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                </Grid.ColumnDefinitions>
-                                                <StackPanel>
-                                                    <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                    <TextBlock Text="{Binding NoteTitle}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <StackPanel>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                        <TextBlock Text="{Binding NoteTitle}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"/>
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="1" Text="{Binding TimeBadgeText}" FontSize="11" Foreground="{DynamicResource AccentOrangeLightBrush}" VerticalAlignment="Center"/>
+                                                </Grid>
+                                                <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                                                    <Button Content="+15 dk Ertele"
+                                                            Style="{StaticResource GlassPillButtonStyle}"
+                                                            Command="{Binding DataContext.SnoozeReminderCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}"
+                                                            FontSize="10.5" Padding="7,2" Margin="0,0,5,0"/>
+                                                    <Button Content="+1 sa Ertele"
+                                                            Style="{StaticResource GlassPillButtonStyle}"
+                                                            Command="{Binding DataContext.SnoozeReminderHourCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}"
+                                                            FontSize="10.5" Padding="7,2"/>
                                                 </StackPanel>
-                                                <TextBlock Grid.Column="1" Text="{Binding TimeBadgeText}" FontSize="11" Foreground="{DynamicResource AccentOrangeLightBrush}" VerticalAlignment="Center"/>
-                                            </Grid>
+                                            </StackPanel>
                                         </Border>
                                     </Button>
                                 </DataTemplate>
