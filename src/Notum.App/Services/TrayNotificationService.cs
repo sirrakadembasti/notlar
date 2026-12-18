@@ -61,6 +61,21 @@ public sealed class TrayNotificationService : ITrayNotificationService
 
     private static Drawing.Icon CreateAppTrayIcon()
     {
+        try
+        {
+            var uri = new Uri("pack://application:,,,/Notum;component/Assets/notum.ico", UriKind.Absolute);
+            var streamInfo = System.Windows.Application.GetResourceStream(uri);
+            if (streamInfo is not null)
+            {
+                using var stream = streamInfo.Stream;
+                return new Drawing.Icon(stream);
+            }
+        }
+        catch
+        {
+            // Fall back to runtime-rendered icon if WPF resource stream is unavailable.
+        }
+
         using var bmp = new Drawing.Bitmap(32, 32);
         using (var g = Drawing.Graphics.FromImage(bmp))
         {

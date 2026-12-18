@@ -95,10 +95,24 @@
 
                         <!-- Top-Right Window & Utility Controls -->
                         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <!-- Dashboard Quick Lock -->
+                            <Button x:Name="QuickLockButton"
+                                    Style="{StaticResource GlassIconButtonStyle}"
+                                    Command="{Binding LockDashboardCommand}"
+                                    ToolTip="Dashboard'ı Kilitle"
+                                    Visibility="{Binding CanShowQuickLockButton, Converter={StaticResource BoolToVisibilityConverter}}"
+                                    Margin="0,0,4,0">
+                                <Path Data="{StaticResource IconLock}"
+                                      Stroke="{DynamicResource TextSecondaryBrush}"
+                                      StrokeThickness="1.7"
+                                      Width="14" Height="14" Stretch="Uniform"/>
+                            </Button>
+
                             <!-- Search (Ctrl+K) -->
                             <Button Style="{StaticResource GlassIconButtonStyle}"
                                     Command="{Binding ToggleCommandPaletteCommand}"
                                     ToolTip="Hızlı Arama (Ctrl + K)"
+                                    Visibility="{Binding IsDashboardLocked, Converter={StaticResource InverseBoolToVisibilityConverter}}"
                                     Margin="0,0,4,0">
                                 <Path Data="{StaticResource IconSearch}"
                                       Stroke="{DynamicResource TextSecondaryBrush}"
@@ -107,7 +121,8 @@
                             </Button>
 
                             <!-- Notification Bell -->
-                            <Grid Margin="0,0,10,0">
+                            <Grid Margin="0,0,10,0"
+                                  Visibility="{Binding IsDashboardLocked, Converter={StaticResource InverseBoolToVisibilityConverter}}">
                                 <Button x:Name="BellButton"
                                         Style="{StaticResource GlassIconButtonStyle}"
                                         Command="{Binding ToggleNotificationsCommand}"
@@ -160,7 +175,8 @@
                 </Border>
 
                 <!-- 2-Column Desktop Body (Fixed Left Sidebar + Main Workspace) -->
-                <Grid Grid.Row="1">
+                <Grid Grid.Row="1"
+                      Visibility="{Binding IsDashboardLocked, Converter={StaticResource InverseBoolToVisibilityConverter}}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="264"/>
                         <ColumnDefinition Width="*"/>
@@ -172,15 +188,106 @@
                                        Width="264"
                                        DataContext="{Binding Sidebar}"/>
 
-                    <!-- Column 1: Stats Header + Note Workspace -->
+                    <!-- Column 1: Compact Single-Row Top Header + Note Workspace -->
                     <Grid Grid.Column="1" Background="{DynamicResource BgCenterGlassBrush}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
 
-                        <views:StatsHeaderView Grid.Row="0"
-                                               DataContext="{Binding StatsHeader}"/>
+                        <Grid Grid.Row="0" Margin="22,12,22,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <views:StatsHeaderView Grid.Column="0"
+                                                   DataContext="{Binding StatsHeader}"
+                                                   VerticalAlignment="Center"/>
+
+                            <!-- Compact Workspace Quick Actions (Şablonlar, Seç & Kart/Önizleme Switcher) -->
+                            <StackPanel Grid.Column="1"
+                                        Orientation="Horizontal"
+                                        VerticalAlignment="Center"
+                                        Margin="8,0,0,0"
+                                        DataContext="{Binding Workspace}"
+                                        Visibility="{Binding DataContext.IsCalendarViewOpen, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBoolToVisibilityConverter}}">
+                                <Button Style="{StaticResource GlassPillButtonStyle}"
+                                        Command="{Binding RequestTemplatePickerCommand}"
+                                        ToolTip="Şablondan Yeni Not Oluştur"
+                                        Padding="9,5"
+                                        Margin="0,0,6,0">
+                                    <TextBlock Text="Şablonlar" FontSize="11.5"/>
+                                </Button>
+
+                                <Button Command="{Binding ToggleMultiSelectModeCommand}"
+                                        ToolTip="Toplu İşlem İçin Çoklu Seçim"
+                                        Padding="9,5"
+                                        Margin="0,0,8,0">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource GlassPillButtonStyle}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsMultiSelectMode}" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource AccentBlueBgBrush}"/>
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBlueBorderBrush}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                    <TextBlock Text="Seç" FontSize="11.5"/>
+                                </Button>
+
+                                <Border Background="{DynamicResource GlassFillBrush}"
+                                        BorderBrush="{DynamicResource DividerBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="9"
+                                        Padding="3">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Command="{Binding SwitchViewModeCommand}"
+                                                CommandParameter="Card"
+                                                ToolTip="Kart Görünümü"
+                                                Cursor="Hand"
+                                                Padding="7,5">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource GlassIconButtonStyle}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding ViewMode}" Value="Card">
+                                                            <Setter Property="Background" Value="{DynamicResource NavActiveBgBrush}"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource AccentBlueLightBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                            <Path Data="{StaticResource IconCardView}"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                  StrokeThickness="1.6"
+                                                  Width="14" Height="14" Stretch="Uniform"/>
+                                        </Button>
+
+                                        <Button Command="{Binding SwitchViewModeCommand}"
+                                                CommandParameter="SplitEditor"
+                                                ToolTip="Önizlemeli Görünüm (Liste + Editör)"
+                                                Cursor="Hand"
+                                                Padding="7,5">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource GlassIconButtonStyle}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding ViewMode}" Value="SplitEditor">
+                                                            <Setter Property="Background" Value="{DynamicResource NavActiveBgBrush}"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource AccentBlueLightBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                            <Path Data="{StaticResource IconSplitView}"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                  StrokeThickness="1.6"
+                                                  Width="14" Height="14" Stretch="Uniform"/>
+                                        </Button>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
 
                         <views:NoteListView x:Name="WorkspaceView"
                                             Grid.Row="1"
@@ -191,6 +298,106 @@
                                                   DataContext="{Binding CalendarAgenda}"
                                                   Visibility="{Binding DataContext.IsCalendarViewOpen, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibilityConverter}}"/>
                     </Grid>
+                </Grid>
+
+                <!-- App-Wide Dashboard Lock Screen Overlay -->
+                <Grid x:Name="DashboardLockOverlay"
+                      Grid.Row="1"
+                      Background="{DynamicResource BgCenterGlassBrush}"
+                      Visibility="{Binding IsDashboardLocked, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <Border Background="{DynamicResource BgSurfaceElevatedBrush}"
+                            BorderBrush="{DynamicResource AccentOrangeBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="16"
+                            Padding="30"
+                            Width="400"
+                            VerticalAlignment="Center"
+                            HorizontalAlignment="Center">
+                        <StackPanel>
+                            <Border Width="48" Height="48"
+                                    CornerRadius="14"
+                                    Background="{DynamicResource AccentOrangeBgBrush}"
+                                    BorderBrush="{DynamicResource AccentOrangeBorderBrush}"
+                                    BorderThickness="1"
+                                    HorizontalAlignment="Center"
+                                    Margin="0,0,0,14">
+                                <Path Data="{StaticResource IconLock}"
+                                      Stroke="{DynamicResource AccentOrangeLightBrush}"
+                                      StrokeThickness="1.8"
+                                      Width="22" Height="22" Stretch="Uniform"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+
+                            <TextBlock Text="Dashboard Kilitli"
+                                       FontSize="19" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       HorizontalAlignment="Center"/>
+                            <TextBlock Text="Not listeniz ve editör gizlilik koruması altındadır. Devam etmek için parolanızı girin."
+                                       FontSize="12.5"
+                                       LineHeight="18"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       TextWrapping="Wrap"
+                                       TextAlignment="Center"
+                                       Margin="0,8,0,14"/>
+
+                            <Border Background="{DynamicResource AccentBlueBgBrush}"
+                                    BorderBrush="{DynamicResource AccentBlueBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="10,7"
+                                    Margin="0,0,0,14"
+                                    Visibility="{Binding HasDashboardLockHint, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <TextBlock Text="{Binding DashboardLockHint, StringFormat='Hatırlatma Notu: {0}'}"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource AccentBlueLightBrush}"
+                                           TextWrapping="Wrap"
+                                           TextAlignment="Center"/>
+                            </Border>
+
+                            <TextBlock Text="Parola"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Margin="0,0,0,5"/>
+                            <PasswordBox x:Name="DashboardUnlockPasswordBox"
+                                         Background="{DynamicResource BgInputBrush}"
+                                         Foreground="{DynamicResource TextPrimaryBrush}"
+                                         CaretBrush="{DynamicResource AccentBlueLightBrush}"
+                                         BorderBrush="{DynamicResource BorderCardBrush}"
+                                         BorderThickness="1"
+                                         FontSize="13.5"
+                                         Padding="10,8"
+                                         KeyDown="DashboardUnlockPasswordBox_OnKeyDown"
+                                         Margin="0,0,0,8"/>
+
+                            <TextBlock Text="{Binding DashboardUnlockError}"
+                                       FontSize="11.5"
+                                       Foreground="{DynamicResource AccentRedLightBrush}"
+                                       TextWrapping="Wrap"
+                                       Visibility="{Binding DashboardUnlockError, Converter={StaticResource NullOrEmptyToVisibilityConverter}}"
+                                       Margin="0,0,0,10"/>
+
+                            <Button Content="Kilidi Aç"
+                                    Style="{StaticResource GradientPrimaryButtonStyle}"
+                                    Click="UnlockDashboard_OnClick"
+                                    HorizontalAlignment="Stretch"
+                                    Margin="0,6,0,0"
+                                    Padding="18,10"/>
+
+                            <Border Background="{DynamicResource AccentOrangeBgBrush}"
+                                    BorderBrush="{DynamicResource AccentOrangeBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="10,8"
+                                    Margin="0,14,0,0">
+                                <TextBlock Text="Bilgi: Dashboard parolanızı unutmanız durumunda parola kurtarma seçeneği yoktur; uygulamayı kaldırmanız gerekir ve tüm notlarınız kaybolur."
+                                           FontSize="11"
+                                           LineHeight="16"
+                                           Foreground="{DynamicResource AccentOrangeLightBrush}"
+                                           TextWrapping="Wrap"
+                                           TextAlignment="Center"/>
+                            </Border>
+                        </StackPanel>
+                    </Border>
                 </Grid>
             </Grid>
 

@@ -26,7 +26,7 @@ public interface INoteRepository
     Task<Note?> UpdateContentAsync(long id, string title, string content, long? notebookId);
     Task MoveToNotebookAsync(long noteId, long? notebookId);
     Task<Note> DuplicateAsync(long noteId);
-    Task LockNoteAsync(long id, string encryptedPayload, string salt, string hash);
+    Task LockNoteAsync(long id, string encryptedPayload, string salt, string hash, string? lockHint = null);
     Task UnlockNotePersistentlyAsync(long id, string plaintext);
     Task<Note?> UpdateLockedContentAsync(long id, string title, string encryptedPayload, string salt, string hash, long? notebookId);
     Task TogglePinAsync(long id);

@@ -8,8 +8,9 @@ public partial class PasswordDialog : Window
     private readonly bool _requireConfirmation;
 
     public string EnteredPassword { get; private set; } = string.Empty;
+    public string EnteredHint { get; private set; } = string.Empty;
 
-    public PasswordDialog(string title, bool requireConfirmation = false)
+    public PasswordDialog(string title, bool requireConfirmation = false, string? existingHint = null)
     {
         InitializeComponent();
         _requireConfirmation = requireConfirmation;
@@ -18,6 +19,17 @@ public partial class PasswordDialog : Window
             ? "Not içeriği AES-256 ile yerel olarak şifrelenecektir. Parolanızı unutmayın."
             : "Şifreli not içeriğini açmak için parolanızı girin.";
         ConfirmPanel.Visibility = requireConfirmation ? Visibility.Visible : Visibility.Collapsed;
+        HintInputPanel.Visibility = requireConfirmation ? Visibility.Visible : Visibility.Collapsed;
+
+        if (requireConfirmation)
+        {
+            HintInput.Text = existingHint ?? string.Empty;
+        }
+        else if (!string.IsNullOrWhiteSpace(existingHint))
+        {
+            ExistingHintText.Text = $"Hatırlatma Notu: {existingHint.Trim()}";
+            ExistingHintBanner.Visibility = Visibility.Visible;
+        }
 
         Loaded += (_, _) => PasswordInput.Focus();
     }
@@ -47,6 +59,7 @@ public partial class PasswordDialog : Window
         }
 
         EnteredPassword = pwd;
+        EnteredHint = _requireConfirmation ? (HintInput.Text?.Trim() ?? string.Empty) : string.Empty;
         DialogResult = true;
     }
 

@@ -70,39 +70,15 @@ public partial class NoteEditorView : UserControl
             _vm.FindNextRequested += OnFindNextRequested;
             _vm.ReplaceRequested += OnReplaceRequested;
             _vm.PropertyChanged += OnVmPropertyChanged;
-            RefreshMarkdownPreview();
         }
     }
 
     private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(NoteEditorViewModel.Content)
-            or nameof(NoteEditorViewModel.PreviewMode)
-            or nameof(NoteEditorViewModel.ShowMarkdownPreviewPane)
-            or nameof(NoteEditorViewModel.EditorFontSize)
-            or nameof(NoteEditorViewModel.IsNoteUnlockedInSession)
-            or nameof(NoteEditorViewModel.CurrentNote))
-        {
-            RefreshMarkdownPreview();
-        }
-        else if (e.PropertyName is nameof(NoteEditorViewModel.FindQuery))
+        if (e.PropertyName is nameof(NoteEditorViewModel.FindQuery))
         {
             UpdateFindMatchCount();
         }
-    }
-
-    private void RefreshMarkdownPreview()
-    {
-        if (_vm is null || !_vm.ShowMarkdownPreviewPane)
-        {
-            return;
-        }
-
-        MarkdownPreviewViewer.Document = MarkdownFlowDocumentRenderer.Render(
-            _vm.Content,
-            _vm.EditorFontSize,
-            path => _vm.ResolveAttachmentPath(path),
-            title => _vm.NavigateWikiLinkCommand.Execute(title));
     }
 
     private void OnRawSnippetInsertRequested(object? sender, string raw)

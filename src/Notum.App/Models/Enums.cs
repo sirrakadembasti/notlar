@@ -37,10 +37,3 @@ public enum AutoSaveState
     Saving,
     Error
 }
-
-public enum EditorPreviewMode
-{
-    Edit,
-    Split,
-    Preview
-}

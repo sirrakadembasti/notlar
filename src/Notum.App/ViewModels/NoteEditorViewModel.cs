@@ -61,8 +61,7 @@ public partial class NoteEditorViewModel : ObservableObject
     // Auto-save pending highlight for editor Save button
     [ObservableProperty] private bool _isSavePending;
 
-    // Faz 5: Preview Mode, Find/Replace, Vault Lock, WikiLinks/Backlinks
-    [ObservableProperty] private EditorPreviewMode _previewMode = EditorPreviewMode.Edit;
+    // Find/Replace, Vault Lock, WikiLinks/Backlinks
     [ObservableProperty] private bool _isFindReplaceOpen;
     [ObservableProperty] private bool _isReplaceVisible;
     [ObservableProperty] private string _findQuery = string.Empty;
@@ -70,6 +69,7 @@ public partial class NoteEditorViewModel : ObservableObject
     [ObservableProperty] private string _findMatchStatus = string.Empty;
     [ObservableProperty] private bool _isNoteLocked;
     [ObservableProperty] private bool _isNoteUnlockedInSession;
+    [ObservableProperty] private string _noteLockHint = string.Empty;
 
     private string? _sessionPassword;
 
@@ -87,12 +87,8 @@ public partial class NoteEditorViewModel : ObservableObject
     public bool HasReminders => Reminders.Count > 0;
     public bool IsEditable => !IsDeleted;
     public bool IsLockedAndSealed => IsNoteLocked && !IsNoteUnlockedInSession;
+    public bool HasNoteLockHint => IsLockedAndSealed && !string.IsNullOrWhiteSpace(NoteLockHint);
     public bool CanEditActiveContent => IsEditable && !IsLockedAndSealed;
-    public bool IsEditOnlyMode => HasNote && !IsLockedAndSealed && PreviewMode == EditorPreviewMode.Edit;
-    public bool IsSplitPreviewMode => HasNote && !IsLockedAndSealed && PreviewMode == EditorPreviewMode.Split;
-    public bool IsPreviewOnlyMode => HasNote && !IsLockedAndSealed && PreviewMode == EditorPreviewMode.Preview;
-    public bool ShowEditorBoxPane => IsEditOnlyMode || IsSplitPreviewMode;
-    public bool ShowMarkdownPreviewPane => IsSplitPreviewMode || IsPreviewOnlyMode;
     public bool ShowFormattingToolbar => HasNote && CanEditActiveContent;
     public bool HasOutgoingWikiLinks => OutgoingWikiLinks.Count > 0;
     public bool HasBacklinks => Backlinks.Count > 0;
@@ -103,6 +99,7 @@ public partial class NoteEditorViewModel : ObservableObject
     public Func<string, string, bool>? ConfirmAction { get; set; }
     public Action<string>? ShowWarningMessage { get; set; }
     public Func<string, bool, string?>? RequestPasswordInput { get; set; }
+    public Func<string, bool, string?, (string Password, string? Hint)?>? RequestPasswordWithHintInput { get; set; }
 
     public event EventHandler? NoteSaved;
     public event EventHandler? NoteRemoved;
@@ -148,17 +145,13 @@ public partial class NoteEditorViewModel : ObservableObject
 
     partial void OnIsNoteUnlockedInSessionChanged(bool value) => NotifyEditorStateFlags();
 
-    partial void OnPreviewModeChanged(EditorPreviewMode value) => NotifyEditorStateFlags();
+    partial void OnNoteLockHintChanged(string value) => OnPropertyChanged(nameof(HasNoteLockHint));
 
     private void NotifyEditorStateFlags()
     {
         OnPropertyChanged(nameof(IsLockedAndSealed));
+        OnPropertyChanged(nameof(HasNoteLockHint));
         OnPropertyChanged(nameof(CanEditActiveContent));
-        OnPropertyChanged(nameof(IsEditOnlyMode));
-        OnPropertyChanged(nameof(IsSplitPreviewMode));
-        OnPropertyChanged(nameof(IsPreviewOnlyMode));
-        OnPropertyChanged(nameof(ShowEditorBoxPane));
-        OnPropertyChanged(nameof(ShowMarkdownPreviewPane));
         OnPropertyChanged(nameof(ShowFormattingToolbar));
     }
 
@@ -223,6 +216,7 @@ public partial class NoteEditorViewModel : ObservableObject
                 IsArchived = false;
                 IsDeleted = false;
                 IsNoteLocked = false;
+                NoteLockHint = string.Empty;
                 Tags.Clear();
                 Attachments.Clear();
                 Reminders.Clear();
@@ -259,6 +253,7 @@ public partial class NoteEditorViewModel : ObservableObject
             CurrentNote = fresh;
             Title = IsDefaultPlaceholderTitle(fresh.Title) ? string.Empty : fresh.Title;
             IsNoteLocked = fresh.IsLocked;
+            NoteLockHint = fresh.IsLocked ? (fresh.LockHint ?? string.Empty) : string.Empty;
             Content = fresh.IsLocked ? string.Empty : fresh.Content;
             SelectedNotebook = fresh.NotebookId.HasValue
                 ? AvailableNotebooks.FirstOrDefault(n => n.Id == fresh.NotebookId.Value) ?? NoneNotebook
@@ -632,15 +627,6 @@ public partial class NoteEditorViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void SetPreviewMode(string modeName)
-    {
-        if (Enum.TryParse<EditorPreviewMode>(modeName, out var mode))
-        {
-            PreviewMode = mode;
-        }
-    }
-
-    [RelayCommand]
     public void OpenFind(bool showReplace = false)
     {
         if (CurrentNote is null || IsLockedAndSealed) return;
@@ -695,7 +681,9 @@ public partial class NoteEditorViewModel : ObservableObject
     public async Task UnlockSessionAsync()
     {
         if (CurrentNote is null || !IsNoteLocked) return;
-        var pwd = RequestPasswordInput?.Invoke($"\"{CurrentNote.Title}\" Kilidini Aç", false);
+        string? pwd = RequestPasswordWithHintInput is not null
+            ? RequestPasswordWithHintInput.Invoke($"\"{CurrentNote.Title}\" Kilidini Aç", false, CurrentNote.LockHint)?.Password
+            : RequestPasswordInput?.Invoke($"\"{CurrentNote.Title}\" Kilidini Aç", false);
         if (string.IsNullOrEmpty(pwd)) return;
 
         await UnlockWithPasswordAsync(pwd);
@@ -734,26 +722,38 @@ public partial class NoteEditorViewModel : ObservableObject
         if (CurrentNote is null || IsDeleted) return;
         if (!IsNoteLocked)
         {
-            var pwd = RequestPasswordInput?.Invoke($"\"{CurrentNote.Title}\" Notunu Şifrele", true);
-            if (string.IsNullOrWhiteSpace(pwd)) return;
-            await LockWithPasswordAsync(pwd);
+            if (RequestPasswordWithHintInput is not null)
+            {
+                var input = RequestPasswordWithHintInput.Invoke($"\"{CurrentNote.Title}\" Notunu Şifrele", true, null);
+                if (input is null || string.IsNullOrWhiteSpace(input.Value.Password)) return;
+                await LockWithPasswordAsync(input.Value.Password, input.Value.Hint);
+            }
+            else
+            {
+                var pwd = RequestPasswordInput?.Invoke($"\"{CurrentNote.Title}\" Notunu Şifrele", true);
+                if (string.IsNullOrWhiteSpace(pwd)) return;
+                await LockWithPasswordAsync(pwd);
+            }
         }
         else
         {
-            var pwd = _sessionPassword ?? RequestPasswordInput?.Invoke($"\"{CurrentNote.Title}\" Kalıcı Kilidi Kaldır", false);
+            var pwd = _sessionPassword
+                ?? (RequestPasswordWithHintInput is not null
+                    ? RequestPasswordWithHintInput.Invoke($"\"{CurrentNote.Title}\" Kalıcı Kilidi Kaldır", false, CurrentNote.LockHint)?.Password
+                    : RequestPasswordInput?.Invoke($"\"{CurrentNote.Title}\" Kalıcı Kilidi Kaldır", false));
             if (string.IsNullOrWhiteSpace(pwd)) return;
             await RemoveLockWithPasswordAsync(pwd);
         }
     }
 
-    public async Task LockWithPasswordAsync(string password)
+    public async Task LockWithPasswordAsync(string password, string? hint = null)
     {
         if (CurrentNote is null || IsDeleted || string.IsNullOrWhiteSpace(password)) return;
         await _autoSaveService.FlushAsync();
 
         var plaintext = IsNoteLocked && !IsNoteUnlockedInSession ? string.Empty : Content;
         var (payload, salt, hash) = NoteEncryptionService.Encrypt(plaintext, password);
-        await _noteRepo.LockNoteAsync(CurrentNote.Id, payload, salt, hash);
+        await _noteRepo.LockNoteAsync(CurrentNote.Id, payload, salt, hash, hint);
 
         var refreshed = await _noteRepo.GetByIdAsync(CurrentNote.Id);
         _sessionPassword = null;
@@ -762,6 +762,7 @@ public partial class NoteEditorViewModel : ObservableObject
         {
             if (refreshed is not null) CurrentNote = refreshed;
             IsNoteLocked = true;
+            NoteLockHint = refreshed?.LockHint ?? (hint?.Trim() ?? string.Empty);
             IsNoteUnlockedInSession = false;
             Content = string.Empty;
             RecalculateLiveMetrics(string.Empty);
@@ -805,6 +806,7 @@ public partial class NoteEditorViewModel : ObservableObject
         {
             if (refreshed is not null) CurrentNote = refreshed;
             IsNoteLocked = false;
+            NoteLockHint = string.Empty;
             IsNoteUnlockedInSession = false;
             Content = plaintext;
             RecalculateLiveMetrics(plaintext);

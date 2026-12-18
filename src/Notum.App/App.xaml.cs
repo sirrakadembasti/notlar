@@ -51,11 +51,13 @@ public partial class App : Application
         _trayService.NewNoteRequested += (_, _) =>
         {
             RestoreMainWindowFromTray(mainWindow);
+            if (_root.MainViewModel.IsDashboardLocked) return;
             _ = AppLogger.RunSafeAsync(() => _root.MainViewModel.CreateNewNoteAsync(), "Tray.NewNote");
         };
         _trayService.ReminderClicked += (_, noteId) =>
         {
             RestoreMainWindowFromTray(mainWindow);
+            if (_root.MainViewModel.IsDashboardLocked) return;
             _ = AppLogger.RunSafeAsync(() => _root.MainViewModel.OpenNoteByIdAsync(noteId), "Tray.OpenReminder");
         };
         _trayService.ExitRequested += (_, _) =>
@@ -86,10 +88,11 @@ public partial class App : Application
         mainWindow.Show();
     }
 
-    private static void RestoreMainWindowFromTray(MainWindow window)
+    private void RestoreMainWindowFromTray(MainWindow window)
     {
         window.Dispatcher.Invoke(() =>
         {
+            _root?.MainViewModel.OnRestoredFromTray();
             window.Show();
             if (window.WindowState == WindowState.Minimized)
             {

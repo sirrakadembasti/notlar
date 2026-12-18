@@ -9,11 +9,16 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Notum</AssemblyName>
     <RootNamespace>Notum.App</RootNamespace>
+    <ApplicationIcon>Assets\notum.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\notum.ico" />
   </ItemGroup>
 
   <ItemGroup>

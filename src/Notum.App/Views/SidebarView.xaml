@@ -390,17 +390,17 @@
                 </StackPanel>
             </ScrollViewer>
 
-            <!-- Row 2: Pinned Bottom Actions (Ayarlar + Yedekle / Dışa Aktar + .NET 9 Footer) -->
+            <!-- Row 2: Pinned Bottom Actions (Ayarlar + .NET 9 Footer) -->
             <StackPanel x:Name="SidebarBottomActions" Grid.Row="2" Margin="0,6,0,0">
                 <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="4,0,4,6"/>
 
                 <Button Command="{Binding OpenSettingsCommand}"
                         Cursor="Hand"
                         HorizontalContentAlignment="Left"
-                        Margin="0,0,0,6">
+                        Margin="0,0,0,8">
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
-                            <Border x:Name="SetBd" Background="Transparent" CornerRadius="9" Padding="8,5.5">
+                            <Border x:Name="SetBd" Background="Transparent" CornerRadius="9" Padding="8,6.5">
                                 <StackPanel Orientation="Horizontal">
                                     <Path Data="{StaticResource IconSettings}"
                                           Stroke="{DynamicResource TextSecondaryBrush}"
@@ -417,25 +417,6 @@
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
                     </Button.Template>
-                </Button>
-
-                <Button Style="{StaticResource GradientPrimaryButtonStyle}"
-                        Command="{Binding RequestExportCommand}"
-                        Padding="12,8.5"
-                        Margin="0,0,0,8">
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                        <Path Data="{StaticResource IconExport}"
-                              Stroke="{DynamicResource AccentForegroundBrush}"
-                              StrokeThickness="1.8"
-                              Width="13" Height="13" Stretch="Uniform"
-                              Margin="0,0,7,0"/>
-                        <TextBlock Text="Yedekle / Dışa Aktar" FontSize="12.5"/>
-                        <Path Data="{StaticResource IconArrowRight}"
-                              Stroke="{DynamicResource AccentForegroundBrush}"
-                              StrokeThickness="1.8"
-                              Width="12" Height="12" Stretch="Uniform"
-                              Margin="7,0,0,0"/>
-                    </StackPanel>
                 </Button>
 
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">

@@ -27,12 +27,20 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private bool _initialSettingsApplied;
     private int _notesQueryVersion;
     private bool _disposed;
+    private string _dashboardLockSalt = string.Empty;
+    private string _dashboardLockHash = string.Empty;
 
     [ObservableProperty] private bool _isCommandPaletteOpen;
     [ObservableProperty] private bool _isNotificationsOpen;
     [ObservableProperty] private bool _isCalendarViewOpen;
     [ObservableProperty] private int _dueNotificationCount;
-    [ObservableProperty] private bool _minimizeToTray;
+    [ObservableProperty] private bool _minimizeToTray = true;
+    [ObservableProperty] private bool _isDashboardLockEnabled;
+    [ObservableProperty] private bool _isDashboardLocked;
+    [ObservableProperty] private bool _dashboardLockOnStartup = true;
+    [ObservableProperty] private bool _dashboardLockOnTrayRestore = true;
+    [ObservableProperty] private string _dashboardUnlockError = string.Empty;
+    [ObservableProperty] private string _dashboardLockHint = string.Empty;
 
     public SidebarViewModel Sidebar { get; }
     public StatsHeaderViewModel StatsHeader { get; }
@@ -53,6 +61,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public bool HasDueNotifications => DueNotificationCount > 0;
     public bool HasUpcomingReminders => UpcomingReminders.Count > 0;
     public bool HasPendingAutoSave => _autoSaveService.HasPending;
+    public bool CanShowQuickLockButton => IsDashboardLockEnabled && !IsDashboardLocked;
+    public bool HasDashboardLockHint => !string.IsNullOrWhiteSpace(DashboardLockHint);
 
     private Func<string, string, bool>? _confirmAction;
     public Func<string, string, bool>? ConfirmAction
@@ -82,6 +92,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public Func<Note, Task<(bool Confirmed, string Title, DateTime RemindAt, string Recurrence)>>? ShowReminderDialog { get; set; }
     public Func<Task>? ShowExportDialog { get; set; }
     public Func<Task>? ShowSettingsDialog { get; set; }
+    public Func<int, Task>? ShowSettingsDialogWithTab { get; set; }
     public Func<Task<NoteTemplate?>>? ShowTemplatePickerDialog { get; set; }
     public Func<string?>? ShowBulkExportSavePath { get; set; }
     public Action? FocusEditorTitleRequested { get; set; }
@@ -157,6 +168,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 Workspace.IsEditorOpen = false;
                 Workspace.SelectedNote = null;
             }
+            if (args.Filter == NavigationFilter.Notebook && !string.IsNullOrWhiteSpace(Workspace.ActiveTagFilter))
+            {
+                Workspace.ActiveTagFilter = null;
+                Sidebar.ActiveTagFilter = string.Empty;
+            }
             Workspace.IsArchiveView = args.Filter == NavigationFilter.ArchiveTrash;
             StatsHeader.UpdateHeader(args.Filter, args.Notebook);
             await RefreshNotesListAsync();
@@ -196,11 +212,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
         Sidebar.ExportRequested += (_, _) => RunEventAsync(async () =>
         {
             await _autoSaveService.FlushAsync();
-            if (ShowExportDialog is not null) await ShowExportDialog();
+            if (ShowSettingsDialogWithTab is not null) await ShowSettingsDialogWithTab(4);
+            else if (ShowExportDialog is not null) await ShowExportDialog();
         }, "Sidebar.ExportRequested");
         Sidebar.OpenSettingsRequested += (_, _) => RunEventAsync(async () =>
         {
-            if (ShowSettingsDialog is not null) await ShowSettingsDialog();
+            if (ShowSettingsDialogWithTab is not null) await ShowSettingsDialogWithTab(0);
+            else if (ShowSettingsDialog is not null) await ShowSettingsDialog();
         }, "Sidebar.OpenSettingsRequested");
         Sidebar.NoteDroppedOnNotebookRequested += (_, args) => RunEventAsync(async () =>
         {
@@ -357,6 +375,59 @@ public partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HasDueNotifications));
     }
 
+    partial void OnIsDashboardLockEnabledChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanShowQuickLockButton));
+    }
+
+    partial void OnIsDashboardLockedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanShowQuickLockButton));
+    }
+
+    partial void OnDashboardLockHintChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasDashboardLockHint));
+    }
+
+    [RelayCommand]
+    public void LockDashboard()
+    {
+        if (!IsDashboardLockEnabled) return;
+        IsCommandPaletteOpen = false;
+        IsNotificationsOpen = false;
+        DashboardUnlockError = string.Empty;
+        IsDashboardLocked = true;
+    }
+
+    public bool TryUnlockDashboard(string? password)
+    {
+        if (!IsDashboardLockEnabled)
+        {
+            DashboardUnlockError = string.Empty;
+            IsDashboardLocked = false;
+            return true;
+        }
+
+        if (NoteEncryptionService.VerifyPassword(_dashboardLockSalt, _dashboardLockHash, password))
+        {
+            DashboardUnlockError = string.Empty;
+            IsDashboardLocked = false;
+            return true;
+        }
+
+        DashboardUnlockError = "Parola hatalı. Lütfen tekrar deneyin.";
+        return false;
+    }
+
+    public void OnRestoredFromTray()
+    {
+        if (IsDashboardLockEnabled && DashboardLockOnTrayRestore)
+        {
+            LockDashboard();
+        }
+    }
+
     public async Task InitializeAsync()
     {
         await LoadSettingsAsync();
@@ -393,7 +464,24 @@ public partial class MainViewModel : ObservableObject, IDisposable
             _attachmentService.UpdateMaxFileSizeMb(maxMb);
         }
 
-        MinimizeToTray = string.Equals(all.GetValueOrDefault("MinimizeToTray", "false"), "true", StringComparison.OrdinalIgnoreCase);
+        MinimizeToTray = string.Equals(all.GetValueOrDefault("MinimizeToTray", "true"), "true", StringComparison.OrdinalIgnoreCase);
+
+        _dashboardLockSalt = all.GetValueOrDefault("DashboardLockSalt", string.Empty);
+        _dashboardLockHash = all.GetValueOrDefault("DashboardLockHash", string.Empty);
+        IsDashboardLockEnabled = string.Equals(all.GetValueOrDefault("DashboardLockEnabled", "false"), "true", StringComparison.OrdinalIgnoreCase)
+                                 && !string.IsNullOrWhiteSpace(_dashboardLockSalt)
+                                 && !string.IsNullOrWhiteSpace(_dashboardLockHash);
+        DashboardLockOnStartup = string.Equals(all.GetValueOrDefault("DashboardLockOnStartup", "true"), "true", StringComparison.OrdinalIgnoreCase);
+        DashboardLockOnTrayRestore = string.Equals(all.GetValueOrDefault("DashboardLockOnTrayRestore", "true"), "true", StringComparison.OrdinalIgnoreCase);
+        DashboardLockHint = IsDashboardLockEnabled
+            ? all.GetValueOrDefault("DashboardLockHint", string.Empty).Trim()
+            : string.Empty;
+
+        if (!IsDashboardLockEnabled)
+        {
+            IsDashboardLocked = false;
+            DashboardUnlockError = string.Empty;
+        }
 
         if (!_initialSettingsApplied)
         {
@@ -404,6 +492,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
             if (Enum.TryParse<NoteSortOption>(all.GetValueOrDefault("DefaultSortOption", "LastModifiedDesc"), out var defaultSort))
             {
                 StatsHeader.SetSortOption(defaultSort);
+            }
+            if (IsDashboardLockEnabled && DashboardLockOnStartup)
+            {
+                IsDashboardLocked = true;
             }
         }
 
@@ -435,6 +527,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 Sidebar.ActiveFilter = NavigationFilter.AllNotes;
                 StatsHeader.UpdateHeader(NavigationFilter.AllNotes, null);
                 filterReset = true;
+            }
+            else if (Sidebar.SelectedNotebook.Id == 0)
+            {
+                Sidebar.SelectedNotebook = NoteEditorViewModel.NoneNotebook;
+                StatsHeader.UpdateHeader(NavigationFilter.Notebook, NoteEditorViewModel.NoneNotebook);
             }
             else
             {
@@ -506,7 +603,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         await _autoSaveService.FlushAsync();
         IsCalendarViewOpen = false;
 
-        long? nbId = Sidebar.ActiveFilter == NavigationFilter.Notebook ? Sidebar.SelectedNotebook?.Id : null;
+        long? nbId = Sidebar.ActiveFilter == NavigationFilter.Notebook && Sidebar.SelectedNotebook?.Id > 0
+            ? Sidebar.SelectedNotebook.Id
+            : null;
         if (Sidebar.ActiveFilter is NavigationFilter.ArchiveTrash or NavigationFilter.WithReminders or NavigationFilter.Calendar)
         {
             Sidebar.ActiveFilter = NavigationFilter.AllNotes;
@@ -575,7 +674,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         await _autoSaveService.FlushAsync();
         IsCalendarViewOpen = false;
 
-        long? nbId = Sidebar.ActiveFilter == NavigationFilter.Notebook ? Sidebar.SelectedNotebook?.Id : null;
+        long? nbId = Sidebar.ActiveFilter == NavigationFilter.Notebook && Sidebar.SelectedNotebook?.Id > 0
+            ? Sidebar.SelectedNotebook.Id
+            : null;
         if (Sidebar.ActiveFilter is NavigationFilter.ArchiveTrash or NavigationFilter.WithReminders or NavigationFilter.Calendar)
         {
             Sidebar.ActiveFilter = NavigationFilter.AllNotes;
@@ -637,6 +738,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public async Task ToggleCommandPaletteAsync()
     {
+        if (IsDashboardLocked) return;
         IsNotificationsOpen = false;
         if (IsCommandPaletteOpen)
         {
@@ -650,13 +752,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public async Task SaveActiveNoteAsync()
     {
-        if (Workspace.Editor.CurrentNote is null) return;
+        if (IsDashboardLocked || Workspace.Editor.CurrentNote is null) return;
         await Workspace.Editor.SaveNowAsync();
     }
 
     [RelayCommand]
     private async Task ToggleNotificationsAsync()
     {
+        if (IsDashboardLocked) return;
         await RefreshNotificationsAsync();
         IsNotificationsOpen = !IsNotificationsOpen;
     }
@@ -664,6 +767,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task OpenNotificationNoteAsync(long noteId)
     {
+        if (IsDashboardLocked) return;
         IsNotificationsOpen = false;
         await OpenNoteByIdAsync(noteId);
     }
@@ -671,6 +775,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task HandleEscapeAsync()
     {
+        if (IsDashboardLocked) return;
         if (IsCommandPaletteOpen)
         {
             IsCommandPaletteOpen = false;
@@ -688,7 +793,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task TriggerNewNoteShortcutAsync()
     {
-        if (IsCommandPaletteOpen) return;
+        if (IsDashboardLocked || IsCommandPaletteOpen) return;
         IsNotificationsOpen = false;
         await CreateNewNoteAsync();
     }
@@ -786,6 +891,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public void NavigateByShortcut(string slot)
     {
+        if (IsDashboardLocked) return;
         IsCommandPaletteOpen = false;
         IsNotificationsOpen = false;
         switch (slot)
@@ -816,7 +922,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         await _autoSaveService.FlushAsync();
         IsCalendarViewOpen = false;
 
-        long? nbId = Sidebar.ActiveFilter == NavigationFilter.Notebook ? Sidebar.SelectedNotebook?.Id : null;
+        long? nbId = Sidebar.ActiveFilter == NavigationFilter.Notebook && Sidebar.SelectedNotebook?.Id > 0
+            ? Sidebar.SelectedNotebook.Id
+            : null;
         if (Sidebar.ActiveFilter is NavigationFilter.ArchiveTrash or NavigationFilter.WithReminders or NavigationFilter.Calendar)
         {
             Sidebar.ActiveFilter = NavigationFilter.AllNotes;
@@ -968,7 +1076,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 await OpenCalendarDateAsync(DateTime.Today);
                 break;
             case "open-export":
-                if (ShowExportDialog is not null) await ShowExportDialog();
+                if (ShowSettingsDialogWithTab is not null) await ShowSettingsDialogWithTab(4);
+                else if (ShowExportDialog is not null) await ShowExportDialog();
                 break;
             case "backup-zip":
                 if (_backupService is not null)
@@ -981,7 +1090,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 }
                 break;
             case "open-settings":
-                if (ShowSettingsDialog is not null) await ShowSettingsDialog();
+                if (ShowSettingsDialogWithTab is not null) await ShowSettingsDialogWithTab(0);
+                else if (ShowSettingsDialog is not null) await ShowSettingsDialog();
                 break;
             case "toggle-theme":
                 await CycleNextThemeAsync();

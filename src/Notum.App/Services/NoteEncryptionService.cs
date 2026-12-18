@@ -38,6 +38,15 @@ public static class NoteEncryptionService
         return (Prefix + Convert.ToBase64String(combined), Convert.ToBase64String(salt), Convert.ToBase64String(verifier));
     }
 
+    public static (string SaltBase64, string HashBase64) CreatePasswordHash(string password)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(password);
+        byte[] salt = RandomNumberGenerator.GetBytes(SaltSize);
+        byte[] key = DeriveKey(password, salt);
+        byte[] verifier = SHA256.HashData(key);
+        return (Convert.ToBase64String(salt), Convert.ToBase64String(verifier));
+    }
+
     public static bool VerifyPassword(string? saltBase64, string? hashBase64, string? password)
     {
         if (string.IsNullOrEmpty(saltBase64) || string.IsNullOrEmpty(hashBase64) || string.IsNullOrEmpty(password))

@@ -29,6 +29,8 @@ public partial class NoteWorkspaceViewModel : ObservableObject
 
     public int BulkSelectedCount => SelectedNoteIds.Count;
     public bool HasBulkSelection => SelectedNoteIds.Count > 0;
+    public bool AreAllNotesBulkSelected => Notes.Count > 0 && Notes.All(n => SelectedNoteIds.Contains(n.Id));
+    public string SelectAllBulkButtonText => AreAllNotesBulkSelected ? "Seçimi Kaldır" : "Tümünü Seç";
     public string BulkSelectionLabel => $"{SelectedNoteIds.Count} not seçildi";
 
     public bool ShowListOnly => !IsEditorOpen && ViewMode != WorkspaceViewMode.SplitEditor;
@@ -39,6 +41,7 @@ public partial class NoteWorkspaceViewModel : ObservableObject
     public bool ShowQuickAddBar => ShowListOnly || ShowSplitView;
     public bool IsCardGridMode => ViewMode == WorkspaceViewMode.Card;
     public bool HasActiveTagFilter => !string.IsNullOrWhiteSpace(ActiveTagFilter);
+    public bool ShowContextualBar => HasActiveTagFilter || IsArchiveView;
     public bool HasNotes => Notes.Count > 0;
     public bool IsTrashTab => ArchiveSubFilter == ArchiveSubFilter.Trash;
 
@@ -102,6 +105,12 @@ public partial class NoteWorkspaceViewModel : ObservableObject
     partial void OnActiveTagFilterChanged(string? value)
     {
         OnPropertyChanged(nameof(HasActiveTagFilter));
+        OnPropertyChanged(nameof(ShowContextualBar));
+    }
+
+    partial void OnIsArchiveViewChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowContextualBar));
     }
 
     partial void OnArchiveSubFilterChanged(ArchiveSubFilter value)
@@ -174,6 +183,19 @@ public partial class NoteWorkspaceViewModel : ObservableObject
         int pinned = Notes.Count(n => n.IsPinned);
         StatusSummaryText = $"{Notes.Count} not • {pinned} sabitlenen";
         OnPropertyChanged(nameof(HasNotes));
+
+        if (SelectedNoteIds.Count > 0)
+        {
+            var validIds = Notes.Select(n => n.Id).ToHashSet();
+            for (int i = SelectedNoteIds.Count - 1; i >= 0; i--)
+            {
+                if (!validIds.Contains(SelectedNoteIds[i]))
+                {
+                    SelectedNoteIds.RemoveAt(i);
+                }
+            }
+        }
+        NotifyBulkSelectionChanged();
     }
 
     private static bool AreNoteListFieldsEqual(Note a, Note b)
@@ -354,10 +376,17 @@ public partial class NoteWorkspaceViewModel : ObservableObject
     [RelayCommand]
     public void SelectAllNotesForBulk()
     {
-        SelectedNoteIds.Clear();
-        foreach (var n in Notes)
+        if (AreAllNotesBulkSelected)
         {
-            SelectedNoteIds.Add(n.Id);
+            SelectedNoteIds.Clear();
+        }
+        else
+        {
+            SelectedNoteIds.Clear();
+            foreach (var n in Notes)
+            {
+                SelectedNoteIds.Add(n.Id);
+            }
         }
         NotifyBulkSelectionChanged();
     }
@@ -409,13 +438,17 @@ public partial class NoteWorkspaceViewModel : ObservableObject
 
     public void UpdateBulkNotebooks(IEnumerable<Notebook> notebooks)
     {
+        var prevBulkTargetId = BulkTargetNotebook?.Id;
+
         AvailableNotebooks.Clear();
         AvailableNotebooks.Add(NoteEditorViewModel.NoneNotebook);
         foreach (var nb in notebooks)
         {
             AvailableNotebooks.Add(nb);
         }
-        BulkTargetNotebook ??= AvailableNotebooks[0];
+        BulkTargetNotebook = prevBulkTargetId.HasValue
+            ? AvailableNotebooks.FirstOrDefault(n => n.Id == prevBulkTargetId.Value) ?? AvailableNotebooks[0]
+            : AvailableNotebooks[0];
     }
 
     public void ExitMultiSelectMode()
@@ -428,6 +461,8 @@ public partial class NoteWorkspaceViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(BulkSelectedCount));
         OnPropertyChanged(nameof(HasBulkSelection));
+        OnPropertyChanged(nameof(AreAllNotesBulkSelected));
+        OnPropertyChanged(nameof(SelectAllBulkButtonText));
         OnPropertyChanged(nameof(BulkSelectionLabel));
     }
 }

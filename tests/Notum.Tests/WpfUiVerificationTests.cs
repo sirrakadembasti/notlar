@@ -221,11 +221,11 @@ public class WpfUiVerificationTests : IDisposable
             nbTextBlock = FindVisualChildren<TextBlock>(nbPresenter).FirstOrDefault();
             Assert.Equal("İş", nbTextBlock?.Text);
 
-            // Verify F1 Markdown preview switcher (Yaz / Böl / Oku) and manual Kaydet button in NoteEditorView
+            // Verify Yaz/Böl/Oku preview mode switcher is removed while manual Kaydet button remains in NoteEditorView
             var editorButtons = FindVisualChildren<TextBlock>(editorView).Select(t => t.Text).ToList();
-            Assert.Contains("Yaz", editorButtons);
-            Assert.Contains("Böl", editorButtons);
-            Assert.Contains("Oku", editorButtons);
+            Assert.DoesNotContain("Yaz", editorButtons);
+            Assert.DoesNotContain("Böl", editorButtons);
+            Assert.DoesNotContain("Oku", editorButtons);
             Assert.Contains("Kaydet", editorButtons);
             Assert.DoesNotContain("Otomatik kayıt (10 sn)", editorButtons);
 
@@ -339,13 +339,6 @@ public class WpfUiVerificationTests : IDisposable
             hostWindow.Show();
             listView.UpdateLayout();
 
-            // Only 2 view mode buttons exist (Kart Görünümü + Önizlemeli Görünüm; no Liste Görünümü)
-            var viewButtons = FindVisualChildren<Button>(listView)
-                .Where(b => Equals(b.Command, vm.Workspace.SwitchViewModeCommand))
-                .ToList();
-            Assert.Equal(2, viewButtons.Count);
-            Assert.DoesNotContain(viewButtons, b => Equals(b.CommandParameter, "List"));
-
             // 1) Startup defaults to SplitEditor: left list <= 315px and right editor <= 52% of workAreaWidth
             Assert.True(vm.Workspace.ShowSplitView);
             var splitModeCards = FindVisualChildren<NoteCard>(listView).Where(c => c.IsVisible).ToList();
@@ -436,23 +429,30 @@ public class WpfUiVerificationTests : IDisposable
             Assert.Contains("Takvim & Ajanda", sidebarTexts);
             Assert.DoesNotContain("TAKVİM AJANDA", sidebarTexts);
 
+            // Verify only 2 view mode buttons exist on MainWindow compact single-row header
+            var viewButtons = FindVisualChildren<Button>(window)
+                .Where(b => Equals(b.Command, vm.Workspace.SwitchViewModeCommand))
+                .ToList();
+            Assert.Equal(2, viewButtons.Count);
+            Assert.DoesNotContain(viewButtons, b => Equals(b.CommandParameter, "List"));
+
             // Verify Shortcuts
             await vm.ToggleCommandPaletteCommand.ExecuteAsync(null);
             Assert.True(vm.IsCommandPaletteOpen);
             await vm.HandleEscapeCommand.ExecuteAsync(null);
             Assert.False(vm.IsCommandPaletteOpen);
 
-            // Verify SettingsDialog all 4 tabs build & bind cleanly (including ActiveTheme badge on tab 1)
+            // Verify SettingsDialog all 6 tabs build & bind cleanly (including Yedekle/Dışa Aktar & Güvenlik tabs)
             var settingsVm = new SettingsViewModel(
                 setRepo, vm.ThemeRepository, vm.NotebookRepository, vm.TagRepository,
                 _factory.DatabasePath, () => Task.CompletedTask);
             var settingsDlg = new SettingsDialog(settingsVm);
             await settingsVm.InitializeAsync();
-            for (int tabIndex = 0; tabIndex < 4; tabIndex++)
+            for (int tabIndex = 0; tabIndex < 6; tabIndex++)
             {
                 settingsVm.SelectedTabIndex = tabIndex;
-                settingsDlg.Measure(new Size(780, 580));
-                settingsDlg.Arrange(new Rect(0, 0, 780, 580));
+                settingsDlg.Measure(new Size(880, 620));
+                settingsDlg.Arrange(new Rect(0, 0, 880, 620));
                 settingsDlg.UpdateLayout();
             }
 
@@ -870,20 +870,23 @@ public class WpfUiVerificationTests : IDisposable
             {
                 ThemeService.ApplyTheme(theme);
 
-                // Exercise SplitEditor, Bulk Select Bar, Card, Markdown Split/Preview, Calendar & Command Palette
+                // Exercise SplitEditor, Bulk Select Bar, Folder Filter, Card, Calendar, Dashboard Lock Overlay & Command Palette
                 await vm.Workspace.SwitchViewModeCommand.ExecuteAsync("SplitEditor");
                 vm.Workspace.ToggleMultiSelectModeCommand.Execute(null);
                 vm.Workspace.SelectAllNotesForBulkCommand.Execute(null);
                 window.UpdateLayout();
+                vm.Workspace.SelectAllNotesForBulkCommand.Execute(null);
+                window.UpdateLayout();
                 vm.Workspace.ToggleMultiSelectModeCommand.Execute(null);
 
-                vm.Workspace.Editor.SetPreviewModeCommand.Execute("Split");
-                window.UpdateLayout();
-                vm.Workspace.Editor.SetPreviewModeCommand.Execute("Preview");
-                window.UpdateLayout();
-                vm.Workspace.Editor.SetPreviewModeCommand.Execute("Edit");
-
                 await vm.Workspace.SwitchViewModeCommand.ExecuteAsync("Card");
+                window.UpdateLayout();
+
+                vm.IsDashboardLockEnabled = true;
+                vm.LockDashboard();
+                window.UpdateLayout();
+                vm.IsDashboardLocked = false;
+                vm.IsDashboardLockEnabled = false;
                 window.UpdateLayout();
 
                 await vm.OpenCalendarDateAsync(DateTime.Today);
@@ -896,15 +899,17 @@ public class WpfUiVerificationTests : IDisposable
                 window.UpdateLayout();
                 vm.CommandPalette.CloseCommand.Execute(null);
 
-                // Exercise all 7 dialogs (including all 4 SettingsDialog tabs)
-                var settingsVm = new SettingsViewModel(setRepo, themeRepo, nbRepo, tagRepo, _factory.DatabasePath, () => Task.CompletedTask, backupService);
+                // Exercise all dialogs (including all 6 SettingsDialog tabs)
+                var settingsVm = new SettingsViewModel(
+                    setRepo, themeRepo, nbRepo, tagRepo, _factory.DatabasePath,
+                    () => Task.CompletedTask, backupService, expService, mdImport, vm.Workspace.Notes.FirstOrDefault());
                 var settingsDlg = new SettingsDialog(settingsVm);
                 await settingsVm.InitializeAsync();
-                for (int tab = 0; tab < 4; tab++)
+                for (int tab = 0; tab < 6; tab++)
                 {
                     settingsVm.SelectedTabIndex = tab;
-                    settingsDlg.Measure(new Size(780, 580));
-                    settingsDlg.Arrange(new Rect(0, 0, 780, 580));
+                    settingsDlg.Measure(new Size(880, 620));
+                    settingsDlg.Arrange(new Rect(0, 0, 880, 620));
                     settingsDlg.UpdateLayout();
                 }
 

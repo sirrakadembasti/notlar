@@ -450,16 +450,6 @@ public class Faz5WpfUiTests : IDisposable
             editorView.Arrange(new Rect(0, 0, 840, 680));
             editorView.UpdateLayout();
 
-            // Verify F1 Split & Preview modes render FlowDocument cleanly
-            vm.Workspace.Editor.SetPreviewModeCommand.Execute("Split");
-            editorView.UpdateLayout();
-            var previewViewer = Assert.IsType<FlowDocumentScrollViewer>(editorView.FindName("MarkdownPreviewViewer"));
-            Assert.NotNull(previewViewer.Document);
-            Assert.True(previewViewer.Document.Blocks.Count >= 3);
-
-            vm.Workspace.Editor.SetPreviewModeCommand.Execute("Preview");
-            editorView.UpdateLayout();
-
             // Verify Find/Replace bar & Privacy Vault lock overlay bind with 0 errors
             vm.Workspace.Editor.OpenFind(true);
             editorView.UpdateLayout();

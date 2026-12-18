@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.IO;
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -22,7 +23,14 @@ public partial class SettingsViewModel : ObservableObject
     private readonly INotebookRepository _notebookRepo;
     private readonly ITagRepository _tagRepo;
     private readonly IBackupService? _backupService;
+    private readonly IExportService? _exportService;
+    private readonly IMarkdownImportService? _markdownImportService;
+    private readonly Note? _selectedNoteForExport;
+    private readonly Action? _onDashboardLockNowRequested;
     private readonly Func<Task> _onAppDataChanged;
+
+    private string _dashboardLockSalt = string.Empty;
+    private string _dashboardLockHash = string.Empty;
 
     public string DatabasePath { get; }
 
@@ -30,17 +38,30 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private bool _isErrorMessage;
 
-    // Tab 1: General & Editor & Backup/Tray
+    // Tab 1: General & Editor & Tray
     [ObservableProperty] private double _editorFontSize = 14;
     [ObservableProperty] private string _selectedFontFamily = "Segoe UI Variable";
     [ObservableProperty] private int _autoSaveSeconds = 10;
     [ObservableProperty] private int _maxAttachmentSizeMb = 3;
-    [ObservableProperty] private bool _minimizeToTray;
+    [ObservableProperty] private bool _minimizeToTray = true;
+    [ObservableProperty] private ViewModeOptionItem _selectedDefaultViewMode;
+    [ObservableProperty] private SortOptionItem _selectedDefaultSort;
+
+    // Tab 5: Backup & Export (Yedekle / Dışa Aktar)
     [ObservableProperty] private bool _autoBackupEnabled;
     [ObservableProperty] private int _autoBackupIntervalHours = 24;
     [ObservableProperty] private string _autoBackupFolder = string.Empty;
-    [ObservableProperty] private ViewModeOptionItem _selectedDefaultViewMode;
-    [ObservableProperty] private SortOptionItem _selectedDefaultSort;
+    [ObservableProperty] private bool _exportScopeAll = true;
+    [ObservableProperty] private bool _exportScopeSelected;
+
+    // Tab 6: Security (Güvenlik - Dashboard Kilidi)
+    [ObservableProperty] private bool _isDashboardLockEnabled;
+    [ObservableProperty] private bool _dashboardLockOnStartup = true;
+    [ObservableProperty] private bool _dashboardLockOnTrayRestore = true;
+    [ObservableProperty] private string _dashboardLockHint = string.Empty;
+
+    public bool HasSelectedNoteForExport => _selectedNoteForExport is not null;
+    public string DashboardLockStatusText => IsDashboardLockEnabled ? "Dashboard Kilidi Aktif" : "Dashboard Kilidi Devre Dışı";
 
     public IReadOnlyList<string> AvailableFontFamilies { get; } =
     [
@@ -107,6 +128,11 @@ public partial class SettingsViewModel : ObservableObject
 
     public Func<string, string, bool>? ConfirmAction { get; set; }
     public Func<string?>? BrowseBackupFolderAction { get; set; }
+    public Func<string, string, string?>? PickSaveFileAction { get; set; }
+    public Func<string, bool, string[]?>? PickOpenFileAction { get; set; }
+    public Func<string, string?>? PickOpenFolderAction { get; set; }
+
+    public event EventHandler? CloseDialogRequested;
 
     public SettingsViewModel(
         ISettingsRepository settingsRepo,
@@ -115,7 +141,11 @@ public partial class SettingsViewModel : ObservableObject
         ITagRepository tagRepo,
         string databasePath,
         Func<Task> onAppDataChanged,
-        IBackupService? backupService = null)
+        IBackupService? backupService = null,
+        IExportService? exportService = null,
+        IMarkdownImportService? markdownImportService = null,
+        Note? selectedNoteForExport = null,
+        Action? onDashboardLockNowRequested = null)
     {
         _settingsRepo = settingsRepo;
         _themeRepo = themeRepo;
@@ -124,10 +154,16 @@ public partial class SettingsViewModel : ObservableObject
         DatabasePath = databasePath;
         _onAppDataChanged = onAppDataChanged;
         _backupService = backupService;
+        _exportService = exportService;
+        _markdownImportService = markdownImportService;
+        _selectedNoteForExport = selectedNoteForExport;
+        _onDashboardLockNowRequested = onDashboardLockNowRequested;
 
         _selectedDefaultViewMode = ViewModeOptions[0];
         _selectedDefaultSort = SortOptions[0];
     }
+
+    partial void OnIsDashboardLockEnabledChanged(bool value) => OnPropertyChanged(nameof(DashboardLockStatusText));
 
     partial void OnEditingThemeIdChanged(long value)
     {
@@ -216,13 +252,24 @@ public partial class SettingsViewModel : ObservableObject
             ActiveThemeId = themeId;
         }
 
-        MinimizeToTray = string.Equals(all.GetValueOrDefault("MinimizeToTray", "false"), "true", StringComparison.OrdinalIgnoreCase);
+        MinimizeToTray = string.Equals(all.GetValueOrDefault("MinimizeToTray", "true"), "true", StringComparison.OrdinalIgnoreCase);
         AutoBackupEnabled = string.Equals(all.GetValueOrDefault("AutoBackupEnabled", "false"), "true", StringComparison.OrdinalIgnoreCase);
         if (int.TryParse(all.GetValueOrDefault("AutoBackupIntervalHours", "24"), out var backupHrs))
         {
             AutoBackupIntervalHours = Math.Clamp(backupHrs, 1, 720);
         }
         AutoBackupFolder = all.GetValueOrDefault("AutoBackupFolder", string.Empty);
+
+        _dashboardLockSalt = all.GetValueOrDefault("DashboardLockSalt", string.Empty);
+        _dashboardLockHash = all.GetValueOrDefault("DashboardLockHash", string.Empty);
+        IsDashboardLockEnabled = string.Equals(all.GetValueOrDefault("DashboardLockEnabled", "false"), "true", StringComparison.OrdinalIgnoreCase)
+                                 && !string.IsNullOrWhiteSpace(_dashboardLockSalt)
+                                 && !string.IsNullOrWhiteSpace(_dashboardLockHash);
+        DashboardLockOnStartup = string.Equals(all.GetValueOrDefault("DashboardLockOnStartup", "true"), "true", StringComparison.OrdinalIgnoreCase);
+        DashboardLockOnTrayRestore = string.Equals(all.GetValueOrDefault("DashboardLockOnTrayRestore", "true"), "true", StringComparison.OrdinalIgnoreCase);
+        DashboardLockHint = IsDashboardLockEnabled
+            ? all.GetValueOrDefault("DashboardLockHint", string.Empty).Trim()
+            : string.Empty;
 
         await RefreshThemesAsync();
         await RefreshFoldersAsync();
@@ -278,12 +325,9 @@ public partial class SettingsViewModel : ObservableObject
         await _settingsRepo.SetAsync("DefaultViewMode", SelectedDefaultViewMode.Mode.ToString());
         await _settingsRepo.SetAsync("DefaultSortOption", SelectedDefaultSort.Option.ToString());
         await _settingsRepo.SetAsync("MinimizeToTray", MinimizeToTray ? "true" : "false");
-        await _settingsRepo.SetAsync("AutoBackupEnabled", AutoBackupEnabled ? "true" : "false");
-        await _settingsRepo.SetAsync("AutoBackupIntervalHours", Math.Clamp(AutoBackupIntervalHours, 1, 720).ToString(CultureInfo.InvariantCulture));
-        await _settingsRepo.SetAsync("AutoBackupFolder", AutoBackupFolder?.Trim() ?? string.Empty);
 
         await _onAppDataChanged();
-        SetSuccess("Genel, editör, yedekleme ve tepsi ayarları kaydedildi.");
+        SetSuccess("Genel, editör ve sistem tepsisi ayarları kaydedildi.");
     }
 
     [RelayCommand]
@@ -306,13 +350,342 @@ public partial class SettingsViewModel : ObservableObject
             var zipPath = await _backupService.RunScheduledBackupIfDueAsync(force: true);
             if (!string.IsNullOrWhiteSpace(zipPath))
             {
-                SetSuccess($"Tam yedek (.zip) oluşturuldu: {System.IO.Path.GetFileName(zipPath)}");
+                SetSuccess($"Tam yedek (.zip) oluşturuldu: {Path.GetFileName(zipPath)}");
             }
         }
         catch (Exception ex)
         {
             SetError($"Yedekleme hatası: {ex.Message}");
         }
+    }
+
+    // --- Tab 5: Backup & Export / Import ---
+    private Note? GetExportTargetNote() =>
+        ExportScopeSelected && _selectedNoteForExport is not null ? _selectedNoteForExport : null;
+
+    private static string SanitizeFileName(string? rawName, string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(rawName)) return fallback;
+        var invalid = Path.GetInvalidFileNameChars();
+        var cleaned = new string(rawName.Trim().Select(c => invalid.Contains(c) ? '_' : c).ToArray());
+        return string.IsNullOrWhiteSpace(cleaned) ? fallback : cleaned;
+    }
+
+    [RelayCommand]
+    public async Task SaveBackupSettingsAsync()
+    {
+        await _settingsRepo.SetAsync("AutoBackupEnabled", AutoBackupEnabled ? "true" : "false");
+        await _settingsRepo.SetAsync("AutoBackupIntervalHours", Math.Clamp(AutoBackupIntervalHours, 1, 720).ToString(CultureInfo.InvariantCulture));
+        await _settingsRepo.SetAsync("AutoBackupFolder", AutoBackupFolder?.Trim() ?? string.Empty);
+        await _onAppDataChanged();
+        SetSuccess("Otomatik yedekleme ayarları kaydedildi.");
+    }
+
+    [RelayCommand]
+    public async Task ExportMarkdownAsync()
+    {
+        if (_exportService is null)
+        {
+            SetError("Dışa aktarma servisi kullanılabilir değil.");
+            return;
+        }
+        try
+        {
+            var defaultName = SanitizeFileName(GetExportTargetNote()?.Title, $"Notum_Yedek_{DateTime.Now:yyyyMMdd}");
+            var path = PickSaveFileAction?.Invoke("Markdown Dosyası (*.md)|*.md", defaultName);
+            if (string.IsNullOrWhiteSpace(path)) return;
+            await _exportService.ExportMarkdownAsync(path, GetExportTargetNote());
+            SetSuccess($"Markdown başarıyla dışa aktarıldı: {Path.GetFileName(path)}");
+        }
+        catch (Exception ex)
+        {
+            SetError($"Markdown dışa aktarma hatası: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    public async Task ExportPdfAsync()
+    {
+        if (_exportService is null)
+        {
+            SetError("Dışa aktarma servisi kullanılabilir değil.");
+            return;
+        }
+        try
+        {
+            var defaultName = SanitizeFileName(GetExportTargetNote()?.Title, $"Notum_Yedek_{DateTime.Now:yyyyMMdd}");
+            var path = PickSaveFileAction?.Invoke("PDF Belgesi (*.pdf)|*.pdf", defaultName);
+            if (string.IsNullOrWhiteSpace(path)) return;
+            await _exportService.ExportPdfAsync(path, GetExportTargetNote());
+            SetSuccess($"PDF başarıyla oluşturuldu: {Path.GetFileName(path)}");
+        }
+        catch (Exception ex)
+        {
+            SetError($"PDF oluşturma hatası: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    public async Task ExportJsonAsync()
+    {
+        if (_exportService is null)
+        {
+            SetError("Dışa aktarma servisi kullanılabilir değil.");
+            return;
+        }
+        try
+        {
+            var defaultName = $"Notum_Yedek_{DateTime.Now:yyyyMMdd_HHmm}";
+            var path = PickSaveFileAction?.Invoke("JSON Yedeği (*.json)|*.json", defaultName);
+            if (string.IsNullOrWhiteSpace(path)) return;
+            await _exportService.ExportJsonAsync(path, GetExportTargetNote());
+            SetSuccess($"JSON yedeği kaydedildi: {Path.GetFileName(path)}");
+        }
+        catch (Exception ex)
+        {
+            SetError($"JSON yedekleme hatası: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    public async Task ImportJsonAsync()
+    {
+        if (_exportService is null)
+        {
+            SetError("İçe aktarma servisi kullanılabilir değil.");
+            return;
+        }
+        try
+        {
+            var files = PickOpenFileAction?.Invoke("JSON Yedeği (*.json)|*.json", false);
+            var path = files?.FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(path)) return;
+            var count = await _exportService.ImportJsonBackupAsync(path);
+            await _onAppDataChanged();
+            SetSuccess($"{count} not JSON yedeğinden içe aktarıldı.");
+        }
+        catch (Exception ex)
+        {
+            SetError($"JSON geri yükleme hatası: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    public async Task ExportZipAsync()
+    {
+        if (_backupService is null)
+        {
+            SetError("Tam yedekleme servisi kullanılabilir değil.");
+            return;
+        }
+        try
+        {
+            var defaultName = $"Notum_TamYedek_{DateTime.Now:yyyyMMdd_HHmm}";
+            var path = PickSaveFileAction?.Invoke("Notum Tam Yedek (*.zip)|*.zip", defaultName);
+            if (string.IsNullOrWhiteSpace(path)) return;
+            await _backupService.CreateFullZipBackupAsync(path);
+            SetSuccess($"Tam ZIP yedeği oluşturuldu: {Path.GetFileName(path)}");
+        }
+        catch (Exception ex)
+        {
+            SetError($"ZIP yedekleme hatası: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    public async Task ImportZipAsync()
+    {
+        if (_backupService is null)
+        {
+            SetError("Tam yedekleme servisi kullanılabilir değil.");
+            return;
+        }
+        try
+        {
+            var files = PickOpenFileAction?.Invoke("Notum Tam Yedek (*.zip)|*.zip", false);
+            var path = files?.FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(path)) return;
+            var count = await _backupService.RestoreFromZipBackupAsync(path);
+            await _onAppDataChanged();
+            SetSuccess($"{count} not ve ekleri ZIP yedeğinden geri yüklendi.");
+        }
+        catch (Exception ex)
+        {
+            SetError($"ZIP geri yükleme hatası: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    public async Task ImportMarkdownFilesAsync()
+    {
+        if (_markdownImportService is null)
+        {
+            SetError("Markdown içe aktarma servisi kullanılabilir değil.");
+            return;
+        }
+        try
+        {
+            var files = PickOpenFileAction?.Invoke("Markdown Dosyaları (*.md)|*.md", true);
+            if (files is null || files.Length == 0) return;
+            var res = await _markdownImportService.ImportMarkdownFilesAsync(files);
+            await _onAppDataChanged();
+            SetSuccess($"{res.ImportedCount} Markdown notu içe aktarıldı ({res.SkippedDuplicateCount} mükerrer atlandı).");
+        }
+        catch (Exception ex)
+        {
+            SetError($"Markdown içe aktarma hatası: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    public async Task ImportMarkdownFolderAsync()
+    {
+        if (_markdownImportService is null)
+        {
+            SetError("Markdown içe aktarma servisi kullanılabilir değil.");
+            return;
+        }
+        try
+        {
+            var folder = PickOpenFolderAction?.Invoke("Markdown Klasörü Seçin");
+            if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder)) return;
+            var files = Directory.GetFiles(folder, "*.md", SearchOption.AllDirectories);
+            var res = await _markdownImportService.ImportMarkdownFilesAsync(files, folder);
+            await _onAppDataChanged();
+            SetSuccess($"{res.ImportedCount} Markdown notu klasörden içe aktarıldı ({res.SkippedDuplicateCount} mükerrer atlandı).");
+        }
+        catch (Exception ex)
+        {
+            SetError($"Klasörden içe aktarma hatası: {ex.Message}");
+        }
+    }
+
+    // --- Tab 6: Security (Dashboard Lock) ---
+    public async Task<bool> EnableDashboardLockAsync(string? newPassword, string? confirmPassword, string? hint = null)
+    {
+        if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 4)
+        {
+            SetError("Parola en az 4 karakter olmalıdır.");
+            return false;
+        }
+
+        if (!string.Equals(newPassword, confirmPassword, StringComparison.Ordinal))
+        {
+            SetError("Girilen parolalar birbiriyle eşleşmiyor.");
+            return false;
+        }
+
+        var (salt, hash) = NoteEncryptionService.CreatePasswordHash(newPassword);
+        var cleanHint = (hint ?? DashboardLockHint ?? string.Empty).Trim();
+        _dashboardLockSalt = salt;
+        _dashboardLockHash = hash;
+        DashboardLockHint = cleanHint;
+        IsDashboardLockEnabled = true;
+
+        await _settingsRepo.SetAsync("DashboardLockEnabled", "true");
+        await _settingsRepo.SetAsync("DashboardLockSalt", salt);
+        await _settingsRepo.SetAsync("DashboardLockHash", hash);
+        await _settingsRepo.SetAsync("DashboardLockHint", cleanHint);
+        await _settingsRepo.SetAsync("DashboardLockOnStartup", DashboardLockOnStartup ? "true" : "false");
+        await _settingsRepo.SetAsync("DashboardLockOnTrayRestore", DashboardLockOnTrayRestore ? "true" : "false");
+        await _onAppDataChanged();
+
+        SetSuccess("Dashboard kilidi başarıyla etkinleştirildi.");
+        return true;
+    }
+
+    public async Task<bool> ChangeDashboardLockPasswordAsync(string? currentPassword, string? newPassword, string? confirmPassword, string? hint = null)
+    {
+        if (!IsDashboardLockEnabled)
+        {
+            SetError("Dashboard kilidi henüz etkin değil.");
+            return false;
+        }
+
+        if (!NoteEncryptionService.VerifyPassword(_dashboardLockSalt, _dashboardLockHash, currentPassword))
+        {
+            SetError("Mevcut parola hatalı.");
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 4)
+        {
+            SetError("Yeni parola en az 4 karakter olmalıdır.");
+            return false;
+        }
+
+        if (!string.Equals(newPassword, confirmPassword, StringComparison.Ordinal))
+        {
+            SetError("Yeni parolalar birbiriyle eşleşmiyor.");
+            return false;
+        }
+
+        var (salt, hash) = NoteEncryptionService.CreatePasswordHash(newPassword);
+        var cleanHint = (hint ?? DashboardLockHint ?? string.Empty).Trim();
+        _dashboardLockSalt = salt;
+        _dashboardLockHash = hash;
+        DashboardLockHint = cleanHint;
+
+        await _settingsRepo.SetAsync("DashboardLockSalt", salt);
+        await _settingsRepo.SetAsync("DashboardLockHash", hash);
+        await _settingsRepo.SetAsync("DashboardLockHint", cleanHint);
+        await _onAppDataChanged();
+
+        SetSuccess("Dashboard kilidi parolası güncellendi.");
+        return true;
+    }
+
+    public async Task<bool> DisableDashboardLockAsync(string? currentPassword)
+    {
+        if (!IsDashboardLockEnabled)
+        {
+            return true;
+        }
+
+        if (!NoteEncryptionService.VerifyPassword(_dashboardLockSalt, _dashboardLockHash, currentPassword))
+        {
+            SetError("Mevcut parola doğrulanamadı.");
+            return false;
+        }
+
+        _dashboardLockSalt = string.Empty;
+        _dashboardLockHash = string.Empty;
+        DashboardLockHint = string.Empty;
+        IsDashboardLockEnabled = false;
+
+        await _settingsRepo.SetAsync("DashboardLockEnabled", "false");
+        await _settingsRepo.SetAsync("DashboardLockSalt", string.Empty);
+        await _settingsRepo.SetAsync("DashboardLockHash", string.Empty);
+        await _settingsRepo.SetAsync("DashboardLockHint", string.Empty);
+        await _onAppDataChanged();
+
+        SetSuccess("Dashboard kilidi kaldırıldı.");
+        return true;
+    }
+
+    [RelayCommand]
+    public async Task SaveDashboardLockPreferencesAsync()
+    {
+        var cleanHint = DashboardLockHint?.Trim() ?? string.Empty;
+        DashboardLockHint = cleanHint;
+        await _settingsRepo.SetAsync("DashboardLockOnStartup", DashboardLockOnStartup ? "true" : "false");
+        await _settingsRepo.SetAsync("DashboardLockOnTrayRestore", DashboardLockOnTrayRestore ? "true" : "false");
+        await _settingsRepo.SetAsync("DashboardLockHint", cleanHint);
+        await _onAppDataChanged();
+        SetSuccess("Güvenlik tercihleri kaydedildi.");
+    }
+
+    [RelayCommand]
+    public void LockDashboardNow()
+    {
+        if (!IsDashboardLockEnabled)
+        {
+            SetError("Önce Dashboard kilidi için bir parola belirleyin.");
+            return;
+        }
+
+        _onDashboardLockNowRequested?.Invoke();
+        CloseDialogRequested?.Invoke(this, EventArgs.Empty);
     }
 
     // --- Tab 2: Theme CRUD ---

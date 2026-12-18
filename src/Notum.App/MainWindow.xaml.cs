@@ -1,10 +1,12 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Notum.App.Data;
 using Notum.App.Services;
 using Notum.App.ViewModels;
@@ -32,6 +34,7 @@ public partial class MainWindow : Window
     public MainWindow(MainViewModel viewModel, ISettingsRepository settingsRepo, string dbPath)
     {
         InitializeComponent();
+        TryLoadWindowIcon();
         _viewModel = viewModel;
         _settingsRepo = settingsRepo;
         _dbPath = dbPath;
@@ -44,6 +47,7 @@ public partial class MainWindow : Window
         LocationChanged += MainWindow_OnLocationChanged;
         LeftSidebar.RequiredHeightChanged += (_, _) => UpdateWindowSizeConstraints();
         WorkspaceView.SplitListWidthChanged += WorkspaceView_OnSplitListWidthChanged;
+        _viewModel.PropertyChanged += ViewModel_OnPropertyChanged;
         SourceInitialized += (_, _) =>
         {
             if (PresentationSource.FromVisual(this) is HwndSource source)
@@ -51,6 +55,34 @@ public partial class MainWindow : Window
                 source.AddHook(WindowProc);
             }
         };
+    }
+
+    private void TryLoadWindowIcon()
+    {
+        try
+        {
+            if (Icon is not null) return;
+            var uri = new Uri("pack://application:,,,/Notum;component/Assets/notum.ico", UriKind.Absolute);
+            var streamInfo = Application.GetResourceStream(uri);
+            if (streamInfo is not null)
+            {
+                using var stream = streamInfo.Stream;
+                var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                var frame = decoder.Frames.OrderByDescending(f => f.PixelWidth).FirstOrDefault() ?? decoder.Frames[0];
+                Icon = frame;
+                return;
+            }
+
+            var diskPath = Path.Combine(AppContext.BaseDirectory, "Assets", "notum.ico");
+            if (File.Exists(diskPath))
+            {
+                Icon = BitmapFrame.Create(new Uri(diskPath, UriKind.Absolute), BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+            }
+        }
+        catch
+        {
+            // Keep running safely if icon resource is unavailable in minimal test hosts.
+        }
     }
 
     private void WireDialogHooks()
@@ -77,20 +109,7 @@ public partial class MainWindow : Window
             return Task.FromResult((ok, dlg.ReminderTitle, dlg.RemindAt, dlg.Recurrence));
         };
 
-        _viewModel.ShowExportDialog = () =>
-        {
-            var dlg = new ExportDialog(
-                _viewModel.ExportService,
-                _viewModel.Workspace.Editor.CurrentNote ?? _viewModel.Workspace.SelectedNote,
-                () => _viewModel.RefreshAllAsync(),
-                _viewModel.BackupService,
-                _viewModel.MarkdownImportService)
-            { Owner = this };
-            dlg.ShowDialog();
-            return Task.CompletedTask;
-        };
-
-        _viewModel.ShowSettingsDialog = async () =>
+        _viewModel.ShowSettingsDialogWithTab = async tabIndex =>
         {
             var settingsVm = new SettingsViewModel(
                 _settingsRepo,
@@ -103,12 +122,22 @@ public partial class MainWindow : Window
                     await _viewModel.LoadSettingsAsync();
                     await _viewModel.RefreshAllAsync(reloadEditor: false);
                 },
-                _viewModel.BackupService);
+                _viewModel.BackupService,
+                _viewModel.ExportService,
+                _viewModel.MarkdownImportService,
+                _viewModel.Workspace.Editor.CurrentNote ?? _viewModel.Workspace.SelectedNote,
+                () => _viewModel.LockDashboard())
+            {
+                SelectedTabIndex = tabIndex
+            };
             var dlg = new SettingsDialog(settingsVm) { Owner = this };
             dlg.ShowDialog();
             await _viewModel.LoadSettingsAsync();
             await _viewModel.RefreshAllAsync(reloadEditor: false);
         };
+
+        _viewModel.ShowExportDialog = () => _viewModel.ShowSettingsDialogWithTab(4);
+        _viewModel.ShowSettingsDialog = () => _viewModel.ShowSettingsDialogWithTab(0);
 
         _viewModel.ShowTemplatePickerDialog = () =>
         {
@@ -124,6 +153,12 @@ public partial class MainWindow : Window
         {
             var dlg = new PasswordDialog(title, confirm) { Owner = this };
             return dlg.ShowDialog() == true ? dlg.EnteredPassword : null;
+        };
+
+        _viewModel.Workspace.Editor.RequestPasswordWithHintInput = (title, confirm, existingHint) =>
+        {
+            var dlg = new PasswordDialog(title, confirm, existingHint) { Owner = this };
+            return dlg.ShowDialog() == true ? (dlg.EnteredPassword, dlg.EnteredHint) : null;
         };
 
         _viewModel.ShowBulkExportSavePath = () =>
@@ -407,6 +442,43 @@ public partial class MainWindow : Window
     }
 
     private void Minimize_OnClick(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void ViewModel_OnPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.IsDashboardLocked) && _viewModel.IsDashboardLocked)
+        {
+            _ = Dispatcher.BeginInvoke(() =>
+            {
+                DashboardUnlockPasswordBox.Clear();
+                DashboardUnlockPasswordBox.Focus();
+            });
+        }
+    }
+
+    private void UnlockDashboard_OnClick(object sender, RoutedEventArgs e) => AttemptDashboardUnlock();
+
+    private void DashboardUnlockPasswordBox_OnKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            AttemptDashboardUnlock();
+            e.Handled = true;
+        }
+    }
+
+    private void AttemptDashboardUnlock()
+    {
+        var password = DashboardUnlockPasswordBox.Password;
+        if (_viewModel.TryUnlockDashboard(password))
+        {
+            DashboardUnlockPasswordBox.Clear();
+        }
+        else
+        {
+            DashboardUnlockPasswordBox.Focus();
+            DashboardUnlockPasswordBox.SelectAll();
+        }
+    }
 
     private void Maximize_OnClick(object sender, RoutedEventArgs e) => ToggleMaximize();
 

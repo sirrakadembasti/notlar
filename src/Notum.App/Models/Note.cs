@@ -21,6 +21,7 @@ public class Note
     public bool IsLocked { get; set; }
     public string? LockSalt { get; set; }
     public string? LockHash { get; set; }
+    public string? LockHint { get; set; }
     public DateTime? DeletedAt { get; set; }
     public int WordCount { get; set; }
     public int CharCount { get; set; }

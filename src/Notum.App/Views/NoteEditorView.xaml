@@ -338,7 +338,7 @@
                 </Button>
             </WrapPanel>
 
-            <!-- Row 4: Formatting Toolbar + Markdown Preview Modes + Editor Tools -->
+            <!-- Row 4: Formatting Toolbar & Editor Tools -->
             <Border Grid.Row="4"
                     Background="{DynamicResource GlassFillBrush}"
                     BorderBrush="{DynamicResource DividerBrush}"
@@ -347,138 +347,78 @@
                     Padding="6,4"
                     Margin="0,0,0,10"
                     Visibility="{Binding HasNote, Converter={StaticResource BoolToVisibilityConverter}}">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-
-                    <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                        <WrapPanel Orientation="Horizontal"
-                                   Visibility="{Binding ShowFormattingToolbar, Converter={StaticResource BoolToVisibilityConverter}}">
-                            <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="H1" Padding="7,4" ToolTip="Başlık 1">
-                                <TextBlock Text="H1" FontSize="11.5" FontWeight="Bold"/>
-                            </Button>
-                            <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="H2" Padding="7,4" ToolTip="Başlık 2">
-                                <TextBlock Text="H2" FontSize="11.5" FontWeight="Bold"/>
-                            </Button>
-                            <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Bold" Padding="7,4" ToolTip="Kalın (Ctrl+B)">
-                                <TextBlock Text="B" FontSize="12" FontWeight="Bold"/>
-                            </Button>
-                            <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Italic" Padding="7,4" ToolTip="İtalik (Ctrl+I)">
-                                <TextBlock Text="I" FontSize="12" FontStyle="Italic" FontWeight="SemiBold"/>
-                            </Button>
-                            <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="List" Padding="7,4" ToolTip="Madde Listesi">
-                                <TextBlock Text="• Liste" FontSize="11.5"/>
-                            </Button>
-                            <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Checklist" Padding="7,4" ToolTip="Kontrol Listesi (Ctrl+Shift+L)">
-                                <TextBlock Text="☑ Görev" FontSize="11.5"/>
-                            </Button>
-                            <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Code" Padding="7,4" ToolTip="Kod Bloğu (Ctrl+Shift+K)">
-                                <TextBlock Text="&lt;/&gt; Kod" FontSize="11.5" FontFamily="{StaticResource MonoFont}"/>
-                            </Button>
-                            <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Quote" Padding="7,4" ToolTip="Alıntı">
-                                <TextBlock Text="” Alıntı" FontSize="11.5"/>
-                            </Button>
-                            <Border Width="1" Height="16" Background="{DynamicResource DividerBrush}" Margin="5,0"/>
-                            <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding OpenFindCommand}" Padding="7,4" ToolTip="Not İçi Bul (Ctrl+F)">
-                                <TextBlock Text="Bul" FontSize="11"/>
-                            </Button>
-                            <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding RequestSaveAsTemplateCommand}" Padding="7,4" ToolTip="Şablon Olarak Kaydet">
-                                <TextBlock Text="Şablon" FontSize="11"/>
-                            </Button>
-                        </WrapPanel>
-
-                        <Button Style="{StaticResource GlassIconButtonStyle}"
-                                Command="{Binding DuplicateNoteCommand}"
-                                IsEnabled="{Binding IsEditable}"
-                                Padding="7,4"
-                                ToolTip="Notu Çoğalt">
-                            <TextBlock Text="Çoğalt" FontSize="11"/>
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <WrapPanel Orientation="Horizontal"
+                               Visibility="{Binding ShowFormattingToolbar, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="H1" Padding="7,4" ToolTip="Başlık 1">
+                            <TextBlock Text="H1" FontSize="11.5" FontWeight="Bold"/>
                         </Button>
-
-                        <Button Command="{Binding ToggleLockCommand}"
-                                IsEnabled="{Binding IsEditable}"
-                                Padding="7,4"
-                                ToolTip="{Binding LockToggleTooltip}">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource GlassIconButtonStyle}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsNoteLocked}" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource AccentOrangeBgBrush}"/>
-                                            <Setter Property="Foreground" Value="{DynamicResource AccentOrangeLightBrush}"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                            <TextBlock FontSize="11">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Text" Value="Kilitle"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsNoteLocked}" Value="True">
-                                                <Setter Property="Text" Value="Kilidi Kaldır"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
+                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="H2" Padding="7,4" ToolTip="Başlık 2">
+                            <TextBlock Text="H2" FontSize="11.5" FontWeight="Bold"/>
+                        </Button>
+                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Bold" Padding="7,4" ToolTip="Kalın (Ctrl+B)">
+                            <TextBlock Text="B" FontSize="12" FontWeight="Bold"/>
+                        </Button>
+                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Italic" Padding="7,4" ToolTip="İtalik (Ctrl+I)">
+                            <TextBlock Text="I" FontSize="12" FontStyle="Italic" FontWeight="SemiBold"/>
+                        </Button>
+                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="List" Padding="7,4" ToolTip="Madde Listesi">
+                            <TextBlock Text="• Liste" FontSize="11.5"/>
+                        </Button>
+                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Checklist" Padding="7,4" ToolTip="Kontrol Listesi (Ctrl+Shift+L)">
+                            <TextBlock Text="☑ Görev" FontSize="11.5"/>
+                        </Button>
+                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Code" Padding="7,4" ToolTip="Kod Bloğu (Ctrl+Shift+K)">
+                            <TextBlock Text="&lt;/&gt; Kod" FontSize="11.5" FontFamily="{StaticResource MonoFont}"/>
+                        </Button>
+                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Quote" Padding="7,4" ToolTip="Alıntı">
+                            <TextBlock Text="” Alıntı" FontSize="11.5"/>
+                        </Button>
+                        <Border Width="1" Height="16" Background="{DynamicResource DividerBrush}" Margin="5,0"/>
+                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding OpenFindCommand}" Padding="7,4" ToolTip="Not İçi Bul (Ctrl+F)">
+                            <TextBlock Text="Bul" FontSize="11"/>
+                        </Button>
+                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding RequestSaveAsTemplateCommand}" Padding="7,4" ToolTip="Şablon Olarak Kaydet">
+                            <TextBlock Text="Şablon" FontSize="11"/>
                         </Button>
                     </WrapPanel>
 
-                    <!-- Markdown Editor / Split / Reading Mode Switcher -->
-                    <Border Grid.Column="1"
-                            Background="{DynamicResource BgSurfaceBrush}"
-                            BorderBrush="{DynamicResource DividerBrush}"
-                            BorderThickness="1"
-                            CornerRadius="7"
-                            Padding="2"
-                            Margin="6,0,0,0"
-                            VerticalAlignment="Center"
-                            Visibility="{Binding IsLockedAndSealed, Converter={StaticResource InverseBoolToVisibilityConverter}}">
-                        <StackPanel Orientation="Horizontal">
-                            <Button Command="{Binding SetPreviewModeCommand}" CommandParameter="Edit" Padding="7,3" ToolTip="Yalnızca Editör">
-                                <Button.Style>
-                                    <Style TargetType="Button" BasedOn="{StaticResource GlassIconButtonStyle}">
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding PreviewMode}" Value="Edit">
-                                                <Setter Property="Background" Value="{DynamicResource NavActiveBgBrush}"/>
-                                                <Setter Property="Foreground" Value="{DynamicResource AccentBlueLightBrush}"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Button.Style>
-                                <TextBlock Text="Yaz" FontSize="11" FontWeight="SemiBold"/>
-                            </Button>
-                            <Button Command="{Binding SetPreviewModeCommand}" CommandParameter="Split" Padding="7,3" ToolTip="Yan Yana Markdown Önizleme">
-                                <Button.Style>
-                                    <Style TargetType="Button" BasedOn="{StaticResource GlassIconButtonStyle}">
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding PreviewMode}" Value="Split">
-                                                <Setter Property="Background" Value="{DynamicResource NavActiveBgBrush}"/>
-                                                <Setter Property="Foreground" Value="{DynamicResource AccentBlueLightBrush}"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Button.Style>
-                                <TextBlock Text="Böl" FontSize="11" FontWeight="SemiBold"/>
-                            </Button>
-                            <Button Command="{Binding SetPreviewModeCommand}" CommandParameter="Preview" Padding="7,3" ToolTip="Okuma Modu">
-                                <Button.Style>
-                                    <Style TargetType="Button" BasedOn="{StaticResource GlassIconButtonStyle}">
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding PreviewMode}" Value="Preview">
-                                                <Setter Property="Background" Value="{DynamicResource NavActiveBgBrush}"/>
-                                                <Setter Property="Foreground" Value="{DynamicResource AccentBlueLightBrush}"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Button.Style>
-                                <TextBlock Text="Oku" FontSize="11" FontWeight="SemiBold"/>
-                            </Button>
-                        </StackPanel>
-                    </Border>
-                </Grid>
+                    <Button Style="{StaticResource GlassIconButtonStyle}"
+                            Command="{Binding DuplicateNoteCommand}"
+                            IsEnabled="{Binding IsEditable}"
+                            Padding="7,4"
+                            ToolTip="Notu Çoğalt">
+                        <TextBlock Text="Çoğalt" FontSize="11"/>
+                    </Button>
+
+                    <Button Command="{Binding ToggleLockCommand}"
+                            IsEnabled="{Binding IsEditable}"
+                            Padding="7,4"
+                            ToolTip="{Binding LockToggleTooltip}">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource GlassIconButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsNoteLocked}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource AccentOrangeBgBrush}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource AccentOrangeLightBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <TextBlock FontSize="11">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Text" Value="Kilitle"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsNoteLocked}" Value="True">
+                                            <Setter Property="Text" Value="Kilidi Kaldır"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Button>
+                </WrapPanel>
             </Border>
 
             <!-- Row 5: Find/Replace Bar + Split Editor/Markdown Preview + Lock Overlay -->
@@ -543,91 +483,34 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Editor & Markdown Preview Workspace -->
+                <!-- Single Full-Width Note Editor Workspace -->
                 <Grid Grid.Row="1" Visibility="{Binding IsLockedAndSealed, Converter={StaticResource InverseBoolToVisibilityConverter}}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition>
-                            <ColumnDefinition.Style>
-                                <Style TargetType="ColumnDefinition">
-                                    <Setter Property="Width" Value="*"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding ShowEditorBoxPane}" Value="False">
-                                            <Setter Property="Width" Value="0"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </ColumnDefinition.Style>
-                        </ColumnDefinition>
-                        <ColumnDefinition>
-                            <ColumnDefinition.Style>
-                                <Style TargetType="ColumnDefinition">
-                                    <Setter Property="Width" Value="0"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsSplitPreviewMode}" Value="True">
-                                            <Setter Property="Width" Value="10"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </ColumnDefinition.Style>
-                        </ColumnDefinition>
-                        <ColumnDefinition>
-                            <ColumnDefinition.Style>
-                                <Style TargetType="ColumnDefinition">
-                                    <Setter Property="Width" Value="0"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding ShowMarkdownPreviewPane}" Value="True">
-                                            <Setter Property="Width" Value="*"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </ColumnDefinition.Style>
-                        </ColumnDefinition>
-                    </Grid.ColumnDefinitions>
-
-                    <!-- Raw Markdown Editor Box -->
-                    <Grid Grid.Column="0" Visibility="{Binding ShowEditorBoxPane, Converter={StaticResource BoolToVisibilityConverter}}">
-                        <TextBlock Text="Notunuzu buraya yazın... (Dosya sürükleyebilir veya Ctrl+V ile ekran görüntüsü yapıştırabilirsiniz)"
-                                   FontFamily="{Binding EditorFontFamily}"
-                                   FontSize="{Binding EditorFontSize}"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   TextWrapping="Wrap"
-                                   IsHitTestVisible="False"
-                                   Padding="5,6"
-                                   Visibility="{Binding Content, Converter={StaticResource NullOrEmptyToVisibilityConverter}, ConverterParameter=Invert}"/>
-                        <TextBox x:Name="EditorTextBox"
-                                 Text="{Binding Content, UpdateSourceTrigger=PropertyChanged}"
-                                 IsReadOnly="{Binding IsDeleted}"
-                                 FontFamily="{Binding EditorFontFamily}"
-                                 FontSize="{Binding EditorFontSize}"
-                                 Foreground="{DynamicResource TextPrimaryBrush}"
-                                 CaretBrush="{DynamicResource AccentBlueLightBrush}"
-                                 Background="Transparent"
-                                 BorderThickness="0"
-                                 AcceptsReturn="True"
-                                 AcceptsTab="True"
-                                 AllowDrop="True"
-                                 TextWrapping="Wrap"
-                                 VerticalScrollBarVisibility="Auto"
-                                 PreviewKeyDown="EditorTextBox_OnPreviewKeyDown"
-                                 PreviewDragOver="EditorTextBox_OnPreviewDragOver"
-                                 PreviewDrop="EditorTextBox_OnPreviewDrop"
-                                 Padding="2,4"/>
-                    </Grid>
-
-                    <Border Grid.Column="1"
-                            Width="1"
-                            Background="{DynamicResource DividerBrush}"
-                            HorizontalAlignment="Center"
-                            Visibility="{Binding IsSplitPreviewMode, Converter={StaticResource BoolToVisibilityConverter}}"/>
-
-                    <!-- Rendered Markdig FlowDocument Preview -->
-                    <FlowDocumentScrollViewer x:Name="MarkdownPreviewViewer"
-                                              Grid.Column="2"
-                                              IsToolBarVisible="False"
-                                              VerticalScrollBarVisibility="Auto"
-                                              Background="Transparent"
-                                              Foreground="{DynamicResource TextPrimaryBrush}"
-                                              Visibility="{Binding ShowMarkdownPreviewPane, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                    <TextBlock Text="Notunuzu buraya yazın... (Dosya sürükleyebilir veya Ctrl+V ile ekran görüntüsü yapıştırabilirsiniz)"
+                               FontFamily="{Binding EditorFontFamily}"
+                               FontSize="{Binding EditorFontSize}"
+                               Foreground="{DynamicResource TextMutedBrush}"
+                               TextWrapping="Wrap"
+                               IsHitTestVisible="False"
+                               Padding="5,6"
+                               Visibility="{Binding Content, Converter={StaticResource NullOrEmptyToVisibilityConverter}, ConverterParameter=Invert}"/>
+                    <TextBox x:Name="EditorTextBox"
+                             Text="{Binding Content, UpdateSourceTrigger=PropertyChanged}"
+                             IsReadOnly="{Binding IsDeleted}"
+                             FontFamily="{Binding EditorFontFamily}"
+                             FontSize="{Binding EditorFontSize}"
+                             Foreground="{DynamicResource TextPrimaryBrush}"
+                             CaretBrush="{DynamicResource AccentBlueLightBrush}"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             AcceptsReturn="True"
+                             AcceptsTab="True"
+                             AllowDrop="True"
+                             TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto"
+                             PreviewKeyDown="EditorTextBox_OnPreviewKeyDown"
+                             PreviewDragOver="EditorTextBox_OnPreviewDragOver"
+                             PreviewDrop="EditorTextBox_OnPreviewDrop"
+                             Padding="2,4"/>
                 </Grid>
 
                 <!-- Privacy Vault Locked Overlay (F9) -->
@@ -651,7 +534,20 @@
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    TextWrapping="Wrap"
                                    TextAlignment="Center"
-                                   Margin="0,8,0,16"/>
+                                   Margin="0,8,0,12"/>
+                        <Border Background="{DynamicResource AccentBlueBgBrush}"
+                                BorderBrush="{DynamicResource AccentBlueBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="10,7"
+                                Margin="0,0,0,14"
+                                Visibility="{Binding HasNoteLockHint, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <TextBlock Text="{Binding NoteLockHint, StringFormat='Hatırlatma Notu: {0}'}"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource AccentBlueLightBrush}"
+                                       TextWrapping="Wrap"
+                                       TextAlignment="Center"/>
+                        </Border>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                             <Button Content="Parola ile Aç"
                                     Style="{StaticResource GradientPrimaryButtonStyle}"

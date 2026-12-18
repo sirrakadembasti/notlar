@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:services="clr-namespace:Notum.App.Services"
         Title="Ayarlar"
-        Width="780" Height="580"
+        Width="880" Height="620"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -13,9 +13,9 @@
     <Window.Resources>
         <Style x:Key="DarkTabItemStyle" TargetType="TabItem">
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
-            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontSize" Value="12"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Padding" Value="16,9"/>
+            <Setter Property="Padding" Value="11,8"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -26,7 +26,7 @@
                                 BorderThickness="1"
                                 CornerRadius="9"
                                 Padding="{TemplateBinding Padding}"
-                                Margin="0,0,6,0">
+                                Margin="0,0,4,0">
                             <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -90,7 +90,7 @@
                     <TextBlock Text="Gelişmiş Ayarlar &amp; Yönetim Merkezi"
                                FontSize="18" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimaryBrush}"/>
-                    <TextBlock Text="Editör tercihleri, canlı tema yönetimi, klasörler ve etiketleri buradan yönetin."
+                    <TextBlock Text="Editör, tema, klasör, etiket, yedekleme/dışa aktarma ve güvenlik ayarlarını buradan yönetin."
                                FontSize="12"
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                Margin="0,2,0,0"/>
@@ -104,7 +104,7 @@
                 </Button>
             </Grid>
 
-            <!-- 4 Functional Tabs -->
+            <!-- 6 Functional Tabs -->
             <TabControl Grid.Row="1"
                         SelectedIndex="{Binding SelectedTabIndex}"
                         Background="Transparent"
@@ -213,66 +213,16 @@
                                 </Grid>
                             </Border>
 
-                            <!-- System Tray & Scheduled Cloud Backup Settings (F2 / F10) -->
+                            <!-- System Tray Setting -->
                             <Border Background="{DynamicResource BgSurfaceBrush}"
                                     BorderBrush="{DynamicResource BorderCardBrush}"
                                     BorderThickness="1"
                                     CornerRadius="10"
                                     Padding="12,10"
                                     Margin="0,0,0,14">
-                                <StackPanel>
-                                    <CheckBox Content="Küçült veya Kapat tıklandığında Sistem Tepsisine (Tray) gizle"
-                                              IsChecked="{Binding MinimizeToTray}"
-                                              FontSize="12"
-                                              Margin="0,0,0,10"/>
-
-                                    <Grid Margin="0,0,0,8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <CheckBox Grid.Column="0"
-                                                  Content="Otomatik Zamanlanmış Tam Yedekleme (.zip)"
-                                                  IsChecked="{Binding AutoBackupEnabled}"
-                                                  FontSize="12"
-                                                  VerticalAlignment="Center"/>
-                                        <Button Grid.Column="1"
-                                                Content="Şimdi Yedekle"
-                                                Style="{StaticResource GlassPillButtonStyle}"
-                                                Command="{Binding RunBackupNowCommand}"
-                                                Padding="10,4"/>
-                                    </Grid>
-
-                                    <Grid Margin="0,0,0,6">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="170"/>
-                                            <ColumnDefinition Width="12"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="6"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0">
-                                            <TextBlock Text="{Binding AutoBackupIntervalHours, StringFormat='Yedek Aralığı: {0} saat'}"
-                                                       FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
-                                            <Slider Minimum="1" Maximum="168" TickFrequency="1" IsSnapToTickEnabled="True"
-                                                    Value="{Binding AutoBackupIntervalHours}"
-                                                    IsEnabled="{Binding AutoBackupEnabled}"/>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="2">
-                                            <TextBlock Text="Bulut / Yedek Klasörü (boş ise yerel AppData)"
-                                                       FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
-                                            <TextBox Text="{Binding AutoBackupFolder, UpdateSourceTrigger=PropertyChanged}"
-                                                     Style="{StaticResource GlassTextBoxStyle}"
-                                                     FontSize="11.5" Padding="8,4"/>
-                                        </StackPanel>
-                                        <Button Grid.Column="4"
-                                                Content="Seç"
-                                                Style="{StaticResource GlassPillButtonStyle}"
-                                                Command="{Binding BrowseBackupFolderCommand}"
-                                                VerticalAlignment="Bottom"
-                                                Padding="10,5"/>
-                                    </Grid>
-                                </StackPanel>
+                                <CheckBox Content="Küçült veya Kapat tıklandığında Sistem Tepsisine (Tray) gizle"
+                                          IsChecked="{Binding MinimizeToTray}"
+                                          FontSize="12"/>
                             </Border>
 
                             <Button Content="Genel Ayarları Kaydet ve Uygula"
@@ -707,6 +657,427 @@
                             </StackPanel>
                         </Border>
                     </Grid>
+                </TabItem>
+
+                <!-- Tab 5: Yedekle / Dışa Aktar -->
+                <TabItem Header="Yedekle / Dışa Aktar" Style="{StaticResource DarkTabItemStyle}">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <!-- Scheduled Auto Backup Card -->
+                            <Border Background="{DynamicResource BgSurfaceBrush}"
+                                    BorderBrush="{DynamicResource BorderCardBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="12"
+                                    Padding="14"
+                                    Margin="0,0,0,12">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <CheckBox Grid.Column="0"
+                                                  Content="Otomatik Zamanlanmış Tam Yedekleme (.zip)"
+                                                  IsChecked="{Binding AutoBackupEnabled}"
+                                                  FontSize="12.5"
+                                                  FontWeight="SemiBold"
+                                                  VerticalAlignment="Center"/>
+                                        <Button Grid.Column="1"
+                                                Content="Şimdi Yedekle"
+                                                Style="{StaticResource GlassPillButtonStyle}"
+                                                Command="{Binding RunBackupNowCommand}"
+                                                Padding="12,5"/>
+                                    </Grid>
+
+                                    <Grid Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="190"/>
+                                            <ColumnDefinition Width="14"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="8"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="{Binding AutoBackupIntervalHours, StringFormat='Yedek Aralığı: {0} saat'}"
+                                                       FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                            <Slider Minimum="1" Maximum="168" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                    Value="{Binding AutoBackupIntervalHours}"
+                                                    IsEnabled="{Binding AutoBackupEnabled}"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="Bulut / Yedek Klasörü (boş ise yerel AppData)"
+                                                       FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                            <TextBox Text="{Binding AutoBackupFolder, UpdateSourceTrigger=PropertyChanged}"
+                                                     Style="{StaticResource GlassTextBoxStyle}"
+                                                     FontSize="11.5" Padding="8,5"/>
+                                        </StackPanel>
+                                        <Button Grid.Column="4"
+                                                Content="Seç"
+                                                Style="{StaticResource GlassPillButtonStyle}"
+                                                Command="{Binding BrowseBackupFolderCommand}"
+                                                VerticalAlignment="Bottom"
+                                                Padding="12,6"/>
+                                    </Grid>
+
+                                    <Button Content="Yedekleme Ayarlarını Kaydet"
+                                            Style="{StaticResource GradientPrimaryButtonStyle}"
+                                            Command="{Binding SaveBackupSettingsCommand}"
+                                            HorizontalAlignment="Right"
+                                            Padding="16,7"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Export Markdown / PDF / JSON Card -->
+                            <Border Background="{DynamicResource BgSurfaceBrush}"
+                                    BorderBrush="{DynamicResource BorderCardBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="12"
+                                    Padding="14"
+                                    Margin="0,0,0,12">
+                                <StackPanel>
+                                    <TextBlock Text="Dışa Aktarım Formatı" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8"/>
+
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                        <TextBlock Text="Kapsam:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                                        <RadioButton Content="Tüm Notlar"
+                                                     IsChecked="{Binding ExportScopeAll}"
+                                                     Foreground="{DynamicResource TextPrimaryBrush}"
+                                                     VerticalAlignment="Center"
+                                                     Margin="0,0,18,0"/>
+                                        <RadioButton Content="Sadece Seçili Not"
+                                                     IsChecked="{Binding ExportScopeSelected}"
+                                                     IsEnabled="{Binding HasSelectedNoteForExport}"
+                                                     Foreground="{DynamicResource TextPrimaryBrush}"
+                                                     VerticalAlignment="Center"/>
+                                    </StackPanel>
+
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="10"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="10"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <Button Grid.Column="0" Style="{StaticResource GlassPillButtonStyle}" Command="{Binding ExportMarkdownCommand}" Padding="10,12">
+                                            <StackPanel>
+                                                <TextBlock Text="Markdown" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                                <TextBlock Text=".md dosya" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+
+                                        <Button Grid.Column="2" Style="{StaticResource GlassPillButtonStyle}" Command="{Binding ExportPdfCommand}" Padding="10,12">
+                                            <StackPanel>
+                                                <TextBlock Text="PDF Belge" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                                <TextBlock Text=".pdf dosya" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+
+                                        <Button Grid.Column="4" Style="{StaticResource GlassPillButtonStyle}" Command="{Binding ExportJsonCommand}" Padding="10,12">
+                                            <StackPanel>
+                                                <TextBlock Text="JSON Yedek" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                                <TextBlock Text=".json arşiv" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Full ZIP Backup & Import/Restore Actions Card -->
+                            <Border Background="{DynamicResource BgSurfaceBrush}"
+                                    BorderBrush="{DynamicResource BorderCardBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="12"
+                                    Padding="14">
+                                <StackPanel>
+                                    <TextBlock Text="Tam Yedekleme &amp; İçe Aktarma" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10"/>
+                                    <WrapPanel Orientation="Horizontal">
+                                        <Button Style="{StaticResource GlassPillButtonStyle}" Command="{Binding ExportZipCommand}" Padding="12,8" Margin="0,0,8,6">
+                                            <TextBlock Text="Tam Yedek (.zip)" FontSize="12"/>
+                                        </Button>
+                                        <Button Style="{StaticResource GlassPillButtonStyle}" Command="{Binding ImportZipCommand}" Padding="12,8" Margin="0,0,8,6">
+                                            <TextBlock Text="ZIP Geri Yükle..." FontSize="12"/>
+                                        </Button>
+                                        <Button Style="{StaticResource GlassPillButtonStyle}" Command="{Binding ImportJsonCommand}" Padding="12,8" Margin="0,0,8,6">
+                                            <TextBlock Text="JSON Geri Yükle..." FontSize="12"/>
+                                        </Button>
+                                        <Button Style="{StaticResource GlassPillButtonStyle}" Command="{Binding ImportMarkdownFilesCommand}" Padding="12,8" Margin="0,0,8,6">
+                                            <TextBlock Text="Markdown (.md) İçe Aktar..." FontSize="12"/>
+                                        </Button>
+                                        <Button Style="{StaticResource GlassPillButtonStyle}" Command="{Binding ImportMarkdownFolderCommand}" Padding="12,8" Margin="0,0,0,6">
+                                            <TextBlock Text="Klasörden .md İçe Aktar..." FontSize="12"/>
+                                        </Button>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+
+                <!-- Tab 6: Güvenlik (Dashboard Kilidi) -->
+                <TabItem Header="Güvenlik" Style="{StaticResource DarkTabItemStyle}">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <!-- Status & Quick Lock Header Card -->
+                            <Border Background="{DynamicResource BgSurfaceBrush}"
+                                    BorderBrush="{DynamicResource BorderCardBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="12"
+                                    Padding="14"
+                                    Margin="0,0,0,12">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0"
+                                            Width="38" Height="38"
+                                            CornerRadius="10"
+                                            Background="{DynamicResource AccentBlueBgBrush}"
+                                            BorderBrush="{DynamicResource AccentBlueBorderBrush}"
+                                            BorderThickness="1"
+                                            Margin="0,0,12,0"
+                                            VerticalAlignment="Center">
+                                        <Path Data="{StaticResource IconLock}"
+                                              Stroke="{DynamicResource AccentBlueLightBrush}"
+                                              StrokeThickness="1.7"
+                                              Width="17" Height="17" Stretch="Uniform"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                                        <TextBlock Text="{Binding DashboardLockStatusText}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                        <TextBlock Text="Etkinleştirildiğinde not listesi ve editör parola girilene kadar tamamen gizlenir."
+                                                   FontSize="11.5"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="2"
+                                            Content="Dashboard'ı Şimdi Kilitle"
+                                            Style="{StaticResource GradientPrimaryButtonStyle}"
+                                            Command="{Binding LockDashboardNowCommand}"
+                                            Visibility="{Binding IsDashboardLockEnabled, Converter={StaticResource BoolToVisibilityConverter}}"
+                                            VerticalAlignment="Center"
+                                            Padding="14,8"/>
+                                </Grid>
+                            </Border>
+
+                            <!-- Irreversible Password Recovery Warning -->
+                            <Border Background="{DynamicResource AccentRedBgBrush}"
+                                    BorderBrush="{DynamicResource AccentRedBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="12"
+                                    Padding="14"
+                                    Margin="0,0,0,12">
+                                <StackPanel>
+                                    <TextBlock Text="Önemli Uyarı — Parola Kurtarma Yoktur"
+                                               FontSize="12.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource AccentRedLightBrush}"/>
+                                    <TextBlock Text="Dashboard parolanızı unutmanız halinde parola sıfırlama veya kurtarma yapılamaz. Parolanızı hatırlayamazsanız uygulamayı ve verilerini kaldırmanız gerekir ve tüm notlarınız kalıcı olarak kaybolur. Parolanızı güvenli bir yerde saklayın ve aşağıdan isteğe bağlı hatırlatma notu ekleyin."
+                                               FontSize="11.5"
+                                               LineHeight="17"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Lock Behavior Preferences -->
+                            <Border Background="{DynamicResource BgSurfaceBrush}"
+                                    BorderBrush="{DynamicResource BorderCardBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="12"
+                                    Padding="14"
+                                    Margin="0,0,0,12">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Otomatik Kilitleme Tercihleri" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8"/>
+                                        <CheckBox Content="Uygulama açılışında dashboard'ı otomatik kilitle"
+                                                  IsChecked="{Binding DashboardLockOnStartup}"
+                                                  FontSize="12"
+                                                  Margin="0,0,0,6"/>
+                                        <CheckBox Content="Sistem tepsisinden (Tray) açıldığında tekrar kilitle"
+                                                  IsChecked="{Binding DashboardLockOnTrayRestore}"
+                                                  FontSize="12"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="1"
+                                            Content="Tercihleri Kaydet"
+                                            Style="{StaticResource GlassPillButtonStyle}"
+                                            Command="{Binding SaveDashboardLockPreferencesCommand}"
+                                            VerticalAlignment="Bottom"
+                                            Padding="14,7"/>
+                                </Grid>
+                            </Border>
+
+                            <!-- Enable Dashboard Lock (When Disabled) -->
+                            <Border Background="{DynamicResource BgSurfaceBrush}"
+                                    BorderBrush="{DynamicResource BorderCardBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="12"
+                                    Padding="14"
+                                    Visibility="{Binding IsDashboardLockEnabled, Converter={StaticResource InverseBoolToVisibilityConverter}}">
+                                <StackPanel>
+                                    <TextBlock Text="Dashboard Kilidi Oluştur" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4"/>
+                                    <TextBlock Text="En az 4 karakterlik bir dashboard parolası belirleyin." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,10"/>
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="12"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="Yeni Parola" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                            <PasswordBox x:Name="EnableLockPasswordBox"
+                                                         Background="{DynamicResource BgInputBrush}"
+                                                         Foreground="{DynamicResource TextPrimaryBrush}"
+                                                         CaretBrush="{DynamicResource AccentBlueLightBrush}"
+                                                         BorderBrush="{DynamicResource BorderCardBrush}"
+                                                         BorderThickness="1"
+                                                         FontSize="13"
+                                                         Padding="9,6"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="Parola (Tekrar)" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                            <PasswordBox x:Name="EnableLockConfirmBox"
+                                                         Background="{DynamicResource BgInputBrush}"
+                                                         Foreground="{DynamicResource TextPrimaryBrush}"
+                                                         CaretBrush="{DynamicResource AccentBlueLightBrush}"
+                                                         BorderBrush="{DynamicResource BorderCardBrush}"
+                                                         BorderThickness="1"
+                                                         FontSize="13"
+                                                         Padding="9,6"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <StackPanel Margin="0,0,0,12">
+                                        <TextBlock Text="Parola Hatırlatma Notu (İsteğe Bağlı)" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                        <TextBox Text="{Binding DashboardLockHint, UpdateSourceTrigger=PropertyChanged}"
+                                                 Style="{StaticResource GlassTextBoxStyle}"
+                                                 MaxLength="160"
+                                                 FontSize="12.5"
+                                                 Padding="9,6"/>
+                                        <TextBlock Text="Kilit ekranında görüntülenecek kısa bir ipucu (parolanın kendisini yazmayın)."
+                                                   FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                    <Button Content="Dashboard Kilidini Etkinleştir"
+                                            Style="{StaticResource GradientPrimaryButtonStyle}"
+                                            Click="EnableDashboardLock_OnClick"
+                                            HorizontalAlignment="Right"
+                                            Padding="18,8"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Change Password & Remove Lock (When Enabled) -->
+                            <StackPanel Visibility="{Binding IsDashboardLockEnabled, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <Border Background="{DynamicResource BgSurfaceBrush}"
+                                        BorderBrush="{DynamicResource BorderCardBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="12"
+                                        Padding="14"
+                                        Margin="0,0,0,12">
+                                    <StackPanel>
+                                        <TextBlock Text="Dashboard Parolasını Değiştir" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10"/>
+                                        <Grid Margin="0,0,0,12">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="10"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="10"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="Mevcut Parola" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                                <PasswordBox x:Name="ChangeCurrentPasswordBox"
+                                                             Background="{DynamicResource BgInputBrush}"
+                                                             Foreground="{DynamicResource TextPrimaryBrush}"
+                                                             CaretBrush="{DynamicResource AccentBlueLightBrush}"
+                                                             BorderBrush="{DynamicResource BorderCardBrush}"
+                                                             BorderThickness="1"
+                                                             FontSize="13"
+                                                             Padding="9,6"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2">
+                                                <TextBlock Text="Yeni Parola" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                                <PasswordBox x:Name="ChangeNewPasswordBox"
+                                                             Background="{DynamicResource BgInputBrush}"
+                                                             Foreground="{DynamicResource TextPrimaryBrush}"
+                                                             CaretBrush="{DynamicResource AccentBlueLightBrush}"
+                                                             BorderBrush="{DynamicResource BorderCardBrush}"
+                                                             BorderThickness="1"
+                                                             FontSize="13"
+                                                             Padding="9,6"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="4">
+                                                <TextBlock Text="Yeni Parola (Tekrar)" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                                <PasswordBox x:Name="ChangeConfirmPasswordBox"
+                                                             Background="{DynamicResource BgInputBrush}"
+                                                             Foreground="{DynamicResource TextPrimaryBrush}"
+                                                             CaretBrush="{DynamicResource AccentBlueLightBrush}"
+                                                             BorderBrush="{DynamicResource BorderCardBrush}"
+                                                             BorderThickness="1"
+                                                             FontSize="13"
+                                                             Padding="9,6"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <StackPanel Margin="0,0,0,12">
+                                            <TextBlock Text="Parola Hatırlatma Notu (İsteğe Bağlı)" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                            <TextBox Text="{Binding DashboardLockHint, UpdateSourceTrigger=PropertyChanged}"
+                                                     Style="{StaticResource GlassTextBoxStyle}"
+                                                     MaxLength="160"
+                                                     FontSize="12.5"
+                                                     Padding="9,6"/>
+                                        </StackPanel>
+                                        <Button Content="Parolayı Güncelle"
+                                                Style="{StaticResource GlassPillButtonStyle}"
+                                                Click="ChangeDashboardLockPassword_OnClick"
+                                                HorizontalAlignment="Right"
+                                                Padding="16,7"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Background="{DynamicResource BgSurfaceBrush}"
+                                        BorderBrush="{DynamicResource AccentRedBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="12"
+                                        Padding="14">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="12"/>
+                                            <ColumnDefinition Width="220"/>
+                                            <ColumnDefinition Width="10"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                            <TextBlock Text="Dashboard Kilidini Kaldır" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource AccentRedLightBrush}"/>
+                                            <TextBlock Text="Kilidi tamamen devre dışı bırakmak için mevcut parolanızı girin." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                        <PasswordBox x:Name="DisableLockPasswordBox"
+                                                     Grid.Column="2"
+                                                     Background="{DynamicResource BgInputBrush}"
+                                                     Foreground="{DynamicResource TextPrimaryBrush}"
+                                                     CaretBrush="{DynamicResource AccentBlueLightBrush}"
+                                                     BorderBrush="{DynamicResource BorderCardBrush}"
+                                                     BorderThickness="1"
+                                                     FontSize="13"
+                                                     Padding="9,6"
+                                                     VerticalAlignment="Center"/>
+                                        <Button Grid.Column="4"
+                                                Content="Kilidi Kaldır"
+                                                Style="{StaticResource GlassPillButtonStyle}"
+                                                Click="DisableDashboardLock_OnClick"
+                                                VerticalAlignment="Center"
+                                                Padding="14,7"/>
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
                 </TabItem>
             </TabControl>
 

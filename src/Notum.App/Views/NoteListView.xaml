@@ -4,7 +4,7 @@
              xmlns:controls="clr-namespace:Notum.App.Controls"
              xmlns:views="clr-namespace:Notum.App.Views"
              x:Name="Root">
-    <Grid Margin="22,4,22,14">
+    <Grid Margin="22,2,22,14">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -12,160 +12,76 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- Row 0: Workspace Toolbar ("Notlar" + Tag Chip + Archive SubTabs + 3 View Mode Icons) -->
-        <Grid Grid.Row="0" Margin="0,4,0,10">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-
-            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="Notlar" Style="{StaticResource SectionTitleStyle}" VerticalAlignment="Center"/>
-
-                <!-- Active Tag Filter Chip -->
-                <Border Background="{DynamicResource AccentBlueBgBrush}"
-                        BorderBrush="{DynamicResource AccentBlueBorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="8,3"
-                        Margin="10,0,0,0"
-                        Visibility="{Binding HasActiveTagFilter, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="{Binding ActiveTagFilter, StringFormat='#{0}'}"
-                                   FontSize="11.5" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource AccentBlueLightBrush}"/>
-                        <Button Command="{Binding ClearTagFilterCommand}"
-                                Background="Transparent" BorderThickness="0"
-                                Foreground="{DynamicResource TextSecondaryBrush}"
-                                Cursor="Hand" Margin="6,0,0,0">
-                            <TextBlock Text="×" FontSize="12" FontWeight="Bold"/>
-                        </Button>
-                    </StackPanel>
-                </Border>
-
-                <!-- Archive / Trash Sub-Tabs -->
-                <StackPanel Orientation="Horizontal"
-                            Margin="14,0,0,0"
-                            Visibility="{Binding IsArchiveView, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <Button Command="{Binding SwitchArchiveTabCommand}"
-                            CommandParameter="Archived"
-                            Padding="10,4"
-                            Margin="0,0,6,0">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource GlassPillButtonStyle}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding ArchiveSubFilter}" Value="Archived">
-                                        <Setter Property="Background" Value="{DynamicResource AccentBlueBgBrush}"/>
-                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBlueBorderBrush}"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                        <TextBlock Text="Arşiv" FontSize="11.5"/>
-                    </Button>
-                    <Button Command="{Binding SwitchArchiveTabCommand}"
-                            CommandParameter="Trash"
-                            Padding="10,4"
-                            Margin="0,0,8,0">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource GlassPillButtonStyle}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding ArchiveSubFilter}" Value="Trash">
-                                        <Setter Property="Background" Value="{DynamicResource AccentBlueBgBrush}"/>
-                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBlueBorderBrush}"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                        <TextBlock Text="Çöp Kutusu" FontSize="11.5"/>
-                    </Button>
-                    <Button Style="{StaticResource GlassPillButtonStyle}"
-                            Command="{Binding EmptyTrashCommand}"
-                            Visibility="{Binding IsTrashTab, Converter={StaticResource BoolToVisibilityConverter}}"
-                            Padding="10,4">
-                        <TextBlock Text="Çöpü Boşalt" FontSize="11.5" Foreground="{DynamicResource AccentRedLightBrush}"/>
+        <!-- Row 0: Contextual Active Tag Chip / Archive & Trash Sub-Tabs (collapsed when unused) -->
+        <StackPanel Grid.Row="0"
+                    Orientation="Horizontal"
+                    VerticalAlignment="Center"
+                    Margin="0,0,0,8"
+                    Visibility="{Binding ShowContextualBar, Converter={StaticResource BoolToVisibilityConverter}}">
+            <!-- Active Tag Filter Chip -->
+            <Border Background="{DynamicResource AccentBlueBgBrush}"
+                    BorderBrush="{DynamicResource AccentBlueBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="8,3"
+                    Margin="0,0,10,0"
+                    Visibility="{Binding HasActiveTagFilter, Converter={StaticResource BoolToVisibilityConverter}}">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="{Binding ActiveTagFilter, StringFormat='#{0}'}"
+                               FontSize="11.5" FontWeight="SemiBold"
+                               Foreground="{DynamicResource AccentBlueLightBrush}"/>
+                    <Button Command="{Binding ClearTagFilterCommand}"
+                            Background="Transparent" BorderThickness="0"
+                            Foreground="{DynamicResource TextSecondaryBrush}"
+                            Cursor="Hand" Margin="6,0,0,0">
+                        <TextBlock Text="×" FontSize="12" FontWeight="Bold"/>
                     </Button>
                 </StackPanel>
-            </StackPanel>
+            </Border>
 
-            <!-- Right: Template, Multi-Select & 2 View Mode Icons (Kart / Önizlemeli) -->
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button Style="{StaticResource GlassPillButtonStyle}"
-                        Command="{Binding RequestTemplatePickerCommand}"
-                        ToolTip="Şablondan Yeni Not Oluştur"
-                        Padding="9,5"
+            <!-- Archive / Trash Sub-Tabs -->
+            <StackPanel Orientation="Horizontal"
+                        Visibility="{Binding IsArchiveView, Converter={StaticResource BoolToVisibilityConverter}}">
+                <Button Command="{Binding SwitchArchiveTabCommand}"
+                        CommandParameter="Archived"
+                        Padding="10,4"
                         Margin="0,0,6,0">
-                    <TextBlock Text="Şablonlar" FontSize="11.5"/>
-                </Button>
-
-                <Button Command="{Binding ToggleMultiSelectModeCommand}"
-                        ToolTip="Toplu İşlem İçin Çoklu Seçim"
-                        Padding="9,5"
-                        Margin="0,0,8,0">
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource GlassPillButtonStyle}">
                             <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsMultiSelectMode}" Value="True">
+                                <DataTrigger Binding="{Binding ArchiveSubFilter}" Value="Archived">
                                     <Setter Property="Background" Value="{DynamicResource AccentBlueBgBrush}"/>
                                     <Setter Property="BorderBrush" Value="{DynamicResource AccentBlueBorderBrush}"/>
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </Button.Style>
-                    <TextBlock Text="Seç" FontSize="11.5"/>
+                    <TextBlock Text="Arşiv" FontSize="11.5"/>
                 </Button>
-
-                <Border Background="{DynamicResource GlassFillBrush}"
-                        BorderBrush="{DynamicResource DividerBrush}"
-                        BorderThickness="1"
-                        CornerRadius="9"
-                        Padding="3">
-                    <StackPanel Orientation="Horizontal">
-                        <Button Command="{Binding SwitchViewModeCommand}"
-                                CommandParameter="Card"
-                                ToolTip="Kart Görünümü"
-                                Cursor="Hand"
-                                Padding="7,5">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource GlassIconButtonStyle}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding ViewMode}" Value="Card">
-                                            <Setter Property="Background" Value="{DynamicResource NavActiveBgBrush}"/>
-                                            <Setter Property="Foreground" Value="{DynamicResource AccentBlueLightBrush}"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                            <Path Data="{StaticResource IconCardView}"
-                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                  StrokeThickness="1.6"
-                                  Width="14" Height="14" Stretch="Uniform"/>
-                        </Button>
-
-                        <Button Command="{Binding SwitchViewModeCommand}"
-                                CommandParameter="SplitEditor"
-                                ToolTip="Önizlemeli Görünüm (Liste + Editör)"
-                                Cursor="Hand"
-                                Padding="7,5">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource GlassIconButtonStyle}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding ViewMode}" Value="SplitEditor">
-                                            <Setter Property="Background" Value="{DynamicResource NavActiveBgBrush}"/>
-                                            <Setter Property="Foreground" Value="{DynamicResource AccentBlueLightBrush}"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                            <Path Data="{StaticResource IconSplitView}"
-                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                  StrokeThickness="1.6"
-                                  Width="14" Height="14" Stretch="Uniform"/>
-                        </Button>
-                    </StackPanel>
-                </Border>
+                <Button Command="{Binding SwitchArchiveTabCommand}"
+                        CommandParameter="Trash"
+                        Padding="10,4"
+                        Margin="0,0,8,0">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource GlassPillButtonStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ArchiveSubFilter}" Value="Trash">
+                                    <Setter Property="Background" Value="{DynamicResource AccentBlueBgBrush}"/>
+                                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBlueBorderBrush}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                    <TextBlock Text="Çöp Kutusu" FontSize="11.5"/>
+                </Button>
+                <Button Style="{StaticResource GlassPillButtonStyle}"
+                        Command="{Binding EmptyTrashCommand}"
+                        Visibility="{Binding IsTrashTab, Converter={StaticResource BoolToVisibilityConverter}}"
+                        Padding="10,4">
+                    <TextBlock Text="Çöpü Boşalt" FontSize="11.5" Foreground="{DynamicResource AccentRedLightBrush}"/>
+                </Button>
             </StackPanel>
-        </Grid>
+        </StackPanel>
 
         <!-- Row 1: Unified Single-Editor Workspace Grid + Optional Bulk Action Bar -->
         <Grid Grid.Row="1">
@@ -185,11 +101,14 @@
                     Visibility="{Binding IsMultiSelectMode, Converter={StaticResource BoolToVisibilityConverter}}">
                 <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="{Binding BulkSelectionLabel}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AccentBlueLightBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                    <Button Content="Tümünü Seç" Style="{StaticResource GlassPillButtonStyle}" Command="{Binding SelectAllNotesForBulkCommand}" Padding="8,4" Margin="0,2,6,2"/>
+                    <Button Content="{Binding SelectAllBulkButtonText}" Style="{StaticResource GlassPillButtonStyle}" Command="{Binding SelectAllNotesForBulkCommand}" Padding="8,4" Margin="0,2,6,2"/>
+                    <TextBlock Text="Taşı:" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="4,0,4,0"/>
                     <ComboBox Style="{StaticResource GlassComboBoxStyle}"
                               ItemsSource="{Binding AvailableNotebooks}"
                               SelectedItem="{Binding BulkTargetNotebook}"
                               DisplayMemberPath="Name"
+                              IsEnabled="{Binding HasBulkSelection}"
+                              ToolTip="Seçili notların taşınacağı hedef klasör"
                               MinWidth="110"
                               Margin="0,2,4,2"/>
                     <Button Content="Taşı" Style="{StaticResource GlassPillButtonStyle}" Command="{Binding ExecuteBulkMoveCommand}" IsEnabled="{Binding HasBulkSelection}" Padding="8,4" Margin="0,2,8,2"/>

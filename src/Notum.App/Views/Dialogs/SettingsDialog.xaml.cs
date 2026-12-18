@@ -25,6 +25,22 @@ public partial class SettingsDialog : Window
             var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "Otomatik Yedekleme Klasörü Seçin" };
             return dlg.ShowDialog(this) == true ? dlg.FolderName : null;
         };
+        _viewModel.PickSaveFileAction = (filter, fileName) =>
+        {
+            var dlg = new Microsoft.Win32.SaveFileDialog { Filter = filter, FileName = fileName };
+            return dlg.ShowDialog(this) == true ? dlg.FileName : null;
+        };
+        _viewModel.PickOpenFileAction = (filter, multiselect) =>
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog { Filter = filter, Multiselect = multiselect };
+            return dlg.ShowDialog(this) == true ? dlg.FileNames : null;
+        };
+        _viewModel.PickOpenFolderAction = title =>
+        {
+            var dlg = new Microsoft.Win32.OpenFolderDialog { Title = title };
+            return dlg.ShowDialog(this) == true ? dlg.FolderName : null;
+        };
+        _viewModel.CloseDialogRequested += (_, _) => Close();
         DataContext = _viewModel;
         Loaded += async (_, _) =>
         {
@@ -52,4 +68,38 @@ public partial class SettingsDialog : Window
 
     private void Dialog_OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e) =>
         DialogDragHelper.TryDragMove(this, e);
+
+    private async void EnableDashboardLock_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (await _viewModel.EnableDashboardLockAsync(
+            EnableLockPasswordBox.Password,
+            EnableLockConfirmBox.Password,
+            _viewModel.DashboardLockHint))
+        {
+            EnableLockPasswordBox.Clear();
+            EnableLockConfirmBox.Clear();
+        }
+    }
+
+    private async void ChangeDashboardLockPassword_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (await _viewModel.ChangeDashboardLockPasswordAsync(
+            ChangeCurrentPasswordBox.Password,
+            ChangeNewPasswordBox.Password,
+            ChangeConfirmPasswordBox.Password,
+            _viewModel.DashboardLockHint))
+        {
+            ChangeCurrentPasswordBox.Clear();
+            ChangeNewPasswordBox.Clear();
+            ChangeConfirmPasswordBox.Clear();
+        }
+    }
+
+    private async void DisableDashboardLock_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (await _viewModel.DisableDashboardLockAsync(DisableLockPasswordBox.Password))
+        {
+            DisableLockPasswordBox.Clear();
+        }
+    }
 }

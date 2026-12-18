@@ -7,7 +7,7 @@ namespace Notum.App.Data;
 
 public class DatabaseInitializer
 {
-    public const int CurrentSchemaVersion = 3;
+    public const int CurrentSchemaVersion = 5;
 
     private readonly SqliteConnectionFactory _factory;
 
@@ -50,9 +50,23 @@ public class DatabaseInitializer
             version = 2;
         }
 
-        if (version < CurrentSchemaVersion)
+        if (version < 3)
         {
             MigrateToV3Faz5Features(conn);
+            SetUserVersion(conn, 3);
+            version = 3;
+        }
+
+        if (version < 4)
+        {
+            MigrateToV4DefaultsAndSecurity(conn);
+            SetUserVersion(conn, 4);
+            version = 4;
+        }
+
+        if (version < CurrentSchemaVersion)
+        {
+            MigrateToV5LockHints(conn);
             SetUserVersion(conn, CurrentSchemaVersion);
         }
 
@@ -136,12 +150,35 @@ public class DatabaseInitializer
                 CreatedAt   TEXT NOT NULL
             );
 
-            INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES ('MinimizeToTray', 'false');
+            INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES ('MinimizeToTray', 'true');
             INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES ('AutoBackupEnabled', 'false');
             INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES ('AutoBackupIntervalHours', '24');
             INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES ('AutoBackupFolder', '');
             INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES ('LastAutoBackupUtc', '');
             """;
+        cmd.ExecuteNonQuery();
+    }
+
+    private static void MigrateToV4DefaultsAndSecurity(SqliteConnection conn)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO AppSettings (Key, Value) VALUES ('MinimizeToTray', 'true')
+            ON CONFLICT(Key) DO UPDATE SET Value = 'true';
+            INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES ('DashboardLockEnabled', 'false');
+            INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES ('DashboardLockSalt', '');
+            INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES ('DashboardLockHash', '');
+            INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES ('DashboardLockOnStartup', 'true');
+            INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES ('DashboardLockOnTrayRestore', 'true');
+            """;
+        cmd.ExecuteNonQuery();
+    }
+
+    private static void MigrateToV5LockHints(SqliteConnection conn)
+    {
+        EnsureColumnExists(conn, "Notes", "LockHint", "TEXT NULL");
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES ('DashboardLockHint', '');";
         cmd.ExecuteNonQuery();
     }
 
@@ -474,6 +511,7 @@ public class DatabaseInitializer
                 IsLocked            INTEGER NOT NULL DEFAULT 0,
                 LockSalt            TEXT NULL,
                 LockHash            TEXT NULL,
+                LockHint            TEXT NULL,
                 DeletedAt           TEXT NULL,
                 WordCount           INTEGER NOT NULL DEFAULT 0,
                 CharCount           INTEGER NOT NULL DEFAULT 0,

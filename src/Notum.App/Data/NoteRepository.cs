@@ -18,7 +18,7 @@ public class NoteRepository : INoteRepository
                n.LastOpenedAt, n.CreatedAt, n.UpdatedAt,
                (SELECT COUNT(*) FROM Attachments a WHERE a.NoteId = n.Id) AS AttachmentCount,
                (SELECT MIN(r.RemindAt) FROM Reminders r WHERE r.NoteId = n.Id AND r.IsCompleted = 0) AS NextReminderAt,
-               n.IsLocked, n.LockSalt, n.LockHash
+               n.IsLocked, n.LockSalt, n.LockHash, n.LockHint
         """;
 
     public NoteRepository(SqliteConnectionFactory factory)
@@ -65,8 +65,15 @@ public class NoteRepository : INoteRepository
                 whereClauses.Add("n.IsDeleted = 0 AND n.IsArchived = 0");
                 if (notebookId.HasValue)
                 {
-                    whereClauses.Add("n.NotebookId = $nbId");
-                    cmd.Parameters.AddWithValue("$nbId", notebookId.Value);
+                    if (notebookId.Value == 0)
+                    {
+                        whereClauses.Add("n.NotebookId IS NULL");
+                    }
+                    else
+                    {
+                        whereClauses.Add("n.NotebookId = $nbId");
+                        cmd.Parameters.AddWithValue("$nbId", notebookId.Value);
+                    }
                 }
                 break;
             default:
@@ -522,14 +529,14 @@ public class NoteRepository : INoteRepository
                 INSERT INTO Notes (
                     NotebookId, Title, Content, Excerpt, NoteType,
                     IsPinned, IsFavorite, IsArchived, IsDeleted,
-                    IsLocked, LockSalt, LockHash,
+                    IsLocked, LockSalt, LockHash, LockHint,
                     WordCount, CharCount, ReadingMinutes,
                     ChecklistTotal, ChecklistCompleted,
                     LastOpenedAt, CreatedAt, UpdatedAt
                 ) VALUES (
                     $nbId, $title, $content, '🔒 Şifreli not — kilidi açın', 'note',
                     0, $fav, 0, 0,
-                    1, $salt, $hash,
+                    1, $salt, $hash, $hint,
                     0, 0, 1,
                     0, 0,
                     $now, $now, $now
@@ -542,6 +549,7 @@ public class NoteRepository : INoteRepository
             cmd.Parameters.AddWithValue("$fav", source.IsFavorite ? 1 : 0);
             cmd.Parameters.AddWithValue("$salt", (object?)source.LockSalt ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$hash", (object?)source.LockHash ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$hint", string.IsNullOrWhiteSpace(source.LockHint) ? DBNull.Value : source.LockHint.Trim());
             cmd.Parameters.AddWithValue("$now", SqliteTime.ToUtcIso(now));
             var id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
             return (await GetByIdAsync(id))!;
@@ -557,8 +565,9 @@ public class NoteRepository : INoteRepository
         return duplicated;
     }
 
-    public async Task LockNoteAsync(long id, string encryptedPayload, string salt, string hash)
+    public async Task LockNoteAsync(long id, string encryptedPayload, string salt, string hash, string? lockHint = null)
     {
+        var cleanHint = string.IsNullOrWhiteSpace(lockHint) ? null : lockHint.Trim();
         await using var conn = _factory.CreateConnection();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
@@ -569,6 +578,7 @@ public class NoteRepository : INoteRepository
                 IsLocked = 1,
                 LockSalt = $salt,
                 LockHash = $hash,
+                LockHint = $hint,
                 WordCount = 0,
                 CharCount = 0,
                 ReadingMinutes = 1,
@@ -581,6 +591,7 @@ public class NoteRepository : INoteRepository
         cmd.Parameters.AddWithValue("$content", encryptedPayload);
         cmd.Parameters.AddWithValue("$salt", salt);
         cmd.Parameters.AddWithValue("$hash", hash);
+        cmd.Parameters.AddWithValue("$hint", (object?)cleanHint ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$updated", SqliteTime.ToUtcIso(DateTime.UtcNow));
         await cmd.ExecuteNonQueryAsync();
     }
@@ -598,6 +609,7 @@ public class NoteRepository : INoteRepository
                 IsLocked = 0,
                 LockSalt = NULL,
                 LockHash = NULL,
+                LockHint = NULL,
                 WordCount = $words,
                 CharCount = $chars,
                 ReadingMinutes = $readMin,
@@ -757,7 +769,7 @@ public class NoteRepository : INoteRepository
                    n.LastOpenedAt, n.CreatedAt, n.UpdatedAt,
                    0 AS AttachmentCount,
                    NULL AS NextReminderAt,
-                   n.IsLocked, n.LockSalt, n.LockHash
+                   n.IsLocked, n.LockSalt, n.LockHash, n.LockHint
             FROM Notes n
             LEFT JOIN Notebooks nb ON nb.Id = n.NotebookId
             WHERE n.IsDeleted = 0 AND n.IsArchived = 0
@@ -1070,7 +1082,8 @@ public class NoteRepository : INoteRepository
                 NextReminderAt = reader.IsDBNull(22) ? null : SqliteTime.ParseToLocal(reader.GetString(22)),
                 IsLocked = reader.FieldCount > 23 && !reader.IsDBNull(23) && reader.GetInt32(23) == 1,
                 LockSalt = reader.FieldCount > 24 && !reader.IsDBNull(24) ? reader.GetString(24) : null,
-                LockHash = reader.FieldCount > 25 && !reader.IsDBNull(25) ? reader.GetString(25) : null
+                LockHash = reader.FieldCount > 25 && !reader.IsDBNull(25) ? reader.GetString(25) : null,
+                LockHint = reader.FieldCount > 26 && !reader.IsDBNull(26) ? reader.GetString(26) : null
             });
         }
         return list;
