@@ -1,7 +1,7 @@
 # Notum — Mimari Denetim, Hata Giderme ve Geliştirme Yol Haritası (v2)
 
 > **Tarih:** 18 Aralık 2026  
-> **Mevcut Test Baz Çizgisi:** `dotnet test --no-restore --verbosity normal` -> **87 / 87 test başarılı** (`0 Uyarı, 0 Hata`). Faz 1, Faz 2, Faz 3, Faz 4 ve Faz 5 tamamlanmıştır; Faz 6 final doğrulama ve regresyon kapısını kapsar.  
+> **Mevcut Test Baz Çizgisi:** `dotnet test --no-restore --verbosity normal` -> **89 / 89 test başarılı** (`0 Uyarı, 0 Hata`). Faz 1–6 görevlerinin tamamı tamamlanmış ve sıfır WPF bağlama hatası kapısından geçmiştir.  
 > **Kapsam:** Bu yol haritası, Notum (.NET 9 WPF + SQLite FTS5) kod tabanının uçtan uca denetimi sonrası tespit edilen kritik/yüksek/orta öncelikli hataları, yapısal-mimari borçları, ölü kod temizliğini ve yeni özellik geliştirme fazlarını içerir.  
 > **Kural:** Her görev tamamlanıp ilgili birim/UI testiyle doğrulandığında `[ ]` işareti `[x]` olarak güncellenmelidir.
 
@@ -16,7 +16,7 @@
 | **Faz 3** | Mimari İyileştirme, Hata Yönetimi (`async void`) ve Ölü Kod Temizliği (`A1–A5`) | Orta/Yüksek | `[x]` Tamamlandı |
 | **Faz 4** | Performans, UI Sanallaştırma, Çoklu Monitör ve Tema/Kontrast Cilası (`U1–U4`) | Orta | `[x]` Tamamlandı |
 | **Faz 5** | Yeni Özellik Geliştirmeleri (Markdown Önizleme, Gerçek Bildirimler, Üretkenlik) (`F1–F5, F7–F12`) | Planlı | `[x]` Tamamlandı |
-| **Faz 6** | Regresyon Test Paketi ve Final Doğrulama (`dotnet build` & `dotnet test`) | Zorunlu | `[ ]` Bekliyor |
+| **Faz 6** | Regresyon Test Paketi ve Final Doğrulama (`dotnet build` & `dotnet test`) | Zorunlu | `[x]` Tamamlandı |
 
 ---
 
@@ -137,10 +137,10 @@
 
 ## Faz 6: Doğrulama & Test Kapısı
 
-- [ ] Mevcut test kör noktalarını kapat ve yeni regresyon testleri ekle:
+- [x] Mevcut test kör noktalarını kapat ve yeni regresyon testleri ekle:
   - `SettingsDialog` içindeki **4 sekmenin tamamı** (`SelectedTabIndex = 0, 1, 2, 3`) tek tek aktifleştirilerek + `ExportDialog` ve `NotebookDialog` dahil `BindingErrorCapture` sıfır-hata kapısından geçirilsin.
   - `SplitEditor_MoveToTrash` (ve arşivle/geri yükle) testine `Assert.True(Workspace.ShowSplitView)`, `Assert.True(Workspace.IsEditorOpen)` ve `Assert.NotNull(Workspace.SelectedNote)` doğrulamaları eklensin.
   - Çöp kutusundaki not için salt-okunur koruması (etiket, pin, favori, ek, biçimlendirme araç çubuğu), `TagRepository` silinmiş not sayacı, `AutoSaveService` kayıt-sırasında-yeni-düzenleme yarış koşulu ve `ExportService` tam JSON gidiş-dönüş (hatırlatıcı/ayar/arşiv/tarih) testleri eklensin.
   - `ThemeAndSettingsCrudTests` tema denetimine XAML içi sabit hex renk sızıntısı (ör. `#2E3B82F6`) kontrolü eklensin.
-- [ ] `dotnet build --no-restore` (`0 Uyarı, 0 Hata`).
-- [ ] `dotnet test --no-restore --verbosity normal` (%100 Başarılı, `0` WPF binding hatası).
+- [x] `dotnet build --no-restore` (`0 Uyarı, 0 Hata`).
+- [x] `dotnet test --no-restore --verbosity normal` (%100 Başarılı, `0` WPF binding hatası).

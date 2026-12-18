@@ -767,6 +767,176 @@ public class WpfUiVerificationTests : IDisposable
         }
     });
 
+    [Fact]
+    public Task NoteEditorView_FindReplace_ReplacesTextAndPreservesUndoStack() => WpfTestHost.RunAsync(async () =>
+    {
+        using var bindingGate = new BindingErrorCapture();
+        var vm = CreateMainViewModel(out var autoSave);
+        var editorView = new NoteEditorView { DataContext = vm.Workspace.Editor };
+        var hostWindow = new Window
+        {
+            Width = 760,
+            Height = 640,
+            Left = -20000,
+            Top = -20000,
+            ShowInTaskbar = false,
+            WindowStyle = WindowStyle.None,
+            ShowActivated = false,
+            Content = editorView
+        };
+
+        try
+        {
+            await vm.InitializeAsync();
+            await vm.CreateNewNoteAsync();
+            hostWindow.Show();
+            editorView.UpdateLayout();
+
+            var editorBox = Assert.IsType<TextBox>(editorView.FindName("EditorTextBox"));
+            editorBox.Text = "alpha beta alpha gamma alpha";
+            editorBox.CaretIndex = 0;
+
+            vm.Workspace.Editor.OpenFind(true);
+            vm.Workspace.Editor.FindQuery = "alpha";
+            vm.Workspace.Editor.ReplaceText = "omega";
+            editorView.UpdateLayout();
+
+            vm.Workspace.Editor.FindNextCommand.Execute(null);
+            Assert.Equal("alpha", editorBox.SelectedText);
+
+            vm.Workspace.Editor.ReplaceNextCommand.Execute(null);
+            Assert.StartsWith("omega beta", editorBox.Text);
+            Assert.True(editorBox.CanUndo);
+
+            vm.Workspace.Editor.ReplaceAllCommand.Execute(null);
+            Assert.Equal("omega beta omega gamma omega", editorBox.Text);
+            Assert.True(editorBox.CanUndo);
+            Assert.Empty(bindingGate.Errors);
+        }
+        finally
+        {
+            hostWindow.Close();
+            autoSave.Dispose();
+        }
+    });
+
+    [Fact]
+    public Task FinalGate_AllViewsAndDialogs_RenderCleanlyAcrossLightAndDarkThemes_WithZeroBindingErrors() => WpfTestHost.RunAsync(async () =>
+    {
+        using var bindingGate = new BindingErrorCapture();
+        var noteRepo = new NoteRepository(_factory);
+        var nbRepo = new NotebookRepository(_factory);
+        var tagRepo = new TagRepository(_factory);
+        var remRepo = new ReminderRepository(_factory);
+        var attRepo = new AttachmentRepository(_factory);
+        var setRepo = new SettingsRepository(_factory);
+        var themeRepo = new ThemeRepository(_factory);
+        var templateRepo = new TemplateRepository(_factory);
+        var autoSave = new AutoSaveService(10_000);
+        var attService = new AttachmentService(_factory, attRepo);
+        var expService = new ExportService(noteRepo, nbRepo, tagRepo, remRepo, setRepo, themeRepo);
+        var backupService = new BackupService(_factory, expService, setRepo);
+        var mdImport = new MarkdownImportService(noteRepo, nbRepo, tagRepo);
+        var vm = new MainViewModel(
+            noteRepo, nbRepo, tagRepo, remRepo, attRepo, setRepo, themeRepo,
+            autoSave, attService, expService, new WpfDispatcherService(),
+            templateRepo, backupService, mdImport);
+
+        var window = new Notum.App.MainWindow(vm, setRepo, _factory.DatabasePath)
+        {
+            Left = -20000,
+            Top = -20000,
+            ShowInTaskbar = false,
+            ShowActivated = false,
+            WindowStartupLocation = WindowStartupLocation.Manual
+        };
+
+        try
+        {
+            await vm.InitializeAsync();
+            window.Show();
+            await Task.Delay(80);
+            window.UpdateWindowSizeConstraints();
+            window.UpdateLayout();
+
+            var themes = await themeRepo.GetAllAsync();
+            var targetThemes = new[]
+            {
+                themes.First(t => !t.IsLightTheme),
+                themes.First(t => t.IsLightTheme)
+            };
+
+            foreach (var theme in targetThemes)
+            {
+                ThemeService.ApplyTheme(theme);
+
+                // Exercise SplitEditor, Bulk Select Bar, Card, Markdown Split/Preview, Calendar & Command Palette
+                await vm.Workspace.SwitchViewModeCommand.ExecuteAsync("SplitEditor");
+                vm.Workspace.ToggleMultiSelectModeCommand.Execute(null);
+                vm.Workspace.SelectAllNotesForBulkCommand.Execute(null);
+                window.UpdateLayout();
+                vm.Workspace.ToggleMultiSelectModeCommand.Execute(null);
+
+                vm.Workspace.Editor.SetPreviewModeCommand.Execute("Split");
+                window.UpdateLayout();
+                vm.Workspace.Editor.SetPreviewModeCommand.Execute("Preview");
+                window.UpdateLayout();
+                vm.Workspace.Editor.SetPreviewModeCommand.Execute("Edit");
+
+                await vm.Workspace.SwitchViewModeCommand.ExecuteAsync("Card");
+                window.UpdateLayout();
+
+                await vm.OpenCalendarDateAsync(DateTime.Today);
+                window.UpdateLayout();
+
+                await vm.ToggleCommandPaletteCommand.ExecuteAsync(null);
+                await vm.CommandPalette.RunSearchAsync("is:pinned");
+                window.UpdateLayout();
+                await vm.CommandPalette.RunSearchAsync("> ayar");
+                window.UpdateLayout();
+                vm.CommandPalette.CloseCommand.Execute(null);
+
+                // Exercise all 7 dialogs (including all 4 SettingsDialog tabs)
+                var settingsVm = new SettingsViewModel(setRepo, themeRepo, nbRepo, tagRepo, _factory.DatabasePath, () => Task.CompletedTask, backupService);
+                var settingsDlg = new SettingsDialog(settingsVm);
+                await settingsVm.InitializeAsync();
+                for (int tab = 0; tab < 4; tab++)
+                {
+                    settingsVm.SelectedTabIndex = tab;
+                    settingsDlg.Measure(new Size(780, 580));
+                    settingsDlg.Arrange(new Rect(0, 0, 780, 580));
+                    settingsDlg.UpdateLayout();
+                }
+
+                var dialogs = new Window[]
+                {
+                    new ExportDialog(expService, vm.Workspace.Notes.FirstOrDefault(), () => Task.CompletedTask, backupService, mdImport),
+                    new NotebookDialog(null, ["İş"]),
+                    new ReminderDialog(vm.Workspace.Notes[0]),
+                    new ConfirmDialog("Test", "Onay mesajı"),
+                    new TemplatePickerDialog(templateRepo),
+                    new PasswordDialog("Kasa", true)
+                };
+
+                foreach (var dlg in dialogs)
+                {
+                    dlg.Measure(new Size(680, 560));
+                    dlg.Arrange(new Rect(0, 0, 680, 560));
+                    dlg.UpdateLayout();
+                }
+            }
+
+            ThemeService.ApplyTheme(themes[0]);
+            Assert.Empty(bindingGate.Errors);
+        }
+        finally
+        {
+            window.Close();
+            backupService.Dispose();
+            autoSave.Dispose();
+        }
+    });
+
     private static IEnumerable<T> FindVisualChildren<T>(DependencyObject root) where T : DependencyObject
     {
         int count = VisualTreeHelper.GetChildrenCount(root);

@@ -238,6 +238,7 @@ public class MainViewModelTests : IDisposable
 
         Assert.True(_vm.Workspace.ShowSplitView);
         Assert.True(_vm.Workspace.IsEditorOpen);
+        Assert.NotNull(_vm.Workspace.SelectedNote);
         Assert.NotNull(_vm.Workspace.Editor.CurrentNote);
         Assert.NotEqual(archivedId, _vm.Workspace.Editor.CurrentNote!.Id);
         Assert.DoesNotContain(_vm.Workspace.Notes, n => n.Id == archivedId);
@@ -252,6 +253,7 @@ public class MainViewModelTests : IDisposable
         await Task.Delay(120);
 
         Assert.True(_vm.Workspace.ShowSplitView);
+        Assert.True(_vm.Workspace.IsEditorOpen);
         Assert.DoesNotContain(_vm.Workspace.Notes, n => n.Id == archivedId);
     }
 
@@ -280,8 +282,18 @@ public class MainViewModelTests : IDisposable
         bool wasPinned = editor.IsPinned;
         bool wasFav = editor.IsFavorite;
         int tagCountBefore = editor.Tags.Count;
+        int attCountBefore = editor.Attachments.Count;
         bool reminderPrompted = false;
+        bool toolbarInserted = false;
+        bool duplicated = false;
+        bool passwordPrompted = false;
         editor.AddReminderRequested += (_, _) => reminderPrompted = true;
+        editor.ToolbarInsertRequested += (_, _) => toolbarInserted = true;
+        editor.NoteDuplicated += (_, _) => duplicated = true;
+        editor.RequestPasswordInput = (_, _) => { passwordPrompted = true; return "ShouldNotTrigger"; };
+
+        var dummyFile = Path.Combine(_tempDir, "trashed_att.txt");
+        await File.WriteAllTextAsync(dummyFile, "ignored");
 
         await editor.TogglePinCommand.ExecuteAsync(null);
         await editor.ToggleFavoriteCommand.ExecuteAsync(null);
@@ -291,13 +303,22 @@ public class MainViewModelTests : IDisposable
         {
             await editor.RemoveTagCommand.ExecuteAsync(editor.Tags[0]);
         }
+        editor.InsertSnippetCommand.Execute("Bold");
+        await editor.AttachFileFromPathAsync(dummyFile);
+        await editor.AttachBytesAndInsertImageAsync("blocked.png", [1, 2, 3, 4]);
+        await editor.DuplicateNoteCommand.ExecuteAsync(null);
+        await editor.ToggleLockCommand.ExecuteAsync(null);
         editor.RequestAddReminderCommand.Execute(null);
         await editor.ToggleArchiveCommand.ExecuteAsync(null);
 
         Assert.Equal(wasPinned, editor.IsPinned);
         Assert.Equal(wasFav, editor.IsFavorite);
         Assert.Equal(tagCountBefore, editor.Tags.Count);
+        Assert.Equal(attCountBefore, editor.Attachments.Count);
         Assert.False(reminderPrompted);
+        Assert.False(toolbarInserted);
+        Assert.False(duplicated);
+        Assert.False(passwordPrompted);
         Assert.True(editor.IsDeleted);
     }
 

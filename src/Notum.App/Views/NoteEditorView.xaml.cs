@@ -315,7 +315,9 @@ public partial class NoteEditorView : UserControl
         int foundIdx;
         if (forward)
         {
-            int start = Math.Min(text.Length, EditorTextBox.SelectionStart + Math.Max(1, EditorTextBox.SelectionLength));
+            int start = EditorTextBox.SelectionLength > 0
+                ? Math.Min(text.Length, EditorTextBox.SelectionStart + EditorTextBox.SelectionLength)
+                : Math.Clamp(EditorTextBox.CaretIndex, 0, text.Length);
             foundIdx = text.IndexOf(query, start, StringComparison.OrdinalIgnoreCase);
             if (foundIdx < 0) foundIdx = text.IndexOf(query, 0, StringComparison.OrdinalIgnoreCase);
         }

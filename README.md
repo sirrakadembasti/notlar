@@ -48,7 +48,7 @@ dotnet test
 
 - `Notum.csproj` — Ana dizinden `dotnet build`, `dotnet run` ve `dotnet test` komutlarını yönlendiren kök proje dosyası.
 - `src/Notum.App/` — .NET 9 WPF masaüstü uygulaması (ViewModel, View, `ThemeService`, SQLite veri katmanı ve servisler).
-- `tests/Notum.Tests/` — 87 adet xUnit birim, WCAG AA kontrast ve STA WPF arayüz doğrulama testi.
+- `tests/Notum.Tests/` — 89 adet xUnit birim, WCAG AA kontrast ve STA WPF arayüz doğrulama testi.
 
 ## Veri Saklama
 
