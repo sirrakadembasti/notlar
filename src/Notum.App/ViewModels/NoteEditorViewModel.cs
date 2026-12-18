@@ -24,12 +24,13 @@ public partial class NoteEditorViewModel : ObservableObject
         ColorHex = "#64748B"
     };
 
-    private readonly NoteRepository _noteRepo;
-    private readonly TagRepository _tagRepo;
-    private readonly AttachmentRepository _attachmentRepo;
-    private readonly ReminderRepository _reminderRepo;
-    private readonly AttachmentService _attachmentService;
-    private readonly AutoSaveService _autoSaveService;
+    private readonly INoteRepository _noteRepo;
+    private readonly ITagRepository _tagRepo;
+    private readonly IAttachmentRepository _attachmentRepo;
+    private readonly IReminderRepository _reminderRepo;
+    private readonly IAttachmentService _attachmentService;
+    private readonly IAutoSaveService _autoSaveService;
+    private readonly IDispatcherService _dispatcher;
 
     private bool _suppressAutoSave;
     private int _loadVersion;
@@ -75,21 +76,22 @@ public partial class NoteEditorViewModel : ObservableObject
     public string ChecklistSummaryHeader => $"Kontrol Listesi ({ChecklistCompleted}/{ChecklistTotal} tamamlandı)";
 
     public Func<string, string, bool>? ConfirmAction { get; set; }
+    public Action<string>? ShowWarningMessage { get; set; }
 
     public event EventHandler? NoteSaved;
     public event EventHandler? NoteRemoved;
-    public event EventHandler? LiveMetricsChanged;
     public event EventHandler? CloseRequested;
     public event EventHandler<Note>? AddReminderRequested;
     public event EventHandler<string>? ToolbarInsertRequested;
 
     public NoteEditorViewModel(
-        NoteRepository noteRepo,
-        TagRepository tagRepo,
-        AttachmentRepository attachmentRepo,
-        ReminderRepository reminderRepo,
-        AttachmentService attachmentService,
-        AutoSaveService autoSaveService)
+        INoteRepository noteRepo,
+        ITagRepository tagRepo,
+        IAttachmentRepository attachmentRepo,
+        IReminderRepository reminderRepo,
+        IAttachmentService attachmentService,
+        IAutoSaveService autoSaveService,
+        IDispatcherService? dispatcher = null)
     {
         _noteRepo = noteRepo;
         _tagRepo = tagRepo;
@@ -97,6 +99,7 @@ public partial class NoteEditorViewModel : ObservableObject
         _reminderRepo = reminderRepo;
         _attachmentService = attachmentService;
         _autoSaveService = autoSaveService;
+        _dispatcher = dispatcher ?? new WpfDispatcherService();
     }
 
     partial void OnIsDeletedChanged(bool value)
@@ -176,7 +179,6 @@ public partial class NoteEditorViewModel : ObservableObject
                 OnPropertyChanged(nameof(HasNote));
                 OnPropertyChanged(nameof(ShowFormattingToolbar));
                 OnPropertyChanged(nameof(ChecklistSummaryHeader));
-                LiveMetricsChanged?.Invoke(this, EventArgs.Empty);
                 return;
             }
 
@@ -277,7 +279,6 @@ public partial class NoteEditorViewModel : ObservableObject
 
         OnPropertyChanged(nameof(HasChecklist));
         OnPropertyChanged(nameof(ChecklistSummaryHeader));
-        LiveMetricsChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void TriggerDebouncedSave()
@@ -303,14 +304,7 @@ public partial class NoteEditorViewModel : ObservableObject
                     }
                 }
 
-                if (Application.Current?.Dispatcher is { HasShutdownStarted: false, HasShutdownFinished: false } disp && !disp.CheckAccess())
-                {
-                    await disp.InvokeAsync(ApplyUpdated);
-                }
-                else
-                {
-                    ApplyUpdated();
-                }
+                await _dispatcher.InvokeAsync(ApplyUpdated);
             }
             NoteSaved?.Invoke(this, EventArgs.Empty);
         });
@@ -340,14 +334,7 @@ public partial class NoteEditorViewModel : ObservableObject
                     }
                 }
 
-                if (Application.Current?.Dispatcher is { HasShutdownStarted: false, HasShutdownFinished: false } disp && !disp.CheckAccess())
-                {
-                    await disp.InvokeAsync(ApplyUpdated);
-                }
-                else
-                {
-                    ApplyUpdated();
-                }
+                await _dispatcher.InvokeAsync(ApplyUpdated);
             }
         });
 
@@ -426,7 +413,16 @@ public partial class NoteEditorViewModel : ObservableObject
     [RelayCommand]
     private void OpenAttachment(Attachment? attachment)
     {
-        if (attachment is not null) _attachmentService.OpenAttachment(attachment);
+        if (attachment is null) return;
+        try
+        {
+            _attachmentService.OpenAttachment(attachment);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogError("NoteEditorViewModel.OpenAttachment", ex);
+            ShowWarningMessage?.Invoke($"Dosya açılamadı: {ex.Message}");
+        }
     }
 
     [RelayCommand]

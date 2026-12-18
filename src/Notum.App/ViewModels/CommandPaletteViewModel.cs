@@ -3,13 +3,16 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Notum.App.Data;
 using Notum.App.Models;
+using Notum.App.Services;
 
 namespace Notum.App.ViewModels;
 
-public partial class CommandPaletteViewModel : ObservableObject
+public partial class CommandPaletteViewModel : ObservableObject, IDisposable
 {
-    private readonly NoteRepository _noteRepo;
+    private readonly INoteRepository _noteRepo;
+    private readonly IDispatcherService _dispatcher;
     private CancellationTokenSource? _searchCts;
+    private bool _disposed;
 
     [ObservableProperty] private string _searchQuery = string.Empty;
     [ObservableProperty] private Note? _selectedResult;
@@ -23,9 +26,10 @@ public partial class CommandPaletteViewModel : ObservableObject
     public event EventHandler<Note>? NoteChosen;
     public event EventHandler? CloseRequested;
 
-    public CommandPaletteViewModel(NoteRepository noteRepo)
+    public CommandPaletteViewModel(INoteRepository noteRepo, IDispatcherService? dispatcher = null)
     {
         _noteRepo = noteRepo;
+        _dispatcher = dispatcher ?? new WpfDispatcherService();
     }
 
     public async Task InitializeAsync()
@@ -43,6 +47,8 @@ public partial class CommandPaletteViewModel : ObservableObject
 
     partial void OnSearchQueryChanged(string value)
     {
+        if (_disposed) return;
+
         _searchCts?.Cancel();
         _searchCts?.Dispose();
         _searchCts = new CancellationTokenSource();
@@ -53,25 +59,22 @@ public partial class CommandPaletteViewModel : ObservableObject
             try
             {
                 await Task.Delay(90, token);
-                if (token.IsCancellationRequested) return;
-                if (System.Windows.Application.Current?.Dispatcher is { } disp)
+                if (token.IsCancellationRequested || _disposed) return;
+                await _dispatcher.InvokeAsync(async () =>
                 {
-                    await disp.InvokeAsync(async () =>
+                    if (!token.IsCancellationRequested && !_disposed)
                     {
-                        if (!token.IsCancellationRequested)
-                        {
-                            await RunSearchAsync(value, token);
-                        }
-                    });
-                }
-                else
-                {
-                    await RunSearchAsync(value, token);
-                }
+                        await RunSearchAsync(value, token);
+                    }
+                });
             }
             catch (OperationCanceledException)
             {
                 // Superseded by newer keystroke
+            }
+            catch (Exception ex)
+            {
+                AppLogger.LogError("CommandPaletteViewModel.Search", ex);
             }
         }, token);
     }
@@ -128,4 +131,14 @@ public partial class CommandPaletteViewModel : ObservableObject
 
     [RelayCommand]
     private void Close() => CloseRequested?.Invoke(this, EventArgs.Empty);
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _searchCts?.Cancel();
+        _searchCts?.Dispose();
+        _searchCts = null;
+        GC.SuppressFinalize(this);
+    }
 }

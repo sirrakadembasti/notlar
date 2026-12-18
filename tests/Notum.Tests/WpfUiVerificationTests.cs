@@ -96,8 +96,6 @@ internal static class WpfTestHost
         target["BoolToVisibilityConverter"] = new BoolToVisibilityConverter();
         target["InverseBoolToVisibilityConverter"] = new InverseBoolToVisibilityConverter();
         target["NullOrEmptyToVisibilityConverter"] = new NullOrEmptyToVisibilityConverter();
-        target["EnumEqualsConverter"] = new EnumEqualsConverter();
-        target["EnumToVisibilityConverter"] = new EnumToVisibilityConverter();
         target["HexToBrushConverter"] = new HexToBrushConverter();
         target["HexToTintedBrushConverter"] = new HexToTintedBrushConverter();
         target["EqualsMultiConverter"] = new EqualsMultiConverter();

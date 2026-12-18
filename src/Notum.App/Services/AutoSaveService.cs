@@ -2,7 +2,7 @@ using Notum.App.Models;
 
 namespace Notum.App.Services;
 
-public class AutoSaveService : IDisposable
+public class AutoSaveService : IAutoSaveService
 {
     private readonly object _gate = new();
     private readonly SemaphoreSlim _saveLock = new(1, 1);

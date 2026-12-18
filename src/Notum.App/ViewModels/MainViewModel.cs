@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
-using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Data.Sqlite;
@@ -10,18 +9,21 @@ using Notum.App.Services;
 
 namespace Notum.App.ViewModels;
 
-public partial class MainViewModel : ObservableObject
+public partial class MainViewModel : ObservableObject, IDisposable
 {
-    private readonly NoteRepository _noteRepo;
-    private readonly NotebookRepository _notebookRepo;
-    private readonly TagRepository _tagRepo;
-    private readonly ReminderRepository _reminderRepo;
-    private readonly SettingsRepository _settingsRepo;
-    private readonly ThemeRepository _themeRepo;
-    private readonly AutoSaveService _autoSaveService;
-    private readonly AttachmentService _attachmentService;
+    private readonly INoteRepository _noteRepo;
+    private readonly INotebookRepository _notebookRepo;
+    private readonly ITagRepository _tagRepo;
+    private readonly IReminderRepository _reminderRepo;
+    private readonly ISettingsRepository _settingsRepo;
+    private readonly IThemeRepository _themeRepo;
+    private readonly IAutoSaveService _autoSaveService;
+    private readonly IAttachmentService _attachmentService;
+    private readonly IDispatcherService _dispatcher;
 
     private bool _initialSettingsApplied;
+    private int _notesQueryVersion;
+    private bool _disposed;
 
     [ObservableProperty] private bool _isCommandPaletteOpen;
     [ObservableProperty] private bool _isNotificationsOpen;
@@ -33,11 +35,11 @@ public partial class MainViewModel : ObservableObject
     public NoteWorkspaceViewModel Workspace { get; }
     public CalendarAgendaViewModel CalendarAgenda { get; }
     public CommandPaletteViewModel CommandPalette { get; }
-    public ExportService ExportService { get; }
-    public ThemeRepository ThemeRepository => _themeRepo;
-    public SettingsRepository SettingsRepository => _settingsRepo;
-    public NotebookRepository NotebookRepository => _notebookRepo;
-    public TagRepository TagRepository => _tagRepo;
+    public IExportService ExportService { get; }
+    public IThemeRepository ThemeRepository => _themeRepo;
+    public ISettingsRepository SettingsRepository => _settingsRepo;
+    public INotebookRepository NotebookRepository => _notebookRepo;
+    public ITagRepository TagRepository => _tagRepo;
 
     public ObservableCollection<Reminder> UpcomingReminders { get; } = [];
 
@@ -53,6 +55,18 @@ public partial class MainViewModel : ObservableObject
         {
             _confirmAction = value;
             Workspace.Editor.ConfirmAction = value;
+            _attachmentService.ConfirmOpenDangerousFile = value;
+        }
+    }
+
+    private Action<string>? _showWarningMessage;
+    public Action<string>? ShowWarningMessage
+    {
+        get => _showWarningMessage;
+        set
+        {
+            _showWarningMessage = value;
+            Workspace.Editor.ShowWarningMessage = value;
         }
     }
 
@@ -61,21 +75,20 @@ public partial class MainViewModel : ObservableObject
     public Func<Note, Task<(bool Confirmed, string Title, DateTime RemindAt)>>? ShowReminderDialog { get; set; }
     public Func<Task>? ShowExportDialog { get; set; }
     public Func<Task>? ShowSettingsDialog { get; set; }
-    public Action<string>? ShowWarningMessage { get; set; }
-    public Action? FocusQuickAddRequested { get; set; }
     public Action? FocusEditorTitleRequested { get; set; }
 
     public MainViewModel(
-        NoteRepository noteRepo,
-        NotebookRepository notebookRepo,
-        TagRepository tagRepo,
-        ReminderRepository reminderRepo,
-        AttachmentRepository attachmentRepo,
-        SettingsRepository settingsRepo,
-        ThemeRepository themeRepo,
-        AutoSaveService autoSaveService,
-        AttachmentService attachmentService,
-        ExportService exportService)
+        INoteRepository noteRepo,
+        INotebookRepository notebookRepo,
+        ITagRepository tagRepo,
+        IReminderRepository reminderRepo,
+        IAttachmentRepository attachmentRepo,
+        ISettingsRepository settingsRepo,
+        IThemeRepository themeRepo,
+        IAutoSaveService autoSaveService,
+        IAttachmentService attachmentService,
+        IExportService exportService,
+        IDispatcherService? dispatcher = null)
     {
         _noteRepo = noteRepo;
         _notebookRepo = notebookRepo;
@@ -86,15 +99,22 @@ public partial class MainViewModel : ObservableObject
         _autoSaveService = autoSaveService;
         _attachmentService = attachmentService;
         ExportService = exportService;
+        _dispatcher = dispatcher ?? new WpfDispatcherService();
 
         Sidebar = new SidebarViewModel();
         StatsHeader = new StatsHeaderViewModel();
-        var editor = new NoteEditorViewModel(noteRepo, tagRepo, attachmentRepo, reminderRepo, attachmentService, autoSaveService);
+        var editor = new NoteEditorViewModel(noteRepo, tagRepo, attachmentRepo, reminderRepo, attachmentService, autoSaveService, _dispatcher);
         Workspace = new NoteWorkspaceViewModel(editor);
         CalendarAgenda = new CalendarAgendaViewModel(noteRepo, reminderRepo);
-        CommandPalette = new CommandPaletteViewModel(noteRepo);
+        CommandPalette = new CommandPaletteViewModel(noteRepo, _dispatcher);
 
         WireEvents();
+    }
+
+    private void RunEventAsync(Func<Task> action, string context)
+    {
+        _ = AppLogger.RunSafeAsync(action, context, msg =>
+            _dispatcher.Post(() => ShowWarningMessage?.Invoke($"İşlem sırasında bir hata oluştu: {msg}")));
     }
 
     private void WireEvents()
@@ -109,32 +129,11 @@ public partial class MainViewModel : ObservableObject
             }
         }
 
-        _autoSaveService.StateChanged += (_, state) =>
-        {
-            if (Application.Current?.Dispatcher is { HasShutdownStarted: false, HasShutdownFinished: false } disp && !disp.CheckAccess())
-            {
-                disp.BeginInvoke(() => SyncAutoSaveUi(state));
-            }
-            else
-            {
-                SyncAutoSaveUi(state);
-            }
-        };
+        _autoSaveService.StateChanged += (_, state) => _dispatcher.Post(() => SyncAutoSaveUi(state));
+        _autoSaveService.CountdownChanged += (_, _) => _dispatcher.Post(() => SyncAutoSaveUi(_autoSaveService.State));
 
-        _autoSaveService.CountdownChanged += (_, _) =>
-        {
-            if (Application.Current?.Dispatcher is { HasShutdownStarted: false, HasShutdownFinished: false } disp && !disp.CheckAccess())
-            {
-                disp.BeginInvoke(() => SyncAutoSaveUi(_autoSaveService.State));
-            }
-            else
-            {
-                SyncAutoSaveUi(_autoSaveService.State);
-            }
-        };
-
-        Sidebar.NewNoteRequested += async (_, _) => await CreateNewNoteAsync();
-        Sidebar.NavigationChanged += async (_, args) =>
+        Sidebar.NewNoteRequested += (_, _) => RunEventAsync(CreateNewNoteAsync, "Sidebar.NewNoteRequested");
+        Sidebar.NavigationChanged += (_, args) => RunEventAsync(async () =>
         {
             await _autoSaveService.FlushAsync();
             IsCalendarViewOpen = false;
@@ -147,11 +146,11 @@ public partial class MainViewModel : ObservableObject
             StatsHeader.UpdateHeader(args.Filter, args.Notebook);
             await RefreshNotesListAsync();
             await SyncSplitEditorAfterFilterChangeAsync();
-        };
-        Sidebar.AddNotebookRequested += async (_, _) => await HandleAddNotebookAsync();
-        Sidebar.EditNotebookRequested += async (_, nb) => await HandleEditNotebookAsync(nb);
-        Sidebar.DeleteNotebookRequested += async (_, nb) => await HandleDeleteNotebookAsync(nb);
-        Sidebar.TagFilterClicked += async (_, tagName) =>
+        }, "Sidebar.NavigationChanged");
+        Sidebar.AddNotebookRequested += (_, _) => RunEventAsync(HandleAddNotebookAsync, "Sidebar.AddNotebookRequested");
+        Sidebar.EditNotebookRequested += (_, nb) => RunEventAsync(() => HandleEditNotebookAsync(nb), "Sidebar.EditNotebookRequested");
+        Sidebar.DeleteNotebookRequested += (_, nb) => RunEventAsync(() => HandleDeleteNotebookAsync(nb), "Sidebar.DeleteNotebookRequested");
+        Sidebar.TagFilterClicked += (_, tagName) => RunEventAsync(async () =>
         {
             await _autoSaveService.FlushAsync();
             if (IsCalendarViewOpen)
@@ -177,52 +176,40 @@ public partial class MainViewModel : ObservableObject
             }
             await RefreshNotesListAsync();
             await SyncSplitEditorAfterFilterChangeAsync();
-        };
-        Sidebar.OpenCalendarDateRequested += async (_, date) => await OpenCalendarDateAsync(date);
-        Sidebar.ExportRequested += async (_, _) =>
+        }, "Sidebar.TagFilterClicked");
+        Sidebar.OpenCalendarDateRequested += (_, date) => RunEventAsync(() => OpenCalendarDateAsync(date), "Sidebar.OpenCalendarDateRequested");
+        Sidebar.ExportRequested += (_, _) => RunEventAsync(async () =>
         {
             await _autoSaveService.FlushAsync();
             if (ShowExportDialog is not null) await ShowExportDialog();
-        };
-        Sidebar.OpenSettingsRequested += async (_, _) =>
+        }, "Sidebar.ExportRequested");
+        Sidebar.OpenSettingsRequested += (_, _) => RunEventAsync(async () =>
         {
             if (ShowSettingsDialog is not null) await ShowSettingsDialog();
-        };
+        }, "Sidebar.OpenSettingsRequested");
 
-        CalendarAgenda.OpenNoteRequested += async (_, note) =>
-        {
-            await OpenNoteByIdAsync(note.Id);
-        };
-        CalendarAgenda.OpenNoteByIdRequested += async (_, noteId) =>
-        {
-            await OpenNoteByIdAsync(noteId);
-        };
-        CalendarAgenda.CreateNoteForDateRequested += async (_, date) =>
-        {
-            await CreateNewNoteForDateAsync(date);
-        };
-        CalendarAgenda.TogglePinRequested += async (_, note) =>
+        CalendarAgenda.OpenNoteRequested += (_, note) => RunEventAsync(() => OpenNoteByIdAsync(note.Id), "CalendarAgenda.OpenNoteRequested");
+        CalendarAgenda.OpenNoteByIdRequested += (_, noteId) => RunEventAsync(() => OpenNoteByIdAsync(noteId), "CalendarAgenda.OpenNoteByIdRequested");
+        CalendarAgenda.CreateNoteForDateRequested += (_, date) => RunEventAsync(() => CreateNewNoteForDateAsync(date), "CalendarAgenda.CreateNoteForDateRequested");
+        CalendarAgenda.TogglePinRequested += (_, note) => RunEventAsync(async () =>
         {
             await _noteRepo.TogglePinAsync(note.Id);
             await RefreshAllAsync(reloadEditor: false);
             await CalendarAgenda.RefreshMonthAsync();
-        };
-        CalendarAgenda.ToggleReminderRequested += async (_, reminder) =>
+        }, "CalendarAgenda.TogglePinRequested");
+        CalendarAgenda.ToggleReminderRequested += (_, reminder) => RunEventAsync(async () =>
         {
             await _reminderRepo.ToggleCompleteAsync(reminder.Id);
             await RefreshAllAsync(reloadEditor: false);
             await RefreshNotificationsAsync();
             await CalendarAgenda.RefreshMonthAsync();
-        };
+        }, "CalendarAgenda.ToggleReminderRequested");
 
-        StatsHeader.SortChanged += async (_, _) => await RefreshNotesListAsync();
+        StatsHeader.SortChanged += (_, _) => RunEventAsync(RefreshNotesListAsync, "StatsHeader.SortChanged");
 
-        Workspace.NoteSelected += async (_, note) =>
-        {
-            await Workspace.Editor.LoadNoteAsync(note);
-        };
+        Workspace.NoteSelected += (_, note) => RunEventAsync(() => Workspace.Editor.LoadNoteAsync(note), "Workspace.NoteSelected");
 
-        Workspace.TogglePinRequested += async (_, note) =>
+        Workspace.TogglePinRequested += (_, note) => RunEventAsync(async () =>
         {
             await _noteRepo.TogglePinAsync(note.Id);
             if (Workspace.Editor.CurrentNote?.Id == note.Id)
@@ -231,22 +218,22 @@ public partial class MainViewModel : ObservableObject
                 Workspace.Editor.CurrentNote.IsPinned = Workspace.Editor.IsPinned;
             }
             await RefreshAllAsync(reloadEditor: false);
-        };
+        }, "Workspace.TogglePinRequested");
 
-        Workspace.QuickAddSubmitted += async (_, title) => await CreateQuickNoteAsync(title);
-        Workspace.ClearTagFilterRequested += async (_, _) =>
+        Workspace.QuickAddSubmitted += (_, title) => RunEventAsync(() => CreateQuickNoteAsync(title), "Workspace.QuickAddSubmitted");
+        Workspace.ClearTagFilterRequested += (_, _) => RunEventAsync(async () =>
         {
             Sidebar.ActiveTagFilter = string.Empty;
             await RefreshNotesListAsync();
             await SyncSplitEditorAfterFilterChangeAsync();
-        };
-        Workspace.ArchiveSubFilterChanged += async (_, _) =>
+        }, "Workspace.ClearTagFilterRequested");
+        Workspace.ArchiveSubFilterChanged += (_, _) => RunEventAsync(async () =>
         {
             await _autoSaveService.FlushAsync();
             await RefreshNotesListAsync();
             await SyncSplitEditorAfterFilterChangeAsync();
-        };
-        Workspace.EmptyTrashRequested += async (_, _) =>
+        }, "Workspace.ArchiveSubFilterChanged");
+        Workspace.EmptyTrashRequested += (_, _) => RunEventAsync(async () =>
         {
             if (ConfirmAction is not null && !ConfirmAction(
                 "Çöp Kutusunu Boşalt",
@@ -257,26 +244,15 @@ public partial class MainViewModel : ObservableObject
             await _noteRepo.EmptyTrashAsync();
             await RefreshAllAsync(reloadEditor: false);
             await SyncSplitEditorAfterFilterChangeAsync();
-        };
+        }, "Workspace.EmptyTrashRequested");
 
-        Workspace.Editor.NoteSaved += async (_, _) =>
+        Workspace.Editor.NoteSaved += (_, _) => RunEventAsync(() => _dispatcher.InvokeAsync(async () =>
         {
-            var action = async () =>
-            {
-                await RefreshAllAsync(reloadEditor: false);
-                await RefreshNotificationsAsync();
-            };
-            if (Application.Current?.Dispatcher is { HasShutdownStarted: false, HasShutdownFinished: false } disp && !disp.CheckAccess())
-            {
-                await await disp.InvokeAsync(action);
-            }
-            else
-            {
-                await action();
-            }
-        };
-        Workspace.Editor.AddReminderRequested += async (_, note) => await HandleAddReminderAsync(note);
-        Workspace.Editor.NoteRemoved += async (_, _) =>
+            await RefreshAllAsync(reloadEditor: false);
+            await RefreshNotificationsAsync();
+        }), "Workspace.Editor.NoteSaved");
+        Workspace.Editor.AddReminderRequested += (_, note) => RunEventAsync(() => HandleAddReminderAsync(note), "Workspace.Editor.AddReminderRequested");
+        Workspace.Editor.NoteRemoved += (_, _) => RunEventAsync(async () =>
         {
             await RefreshAllAsync(reloadEditor: false);
             await RefreshNotificationsAsync();
@@ -293,13 +269,13 @@ public partial class MainViewModel : ObservableObject
                 Workspace.SelectedNote = null;
                 await Workspace.Editor.LoadNoteAsync(null);
             }
-        };
+        }, "Workspace.Editor.NoteRemoved");
 
-        CommandPalette.NoteChosen += async (_, note) =>
+        CommandPalette.NoteChosen += (_, note) => RunEventAsync(async () =>
         {
             IsCommandPaletteOpen = false;
             await OpenNoteByIdAsync(note.Id);
-        };
+        }, "CommandPalette.NoteChosen");
         CommandPalette.CloseRequested += (_, _) => IsCommandPaletteOpen = false;
     }
 
@@ -426,7 +402,7 @@ public partial class MainViewModel : ObservableObject
             filterReset = true;
         }
 
-        var stats = await _noteRepo.GetDashboardStatsAsync();
+        var stats = await _noteRepo.GetSidebarCountsAsync();
         Sidebar.UpdateCounts(stats);
 
         await RefreshNotesListAsync();
@@ -444,12 +420,18 @@ public partial class MainViewModel : ObservableObject
 
     public async Task RefreshNotesListAsync()
     {
+        int queryVersion = Interlocked.Increment(ref _notesQueryVersion);
         var notes = await _noteRepo.QueryNotesAsync(
             Sidebar.ActiveFilter == NavigationFilter.Calendar ? NavigationFilter.AllNotes : Sidebar.ActiveFilter,
             Sidebar.SelectedNotebook?.Id,
             Workspace.ActiveTagFilter,
             Workspace.ArchiveSubFilter,
             StatsHeader.SelectedSortItem.Option);
+
+        if (queryVersion != _notesQueryVersion)
+        {
+            return;
+        }
 
         Workspace.SetNotes(notes);
     }
@@ -466,8 +448,7 @@ public partial class MainViewModel : ObservableObject
         foreach (var r in upcoming) UpcomingReminders.Add(r);
         OnPropertyChanged(nameof(HasUpcomingReminders));
 
-        var due = await _reminderRepo.GetDueUnnotifiedAsync();
-        DueNotificationCount = due.Count;
+        DueNotificationCount = await _reminderRepo.GetDueActiveCountAsync();
     }
 
     [RelayCommand]
@@ -736,5 +717,13 @@ public partial class MainViewModel : ObservableObject
     public async Task OnClosingAsync()
     {
         await _autoSaveService.FlushAsync();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        CommandPalette.Dispose();
+        GC.SuppressFinalize(this);
     }
 }

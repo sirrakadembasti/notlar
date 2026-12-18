@@ -2,7 +2,7 @@ using Notum.App.Models;
 
 namespace Notum.App.Data;
 
-public class ThemeRepository
+public class ThemeRepository : IThemeRepository
 {
     private readonly SqliteConnectionFactory _factory;
 
@@ -67,8 +67,8 @@ public class ThemeRepository
             SELECT last_insert_rowid();
             """;
         BindThemeParams(cmd, theme);
-        cmd.Parameters.AddWithValue("$created", now.ToString("O"));
-        cmd.Parameters.AddWithValue("$updated", now.ToString("O"));
+        cmd.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(now));
+        cmd.Parameters.AddWithValue("$updated", SqliteTime.ToUtcIso(now));
 
         var id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
         return (await GetByIdAsync(id))!;
@@ -94,7 +94,7 @@ public class ThemeRepository
             """;
         cmd.Parameters.AddWithValue("$id", theme.Id);
         BindThemeParams(cmd, theme);
-        cmd.Parameters.AddWithValue("$updated", DateTime.Now.ToString("O"));
+        cmd.Parameters.AddWithValue("$updated", SqliteTime.ToUtcIso(DateTime.UtcNow));
         var affected = await cmd.ExecuteNonQueryAsync();
         return affected > 0;
     }
@@ -135,7 +135,7 @@ public class ThemeRepository
         TextPrimaryHex = reader.GetString(8),
         TextSecondaryHex = reader.GetString(9),
         IsLightTheme = reader.GetInt32(10) == 1,
-        CreatedAt = DateTime.Parse(reader.GetString(11)),
-        UpdatedAt = DateTime.Parse(reader.GetString(12))
+        CreatedAt = SqliteTime.ParseToLocal(reader.GetString(11)),
+        UpdatedAt = SqliteTime.ParseToLocal(reader.GetString(12))
     };
 }

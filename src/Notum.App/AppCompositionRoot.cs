@@ -1,0 +1,77 @@
+using Notum.App.Data;
+using Notum.App.Services;
+using Notum.App.ViewModels;
+
+namespace Notum.App;
+
+public sealed class AppCompositionRoot : IDisposable
+{
+    public SqliteConnectionFactory ConnectionFactory { get; }
+    public ISettingsRepository SettingsRepository { get; }
+    public IAutoSaveService AutoSaveService { get; }
+    public IReminderNotificationService NotificationService { get; }
+    public MainViewModel MainViewModel { get; }
+
+    private AppCompositionRoot(
+        SqliteConnectionFactory connectionFactory,
+        ISettingsRepository settingsRepository,
+        IAutoSaveService autoSaveService,
+        IReminderNotificationService notificationService,
+        MainViewModel mainViewModel)
+    {
+        ConnectionFactory = connectionFactory;
+        SettingsRepository = settingsRepository;
+        AutoSaveService = autoSaveService;
+        NotificationService = notificationService;
+        MainViewModel = mainViewModel;
+    }
+
+    public static AppCompositionRoot Create(string? databasePath = null, IDispatcherService? dispatcher = null, bool seedIfEmpty = true)
+    {
+        var factory = new SqliteConnectionFactory(databasePath);
+        var initializer = new DatabaseInitializer(factory);
+        initializer.Initialize(seedIfEmpty: seedIfEmpty);
+
+        INoteRepository noteRepo = new NoteRepository(factory);
+        INotebookRepository notebookRepo = new NotebookRepository(factory);
+        ITagRepository tagRepo = new TagRepository(factory);
+        IReminderRepository reminderRepo = new ReminderRepository(factory);
+        IAttachmentRepository attachmentRepo = new AttachmentRepository(factory);
+        ISettingsRepository settingsRepo = new SettingsRepository(factory);
+        IThemeRepository themeRepo = new ThemeRepository(factory);
+
+        IAutoSaveService autoSaveService = new AutoSaveService(10_000);
+        IAttachmentService attachmentService = new AttachmentService(factory, attachmentRepo);
+        IExportService exportService = new ExportService(noteRepo, notebookRepo, tagRepo, reminderRepo, settingsRepo, themeRepo);
+        IDispatcherService effectiveDispatcher = dispatcher ?? new WpfDispatcherService();
+
+        var mainVm = new MainViewModel(
+            noteRepo,
+            notebookRepo,
+            tagRepo,
+            reminderRepo,
+            attachmentRepo,
+            settingsRepo,
+            themeRepo,
+            autoSaveService,
+            attachmentService,
+            exportService,
+            effectiveDispatcher);
+
+        IReminderNotificationService notificationService = new ReminderNotificationService(reminderRepo);
+        notificationService.DueRemindersUpdated += (_, _) =>
+            _ = AppLogger.RunSafeAsync(() => mainVm.RefreshNotificationsAsync(), "NotificationService.DueRemindersUpdated");
+
+        return new AppCompositionRoot(factory, settingsRepo, autoSaveService, notificationService, mainVm);
+    }
+
+    public MainWindow CreateMainWindow() =>
+        new(MainViewModel, SettingsRepository, ConnectionFactory.DatabasePath);
+
+    public void Dispose()
+    {
+        NotificationService.Dispose();
+        MainViewModel.Dispose();
+        AutoSaveService.Dispose();
+    }
+}

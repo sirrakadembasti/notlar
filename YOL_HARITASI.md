@@ -1,7 +1,7 @@
 # Notum — Mimari Denetim, Hata Giderme ve Geliştirme Yol Haritası (v2)
 
 > **Tarih:** 18 Aralık 2026  
-> **Mevcut Test Baz Çizgisi:** `dotnet test --no-restore --verbosity normal` -> **61 / 61 test başarılı** (`0 Uyarı, 0 Hata`). Faz 1 ve Faz 2 tamamlanmıştır; Faz 3–6 görevleri kalan mimari/performans iyileştirmelerini ve yeni özellik planını kapsar.  
+> **Mevcut Test Baz Çizgisi:** `dotnet test --no-restore --verbosity normal` -> **68 / 68 test başarılı** (`0 Uyarı, 0 Hata`). Faz 1, Faz 2 ve Faz 3 tamamlanmıştır; Faz 4–6 görevleri UI performansı/sanallaştırma, yeni özellik planı ve ek testleri kapsar.  
 > **Kapsam:** Bu yol haritası, Notum (.NET 9 WPF + SQLite FTS5) kod tabanının uçtan uca denetimi sonrası tespit edilen kritik/yüksek/orta öncelikli hataları, yapısal-mimari borçları, ölü kod temizliğini ve yeni özellik geliştirme fazlarını içerir.  
 > **Kural:** Her görev tamamlanıp ilgili birim/UI testiyle doğrulandığında `[ ]` işareti `[x]` olarak güncellenmelidir.
 
@@ -13,7 +13,7 @@
 | :--- | :--- | :--- | :--- |
 | **Faz 1** | Kritik & Yüksek UI/İşlevsel Hatalar (`B1–B8`) | Kritik | `[x]` Tamamlandı |
 | **Faz 2** | Veri Katmanı, Eşzamanlılık (`AutoSaveService`) & Yedekleme Güvenilirliği (`B9–B14`) | Kritik/Yüksek | `[x]` Tamamlandı |
-| **Faz 3** | Mimari İyileştirme, Hata Yönetimi (`async void`) ve Ölü Kod Temizliği (`A1–A5`) | Orta/Yüksek | `[ ]` Bekliyor |
+| **Faz 3** | Mimari İyileştirme, Hata Yönetimi (`async void`) ve Ölü Kod Temizliği (`A1–A5`) | Orta/Yüksek | `[x]` Tamamlandı |
 | **Faz 4** | Performans, UI Sanallaştırma, Çoklu Monitör ve Tema/Kontrast Cilası (`U1–U6`) | Orta | `[ ]` Bekliyor |
 | **Faz 5** | Yeni Özellik Geliştirmeleri (Markdown Önizleme, Gerçek Bildirimler, Üretkenlik) (`F1–F13`) | Planlı | `[ ]` Bekliyor |
 | **Faz 6** | Regresyon Test Paketi ve Final Doğrulama (`dotnet build` & `dotnet test`) | Zorunlu | `[ ]` Bekliyor |
@@ -74,22 +74,22 @@
 
 ## Faz 3: Mimari İyileştirme, Dayanıklılık & Ölü Kod Temizliği
 
-- [ ] **A1 — `async void` Olay İşleyicilerinin Güvenli Hale Getirilmesi & Eşzamanlı Navigasyon İptali (`ViewModels/MainViewModel.cs`, `App.xaml.cs`, `MainWindow.xaml.cs`, `Views/Dialogs/SettingsDialog.xaml.cs`, `Services/ReminderNotificationService.cs`, `ViewModels/CommandPaletteViewModel.cs`):**
+- [x] **A1 — `async void` Olay İşleyicilerinin Güvenli Hale Getirilmesi & Eşzamanlı Navigasyon İptali (`ViewModels/MainViewModel.cs`, `App.xaml.cs`, `MainWindow.xaml.cs`, `Views/Dialogs/SettingsDialog.xaml.cs`, `Services/ReminderNotificationService.cs`, `ViewModels/CommandPaletteViewModel.cs`):**
   - Tüm `async void` event handler'ları merkezi hata yakalayıcı (`SafeFireAndForget` + kullanıcıya bildirim + loglama) içine al.
   - `MainViewModel` içinde hızlı filtre/not geçişlerinde eski sorguları iptal edecek `CancellationTokenSource` / sürüm kontrolü ekle.
   - `CommandPaletteViewModel` içinde `await await disp.InvokeAsync(...)` düzeltmesini yap ve `IDisposable` ile `_searchCts` kaynağını temizle.
   - `App.xaml.cs` içinde `AppDomain.CurrentDomain.UnhandledException` ve `TaskScheduler.UnobservedTaskException` dinleyicileri ekle; `crash.log` üzerine yazmak yerine zaman damgalı günlük (`File.AppendAllText`) tut.
   - Uygulama genelinde tek örnek koruması (`Mutex`) ve ikinci açılışta mevcut pencereyi öne getirme ekle.
-- [ ] **A2 — SQLite Bağlantı, Zaman Damgası ve Şema Geçiş Standardizasyonu (`Data/SqliteConnectionFactory.cs`, `Data/DatabaseInitializer.cs`, tüm Repository sınıfları):**
+- [x] **A2 — SQLite Bağlantı, Zaman Damgası ve Şema Geçiş Standardizasyonu (`Data/SqliteConnectionFactory.cs`, `Data/DatabaseInitializer.cs`, tüm Repository sınıfları):**
   - `SqliteConnectionFactory.CreateConnection()` içine `PRAGMA busy_timeout = 5000;` ekle; `PRAGMA journal_mode = WAL;` yalnızca `DatabaseInitializer` içinde bir kez ayarlansın.
   - Tüm `DateTime` yazım/okumalarını UTC (`DateTime.UtcNow.ToString("O")`) + `DateTime.Parse(..., CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)` standardına çek.
   - `AppSettings` içindeki ad-hoc migration bayrakları yerine `PRAGMA user_version` tabanlı şema sürümleme sistemine geç.
   - `Attachments.StoredPath` alanını `AttachmentsRoot`'a göre göreli (relative) yol olarak sakla; `AttachmentService.AttachFileAsync` içinde DB kaydı başarısız olursa kopyalanan dosyayı geri sil; `OpenAttachment` için dosya yokluğu/hata bildirimi ve çalıştırılabilir dosya uyarısı ekle.
-- [ ] **A3 — Soyutlama (Interfaces / DI) ve `MainViewModel` Sorumluluk Ayrımı:**
+- [x] **A3 — Soyutlama (Interfaces / DI) ve `MainViewModel` Sorumluluk Ayrımı:**
   - Repository, Servis ve Diyalog etkileşimleri için arayüzler (`INoteRepository`, `IDialogService`, `IDispatcherService` vb.) tanımla; `MainViewModel`'in `Application.Current.Dispatcher` bağımlılığını kaldır ve servisleri `Microsoft.Extensions.DependencyInjection` veya temiz bir composition root üzerinden yönet.
-- [ ] **A4 — Gerçek Hatırlatıcı Bildirim Yaşam Döngüsü (`Data/ReminderRepository.cs`, `Services/ReminderNotificationService.cs`):**
+- [x] **A4 — Gerçek Hatırlatıcı Bildirim Yaşam Döngüsü (`Data/ReminderRepository.cs`, `Services/ReminderNotificationService.cs`):**
   - `GetDueUnnotifiedAsync()` sorgusuna `AND r.NotifiedAt IS NULL` koşulunu ekle (ve gecikmiş/vadesi geçmiş rozeti ayrı hesapla), bildirim gösterildiğinde `MarkNotifiedAsync` çağır.
-- [ ] **A5 — Ölü Kod ve Kullanılmayan Bağımlılıkların Temizliği:**
+- [x] **A5 — Ölü Kod ve Kullanılmayan Bağımlılıkların Temizliği:**
   - Kullanılmayan `Markdig` paketi ya Faz 5'teki Markdown Önizleme özelliği için aktif hale getirilsin ya da kullanılmayacaksa `Notum.App.csproj` dosyasından kaldırılsın. *(Not: `WpfUiVerificationTests` `Önizle`/`İkili` butonlarının kaldırılmış olmasını bilinçli tasarım olarak doğruluyor.)*
   - `NoteRepository.GetDashboardStatsAsync()` içindeki kullanılmayan 7 alt sorguyu ayır (Faz 5 istatistik paneli yapılacaksa isteğe bağlı ayrı sorguya taşı; kaldırılacaksa `DatabaseAndRepositoryTests` içindeki `WordsThisWeek` ve `WeeklyActivity_ReturnsSevenOrderedDays` testlerini de buna göre güncelle).
   - Kullanılmayan `EnumEqualsConverter`, `EnumToVisibilityConverter`, `Reminder.AccentColorHex`, `MainViewModel.FocusQuickAddRequested`, `NoteEditorViewModel.LiveMetricsChanged` üyelerini temizle.

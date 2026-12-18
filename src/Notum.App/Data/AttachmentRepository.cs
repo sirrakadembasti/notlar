@@ -3,7 +3,7 @@ using Notum.App.Models;
 
 namespace Notum.App.Data;
 
-public class AttachmentRepository
+public class AttachmentRepository : IAttachmentRepository
 {
     private readonly SqliteConnectionFactory _factory;
 
@@ -35,7 +35,7 @@ public class AttachmentRepository
                 FileName = reader.GetString(2),
                 StoredPath = reader.GetString(3),
                 FileSizeBytes = reader.GetInt64(4),
-                CreatedAt = DateTime.Parse(reader.GetString(5))
+                CreatedAt = SqliteTime.ParseToLocal(reader.GetString(5))
             });
         }
         return list;
@@ -55,7 +55,7 @@ public class AttachmentRepository
         cmd.Parameters.AddWithValue("$name", fileName);
         cmd.Parameters.AddWithValue("$path", storedPath);
         cmd.Parameters.AddWithValue("$size", fileSizeBytes);
-        cmd.Parameters.AddWithValue("$created", now.ToString("O"));
+        cmd.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(now));
 
         var id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
         return new Attachment

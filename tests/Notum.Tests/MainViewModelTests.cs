@@ -1,5 +1,6 @@
 using System.IO;
 using Microsoft.Data.Sqlite;
+using Notum.App;
 using Notum.App.Data;
 using Notum.App.Models;
 using Notum.App.Services;
@@ -365,6 +366,80 @@ public class MainViewModelTests : IDisposable
         Assert.Null(_vm.Workspace.ActiveTagFilter);
         Assert.Equal(string.Empty, _vm.Sidebar.ActiveTagFilter);
         Assert.Equal(6, _vm.Workspace.Notes.Count);
+    }
+
+    private sealed class ThrowingAttachmentRepository : IAttachmentRepository
+    {
+        public Task<List<Attachment>> GetByNoteIdAsync(long noteId) => Task.FromResult(new List<Attachment>());
+        public Task<Attachment> AddAsync(long noteId, string fileName, string storedPath, long fileSizeBytes) =>
+            throw new InvalidOperationException("Simulated DB insert failure");
+        public Task DeleteAsync(long id) => Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task AttachmentService_StoresRelativePath_CleansUpOnDbFailure_AndGuardsDangerousFiles()
+    {
+        var attRepo = new AttachmentRepository(_factory);
+        var service = new AttachmentService(_factory, attRepo);
+        var note = await _noteRepo.CreateAsync("Ek Testi", "İçerik");
+
+        var sourceFile = Path.Combine(_tempDir, "notlar.txt");
+        await File.WriteAllTextAsync(sourceFile, "Test verisi");
+
+        var attached = await service.AttachFileAsync(note.Id, sourceFile);
+        Assert.False(Path.IsPathRooted(attached.StoredPath));
+        Assert.True(File.Exists(_factory.ResolveAttachmentPath(attached.StoredPath)));
+
+        // When DB insert fails, copied attachment file must be rolled back from disk
+        var failingService = new AttachmentService(_factory, new ThrowingAttachmentRepository());
+        var temp2 = Path.Combine(_tempDir, "orphan.txt");
+        await File.WriteAllTextAsync(temp2, "Rollback test");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => failingService.AttachFileAsync(note.Id, temp2));
+        var noteFolder = Path.Combine(_factory.AttachmentsRoot, note.Id.ToString());
+        Assert.False(File.Exists(Path.Combine(noteFolder, "orphan.txt")));
+
+        // Missing file throws FileNotFoundException clearly
+        Assert.Throws<FileNotFoundException>(() => service.OpenAttachment(new Attachment
+        {
+            FileName = "missing.txt",
+            StoredPath = Path.Combine("999", "missing.txt")
+        }));
+
+        // Dangerous executable extension asks ConfirmOpenDangerousFile and aborts if rejected
+        var exeFile = Path.Combine(_tempDir, "tool.exe");
+        await File.WriteAllTextAsync(exeFile, "MZ");
+        var exeAtt = await service.AttachFileAsync(note.Id, exeFile);
+        bool promptCalled = false;
+        service.ConfirmOpenDangerousFile = (_, _) => { promptCalled = true; return false; };
+        service.OpenAttachment(exeAtt);
+        Assert.True(promptCalled);
+    }
+
+    [Fact]
+    public async Task CommandPaletteViewModel_Dispose_AndImmediateDispatcher_WorkCleanly()
+    {
+        var palette = new CommandPaletteViewModel(_noteRepo, new ImmediateDispatcherService());
+        await palette.InitializeAsync();
+        Assert.NotEmpty(palette.Results);
+
+        palette.SearchQuery = "FTS5";
+        await Task.Delay(160);
+        Assert.Single(palette.Results);
+
+        palette.Dispose();
+        palette.SearchQuery = "dispose sonrası";
+        await Task.Delay(120);
+    }
+
+    [Fact]
+    public async Task AppCompositionRoot_CreatesMainViewModelAndDisposesCleanly()
+    {
+        var rootDb = Path.Combine(_tempDir, "composition.db");
+        using var root = AppCompositionRoot.Create(rootDb, new ImmediateDispatcherService(), seedIfEmpty: true);
+        await root.MainViewModel.InitializeAsync();
+
+        Assert.Equal(6, root.MainViewModel.Workspace.Notes.Count);
+        Assert.NotNull(root.MainViewModel.Workspace.Editor.CurrentNote);
     }
 
     [Fact]

@@ -5,9 +5,8 @@ using Notum.App.Services;
 
 namespace Notum.App.Data;
 
-public class NoteRepository
+public class NoteRepository : INoteRepository
 {
-    private static readonly CultureInfo TrCulture = new("tr-TR");
     private readonly SqliteConnectionFactory _factory;
 
     public NoteRepository(SqliteConnectionFactory factory)
@@ -308,9 +307,9 @@ public class NoteRepository
         cmd.Parameters.AddWithValue("$readMin", metrics.ReadingMinutes);
         cmd.Parameters.AddWithValue("$chkTotal", metrics.ChecklistTotal);
         cmd.Parameters.AddWithValue("$chkDone", metrics.ChecklistCompleted);
-        cmd.Parameters.AddWithValue("$opened", now.ToString("O"));
-        cmd.Parameters.AddWithValue("$created", now.ToString("O"));
-        cmd.Parameters.AddWithValue("$updated", now.ToString("O"));
+        cmd.Parameters.AddWithValue("$opened", SqliteTime.ToUtcIso(now));
+        cmd.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(now));
+        cmd.Parameters.AddWithValue("$updated", SqliteTime.ToUtcIso(now));
 
         var id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
         await UpsertTodayActivityAsync(conn, tx, Math.Max(0, metrics.WordCount), 1);
@@ -359,9 +358,9 @@ public class NoteRepository
         cmd.Parameters.AddWithValue("$readMin", metrics.ReadingMinutes);
         cmd.Parameters.AddWithValue("$chkTotal", metrics.ChecklistTotal);
         cmd.Parameters.AddWithValue("$chkDone", metrics.ChecklistCompleted);
-        cmd.Parameters.AddWithValue("$opened", lastOpenedAt.HasValue ? lastOpenedAt.Value.ToString("O") : DBNull.Value);
-        cmd.Parameters.AddWithValue("$created", createdAt.ToString("O"));
-        cmd.Parameters.AddWithValue("$updated", updatedAt.ToString("O"));
+        cmd.Parameters.AddWithValue("$opened", lastOpenedAt.HasValue ? SqliteTime.ToUtcIso(lastOpenedAt.Value) : DBNull.Value);
+        cmd.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(createdAt));
+        cmd.Parameters.AddWithValue("$updated", SqliteTime.ToUtcIso(updatedAt));
 
         var id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
         return (await GetByIdAsync(id))!;
@@ -419,7 +418,7 @@ public class NoteRepository
         cmd.Parameters.AddWithValue("$readMin", metrics.ReadingMinutes);
         cmd.Parameters.AddWithValue("$chkTotal", metrics.ChecklistTotal);
         cmd.Parameters.AddWithValue("$chkDone", metrics.ChecklistCompleted);
-        cmd.Parameters.AddWithValue("$updated", now.ToString("O"));
+        cmd.Parameters.AddWithValue("$updated", SqliteTime.ToUtcIso(now));
         await cmd.ExecuteNonQueryAsync();
 
         var wordDelta = Math.Max(0, metrics.WordCount - prevWordCount);
@@ -445,7 +444,7 @@ public class NoteRepository
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = "UPDATE Notes SET IsArchived = $val, IsPinned = CASE WHEN $val = 1 THEN 0 ELSE IsPinned END, UpdatedAt = $now WHERE Id = $id;";
         cmd.Parameters.AddWithValue("$val", isArchived ? 1 : 0);
-        cmd.Parameters.AddWithValue("$now", DateTime.Now.ToString("O"));
+        cmd.Parameters.AddWithValue("$now", SqliteTime.ToUtcIso(DateTime.UtcNow));
         cmd.Parameters.AddWithValue("$id", id);
         await cmd.ExecuteNonQueryAsync();
     }
@@ -455,7 +454,7 @@ public class NoteRepository
         await using var conn = _factory.CreateConnection();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = "UPDATE Notes SET IsDeleted = 1, IsPinned = 0, DeletedAt = $now WHERE Id = $id;";
-        cmd.Parameters.AddWithValue("$now", DateTime.Now.ToString("O"));
+        cmd.Parameters.AddWithValue("$now", SqliteTime.ToUtcIso(DateTime.UtcNow));
         cmd.Parameters.AddWithValue("$id", id);
         await cmd.ExecuteNonQueryAsync();
     }
@@ -465,7 +464,7 @@ public class NoteRepository
         await using var conn = _factory.CreateConnection();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = "UPDATE Notes SET IsDeleted = 0, IsArchived = 0, DeletedAt = NULL, UpdatedAt = $now WHERE Id = $id;";
-        cmd.Parameters.AddWithValue("$now", DateTime.Now.ToString("O"));
+        cmd.Parameters.AddWithValue("$now", SqliteTime.ToUtcIso(DateTime.UtcNow));
         cmd.Parameters.AddWithValue("$id", id);
         await cmd.ExecuteNonQueryAsync();
     }
@@ -521,7 +520,7 @@ public class NoteRepository
         await using var conn = _factory.CreateConnection();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = "UPDATE Notes SET LastOpenedAt = $now WHERE Id = $id;";
-        cmd.Parameters.AddWithValue("$now", DateTime.Now.ToString("O"));
+        cmd.Parameters.AddWithValue("$now", SqliteTime.ToUtcIso(DateTime.UtcNow));
         cmd.Parameters.AddWithValue("$id", id);
         await cmd.ExecuteNonQueryAsync();
     }
@@ -549,31 +548,64 @@ public class NoteRepository
         return await ReadNotesAsync(cmd);
     }
 
+    public async Task<DashboardStats> GetSidebarCountsAsync()
+    {
+        await using var conn = _factory.CreateConnection();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT
+                (SELECT COUNT(*) FROM Notes WHERE IsDeleted = 0 AND IsArchived = 0) AS TotalActive,
+                (SELECT COUNT(*) FROM Notes WHERE IsDeleted = 0 AND IsArchived = 0 AND IsPinned = 1) AS PinnedCount,
+                (SELECT COUNT(*) FROM Notes WHERE IsDeleted = 0 AND IsArchived = 0 AND IsFavorite = 1) AS FavCount,
+                (SELECT COUNT(*) FROM Notes WHERE IsDeleted = 0 AND IsArchived = 0 AND EXISTS (SELECT 1 FROM Reminders r WHERE r.NoteId = Notes.Id AND r.IsCompleted = 0)) AS ReminderNotesCount,
+                (SELECT COUNT(*) FROM Notes WHERE IsDeleted = 1 OR IsArchived = 1) AS ArchiveTrashCount;
+            """;
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        await reader.ReadAsync();
+        int active = reader.GetInt32(0);
+        return new DashboardStats
+        {
+            TotalNotes = active,
+            AllNotesCount = active,
+            PinnedCount = reader.GetInt32(1),
+            FavoritesCount = reader.GetInt32(2),
+            RemindersNotesCount = reader.GetInt32(3),
+            ArchiveTrashCount = reader.GetInt32(4)
+        };
+    }
+
     public async Task<DashboardStats> GetDashboardStatsAsync()
     {
         var today = DateTime.Today;
+        var (todayStartUtc, todayEndUtc) = SqliteTime.GetLocalDayUtcRange(today);
+        var weekStartDate = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+        var weekStartUtc = SqliteTime.ToUtcIso(weekStartDate);
         var todayStr = today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        var weekStart = today.AddDays(-(((int)today.DayOfWeek + 6) % 7)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var weekStartStr = weekStartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
         await using var conn = _factory.CreateConnection();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT
                 (SELECT COUNT(*) FROM Notes WHERE IsDeleted = 0 AND IsArchived = 0) AS TotalActive,
-                (SELECT COUNT(*) FROM Notes WHERE IsDeleted = 0 AND substr(CreatedAt, 1, 10) = $today) AS AddedToday,
+                (SELECT COUNT(*) FROM Notes WHERE IsDeleted = 0 AND CreatedAt >= $todayStart AND CreatedAt < $todayEnd) AS AddedToday,
                 (SELECT COUNT(*) FROM Notes WHERE IsDeleted = 0 AND IsArchived = 0 AND IsPinned = 1) AS PinnedCount,
                 (SELECT COUNT(*) FROM Notes WHERE IsDeleted = 0 AND IsArchived = 0 AND IsFavorite = 1) AS FavCount,
                 (SELECT COUNT(*) FROM Notes WHERE IsDeleted = 0 AND IsArchived = 0 AND EXISTS (SELECT 1 FROM Reminders r WHERE r.NoteId = Notes.Id AND r.IsCompleted = 0)) AS ReminderNotesCount,
                 (SELECT COUNT(*) FROM Notes WHERE IsDeleted = 1 OR IsArchived = 1) AS ArchiveTrashCount,
-                (SELECT COUNT(*) FROM Notes WHERE IsDeleted = 0 AND substr(UpdatedAt, 1, 10) >= $weekStart) AS UpdatedWeek,
+                (SELECT COUNT(*) FROM Notes WHERE IsDeleted = 0 AND UpdatedAt >= $weekStartUtc) AS UpdatedWeek,
                 (SELECT COALESCE(SUM(WordsWritten), 0) FROM WritingActivity WHERE ActivityDate >= $weekStart) AS WordsWeek,
                 (SELECT COUNT(*) FROM Reminders r INNER JOIN Notes n ON n.Id = r.NoteId AND n.IsDeleted = 0 AND n.IsArchived = 0 WHERE r.IsCompleted = 0) AS UpcomingReminders,
-                (SELECT COUNT(*) FROM Reminders r INNER JOIN Notes n ON n.Id = r.NoteId AND n.IsDeleted = 0 AND n.IsArchived = 0 WHERE r.IsCompleted = 0 AND substr(r.RemindAt, 1, 10) = $today) AS TodayReminders,
+                (SELECT COUNT(*) FROM Reminders r INNER JOIN Notes n ON n.Id = r.NoteId AND n.IsDeleted = 0 AND n.IsArchived = 0 WHERE r.IsCompleted = 0 AND r.RemindAt >= $todayStart AND r.RemindAt < $todayEnd) AS TodayReminders,
                 (SELECT COALESCE(WordsWritten, 0) FROM WritingActivity WHERE ActivityDate = $today) AS TodayWords,
                 (SELECT COALESCE(NotesTouched, 0) FROM WritingActivity WHERE ActivityDate = $today) AS TodayNotes;
             """;
+        cmd.Parameters.AddWithValue("$todayStart", todayStartUtc);
+        cmd.Parameters.AddWithValue("$todayEnd", todayEndUtc);
+        cmd.Parameters.AddWithValue("$weekStartUtc", weekStartUtc);
         cmd.Parameters.AddWithValue("$today", todayStr);
-        cmd.Parameters.AddWithValue("$weekStart", weekStart);
+        cmd.Parameters.AddWithValue("$weekStart", weekStartStr);
 
         await using var reader = await cmd.ExecuteReaderAsync();
         await reader.ReadAsync();
@@ -663,55 +695,74 @@ public class NoteRepository
 
     public async Task<Dictionary<string, (int NoteCount, int ReminderCount)>> GetCalendarMonthCountsAsync(int year, int month)
     {
-        var monthPrefix = $"{year:D4}-{month:D2}-";
+        var (startUtc, endUtc) = SqliteTime.GetLocalMonthUtcRange(year, month);
         var map = new Dictionary<string, (int NoteCount, int ReminderCount)>();
+        var dayNoteIds = new Dictionary<string, HashSet<long>>();
 
         await using var conn = _factory.CreateConnection();
 
-        // Count notes created or updated on each day of the month (distinct per day+note)
+        // Count distinct notes created or updated on each local day of the month
         await using (var nCmd = conn.CreateCommand())
         {
             nCmd.CommandText = """
-                SELECT DayKey, COUNT(DISTINCT NoteId) AS Cnt
-                FROM (
-                    SELECT substr(CreatedAt, 1, 10) AS DayKey, Id AS NoteId
-                    FROM Notes
-                    WHERE IsDeleted = 0 AND substr(CreatedAt, 1, 7) = $ym
-                    UNION
-                    SELECT substr(UpdatedAt, 1, 10) AS DayKey, Id AS NoteId
-                    FROM Notes
-                    WHERE IsDeleted = 0 AND substr(UpdatedAt, 1, 7) = $ym
-                )
-                GROUP BY DayKey;
+                SELECT Id, CreatedAt, UpdatedAt
+                FROM Notes
+                WHERE IsDeleted = 0
+                  AND (
+                        (CreatedAt >= $start AND CreatedAt < $end)
+                        OR (UpdatedAt >= $start AND UpdatedAt < $end)
+                      );
                 """;
-            nCmd.Parameters.AddWithValue("$ym", $"{year:D4}-{month:D2}");
+            nCmd.Parameters.AddWithValue("$start", startUtc);
+            nCmd.Parameters.AddWithValue("$end", endUtc);
             await using var reader = await nCmd.ExecuteReaderAsync();
             while (await reader.ReadAsync())
             {
-                var day = reader.GetString(0);
-                var count = reader.GetInt32(1);
-                map[day] = (count, 0);
+                long id = reader.GetInt64(0);
+                var createdLocal = SqliteTime.ParseToLocal(reader.GetString(1));
+                var updatedLocal = SqliteTime.ParseToLocal(reader.GetString(2));
+
+                if (createdLocal.Year == year && createdLocal.Month == month)
+                {
+                    var key = createdLocal.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                    if (!dayNoteIds.TryGetValue(key, out var set)) dayNoteIds[key] = set = [];
+                    set.Add(id);
+                }
+                if (updatedLocal.Year == year && updatedLocal.Month == month)
+                {
+                    var key = updatedLocal.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                    if (!dayNoteIds.TryGetValue(key, out var set)) dayNoteIds[key] = set = [];
+                    set.Add(id);
+                }
             }
         }
 
-        // Count active reminders per day of the month
+        foreach (var kv in dayNoteIds)
+        {
+            map[kv.Key] = (kv.Value.Count, 0);
+        }
+
+        // Count active reminders per local day of the month
         await using (var rCmd = conn.CreateCommand())
         {
             rCmd.CommandText = """
-                SELECT substr(r.RemindAt, 1, 10) AS DayKey, COUNT(*) AS Cnt
+                SELECT r.RemindAt
                 FROM Reminders r
-                INNER JOIN Notes n ON n.Id = r.NoteId AND n.IsDeleted = 0
-                WHERE r.IsCompleted = 0 AND substr(r.RemindAt, 1, 10) LIKE $prefix
-                GROUP BY DayKey;
+                INNER JOIN Notes n ON n.Id = r.NoteId AND n.IsDeleted = 0 AND n.IsArchived = 0
+                WHERE r.IsCompleted = 0 AND r.RemindAt >= $start AND r.RemindAt < $end;
                 """;
-            rCmd.Parameters.AddWithValue("$prefix", $"{monthPrefix}%");
+            rCmd.Parameters.AddWithValue("$start", startUtc);
+            rCmd.Parameters.AddWithValue("$end", endUtc);
             await using var reader = await rCmd.ExecuteReaderAsync();
             while (await reader.ReadAsync())
             {
-                var day = reader.GetString(0);
-                var rCount = reader.GetInt32(1);
-                map.TryGetValue(day, out var cur);
-                map[day] = (cur.NoteCount, rCount);
+                var local = SqliteTime.ParseToLocal(reader.GetString(0));
+                if (local.Year == year && local.Month == month)
+                {
+                    var day = local.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                    map.TryGetValue(day, out var cur);
+                    map[day] = (cur.NoteCount, cur.ReminderCount + 1);
+                }
             }
         }
 
@@ -720,7 +771,7 @@ public class NoteRepository
 
     public async Task<List<Note>> GetNotesForDateAsync(DateTime date)
     {
-        var dayStr = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var (startUtc, endUtc) = SqliteTime.GetLocalDayUtcRange(date);
         await using var conn = _factory.CreateConnection();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
@@ -736,16 +787,17 @@ public class NoteRepository
             LEFT JOIN Notebooks nb ON nb.Id = n.NotebookId
             WHERE n.IsDeleted = 0
               AND (
-                    substr(n.CreatedAt, 1, 10) = $day
-                    OR substr(n.UpdatedAt, 1, 10) = $day
+                    (n.CreatedAt >= $start AND n.CreatedAt < $end)
+                    OR (n.UpdatedAt >= $start AND n.UpdatedAt < $end)
                     OR EXISTS (
                         SELECT 1 FROM Reminders r
-                        WHERE r.NoteId = n.Id AND r.IsCompleted = 0 AND substr(r.RemindAt, 1, 10) = $day
+                        WHERE r.NoteId = n.Id AND r.IsCompleted = 0 AND r.RemindAt >= $start AND r.RemindAt < $end
                     )
                   )
             ORDER BY n.IsPinned DESC, n.UpdatedAt DESC;
             """;
-        cmd.Parameters.AddWithValue("$day", dayStr);
+        cmd.Parameters.AddWithValue("$start", startUtc);
+        cmd.Parameters.AddWithValue("$end", endUtc);
 
         var notes = await ReadNotesAsync(cmd);
         await HydrateTagsAsync(conn, notes);
@@ -799,17 +851,17 @@ public class NoteRepository
                 IsFavorite = reader.GetInt32(9) == 1,
                 IsArchived = reader.GetInt32(10) == 1,
                 IsDeleted = reader.GetInt32(11) == 1,
-                DeletedAt = reader.IsDBNull(12) ? null : DateTime.Parse(reader.GetString(12), TrCulture),
+                DeletedAt = reader.IsDBNull(12) ? null : SqliteTime.ParseToLocal(reader.GetString(12)),
                 WordCount = reader.GetInt32(13),
                 CharCount = reader.GetInt32(14),
                 ReadingMinutes = reader.GetInt32(15),
                 ChecklistTotal = reader.GetInt32(16),
                 ChecklistCompleted = reader.GetInt32(17),
-                LastOpenedAt = reader.IsDBNull(18) ? null : DateTime.Parse(reader.GetString(18), TrCulture),
-                CreatedAt = DateTime.Parse(reader.GetString(19), TrCulture),
-                UpdatedAt = DateTime.Parse(reader.GetString(20), TrCulture),
+                LastOpenedAt = reader.IsDBNull(18) ? null : SqliteTime.ParseToLocal(reader.GetString(18)),
+                CreatedAt = SqliteTime.ParseToLocal(reader.GetString(19)),
+                UpdatedAt = SqliteTime.ParseToLocal(reader.GetString(20)),
                 AttachmentCount = reader.GetInt32(21),
-                NextReminderAt = reader.IsDBNull(22) ? null : DateTime.Parse(reader.GetString(22), TrCulture)
+                NextReminderAt = reader.IsDBNull(22) ? null : SqliteTime.ParseToLocal(reader.GetString(22))
             });
         }
         return list;
@@ -845,7 +897,7 @@ public class NoteRepository
                     Id = reader.GetInt64(1),
                     Name = reader.GetString(2),
                     ColorHex = reader.GetString(3),
-                    CreatedAt = DateTime.Parse(reader.GetString(4), TrCulture)
+                    CreatedAt = SqliteTime.ParseToLocal(reader.GetString(4))
                 });
             }
         }

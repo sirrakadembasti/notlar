@@ -86,11 +86,6 @@ public partial class NoteListView : UserControl
         }
     }
 
-    public void FocusQuickAdd()
-    {
-        QuickAddBox.Focus();
-    }
-
     public void FocusEditorTitle()
     {
         ActiveEditorView.FocusTitle();

@@ -3,7 +3,7 @@ using Notum.App.Models;
 
 namespace Notum.App.Data;
 
-public class ReminderRepository
+public class ReminderRepository : IReminderRepository
 {
     private readonly SqliteConnectionFactory _factory;
 
@@ -58,17 +58,18 @@ public class ReminderRepository
 
     public async Task<List<Reminder>> GetByDateAsync(DateTime date)
     {
-        var dayStr = date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var (startUtc, endUtc) = SqliteTime.GetLocalDayUtcRange(date);
         await using var conn = _factory.CreateConnection();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT r.Id, r.NoteId, n.Title, r.Title, r.RemindAt, r.IsCompleted, r.NotifiedAt, r.CreatedAt
             FROM Reminders r
             INNER JOIN Notes n ON n.Id = r.NoteId AND n.IsDeleted = 0 AND n.IsArchived = 0
-            WHERE substr(r.RemindAt, 1, 10) = $day
+            WHERE r.RemindAt >= $start AND r.RemindAt < $end
             ORDER BY r.IsCompleted ASC, r.RemindAt ASC;
             """;
-        cmd.Parameters.AddWithValue("$day", dayStr);
+        cmd.Parameters.AddWithValue("$start", startUtc);
+        cmd.Parameters.AddWithValue("$end", endUtc);
         return await ReadListAsync(cmd);
     }
 
@@ -80,11 +81,25 @@ public class ReminderRepository
             SELECT r.Id, r.NoteId, n.Title, r.Title, r.RemindAt, r.IsCompleted, r.NotifiedAt, r.CreatedAt
             FROM Reminders r
             INNER JOIN Notes n ON n.Id = r.NoteId AND n.IsDeleted = 0 AND n.IsArchived = 0
-            WHERE r.IsCompleted = 0 AND r.RemindAt <= $now
+            WHERE r.IsCompleted = 0 AND r.NotifiedAt IS NULL AND r.RemindAt <= $now
             ORDER BY r.RemindAt ASC;
             """;
-        cmd.Parameters.AddWithValue("$now", DateTime.Now.ToString("O"));
+        cmd.Parameters.AddWithValue("$now", SqliteTime.ToUtcIso(DateTime.UtcNow));
         return await ReadListAsync(cmd);
+    }
+
+    public async Task<int> GetDueActiveCountAsync()
+    {
+        await using var conn = _factory.CreateConnection();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT COUNT(*)
+            FROM Reminders r
+            INNER JOIN Notes n ON n.Id = r.NoteId AND n.IsDeleted = 0 AND n.IsArchived = 0
+            WHERE r.IsCompleted = 0 AND r.RemindAt <= $now;
+            """;
+        cmd.Parameters.AddWithValue("$now", SqliteTime.ToUtcIso(DateTime.UtcNow));
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture);
     }
 
     public async Task<Reminder> CreateAsync(long noteId, string title, DateTime remindAt)
@@ -99,8 +114,8 @@ public class ReminderRepository
             """;
         cmd.Parameters.AddWithValue("$noteId", noteId);
         cmd.Parameters.AddWithValue("$title", title.Trim());
-        cmd.Parameters.AddWithValue("$remindAt", remindAt.ToString("O"));
-        cmd.Parameters.AddWithValue("$created", now.ToString("O"));
+        cmd.Parameters.AddWithValue("$remindAt", SqliteTime.ToUtcIso(remindAt));
+        cmd.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(now));
 
         var id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
         return new Reminder
@@ -128,10 +143,10 @@ public class ReminderRepository
             """;
         cmd.Parameters.AddWithValue("$noteId", noteId);
         cmd.Parameters.AddWithValue("$title", cleanTitle);
-        cmd.Parameters.AddWithValue("$remindAt", source.RemindAt.ToString("O"));
+        cmd.Parameters.AddWithValue("$remindAt", SqliteTime.ToUtcIso(source.RemindAt));
         cmd.Parameters.AddWithValue("$completed", source.IsCompleted ? 1 : 0);
-        cmd.Parameters.AddWithValue("$notifiedAt", source.NotifiedAt.HasValue ? source.NotifiedAt.Value.ToString("O") : DBNull.Value);
-        cmd.Parameters.AddWithValue("$created", createdAt.ToString("O"));
+        cmd.Parameters.AddWithValue("$notifiedAt", source.NotifiedAt.HasValue ? SqliteTime.ToUtcIso(source.NotifiedAt.Value) : DBNull.Value);
+        cmd.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(createdAt));
 
         var id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
         return new Reminder
@@ -165,7 +180,7 @@ public class ReminderRepository
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = "UPDATE Reminders SET NotifiedAt = $now WHERE Id = $id;";
         cmd.Parameters.AddWithValue("$id", id);
-        cmd.Parameters.AddWithValue("$now", DateTime.Now.ToString("O"));
+        cmd.Parameters.AddWithValue("$now", SqliteTime.ToUtcIso(DateTime.UtcNow));
         await cmd.ExecuteNonQueryAsync();
     }
 
@@ -190,10 +205,10 @@ public class ReminderRepository
                 NoteId = reader.GetInt64(1),
                 NoteTitle = reader.GetString(2),
                 Title = reader.GetString(3),
-                RemindAt = DateTime.Parse(reader.GetString(4)),
+                RemindAt = SqliteTime.ParseToLocal(reader.GetString(4)),
                 IsCompleted = reader.GetInt32(5) == 1,
-                NotifiedAt = reader.IsDBNull(6) ? null : DateTime.Parse(reader.GetString(6)),
-                CreatedAt = DateTime.Parse(reader.GetString(7))
+                NotifiedAt = reader.IsDBNull(6) ? null : SqliteTime.ParseToLocal(reader.GetString(6)),
+                CreatedAt = SqliteTime.ParseToLocal(reader.GetString(7))
             });
         }
         return list;

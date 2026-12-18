@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using Notum.App.Data;
+using Notum.App.Services;
 using Notum.App.ViewModels;
 using Notum.App.Views.Dialogs;
 
@@ -13,11 +14,11 @@ namespace Notum.App;
 public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
-    private readonly SettingsRepository _settingsRepo;
+    private readonly ISettingsRepository _settingsRepo;
     private readonly string _dbPath;
     private bool _closeFlushCompleted;
 
-    public MainWindow(MainViewModel viewModel, SettingsRepository settingsRepo, string dbPath)
+    public MainWindow(MainViewModel viewModel, ISettingsRepository settingsRepo, string dbPath)
     {
         InitializeComponent();
         _viewModel = viewModel;
@@ -41,7 +42,6 @@ public partial class MainWindow : Window
 
     private void WireDialogHooks()
     {
-        _viewModel.FocusQuickAddRequested = () => WorkspaceView.FocusQuickAdd();
         _viewModel.FocusEditorTitleRequested = () => WorkspaceView.FocusEditorTitle();
         _viewModel.ShowWarningMessage = msg => MessageBox.Show(this, msg, "Notum", MessageBoxButton.OK, MessageBoxImage.Warning);
         _viewModel.ConfirmAction = (title, msg) =>
@@ -97,9 +97,17 @@ public partial class MainWindow : Window
 
     private async void MainWindow_OnLoaded(object sender, RoutedEventArgs e)
     {
-        await _viewModel.InitializeAsync();
-        UpdateLayout();
-        UpdateWindowSizeConstraints();
+        try
+        {
+            await _viewModel.InitializeAsync();
+            UpdateLayout();
+            UpdateWindowSizeConstraints();
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogError("MainWindow.OnLoaded", ex);
+            MessageBox.Show(this, $"Uygulama verileri yüklenirken bir hata oluştu: {ex.Message}", "Notum", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     private async void MainWindow_OnClosing(object? sender, CancelEventArgs e)
@@ -113,6 +121,10 @@ public partial class MainWindow : Window
         try
         {
             await _viewModel.OnClosingAsync();
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogError("MainWindow.OnClosing", ex);
         }
         finally
         {

@@ -17,10 +17,10 @@ public record ViewModeOptionItem(WorkspaceViewMode Mode, string Label)
 
 public partial class SettingsViewModel : ObservableObject
 {
-    private readonly SettingsRepository _settingsRepo;
-    private readonly ThemeRepository _themeRepo;
-    private readonly NotebookRepository _notebookRepo;
-    private readonly TagRepository _tagRepo;
+    private readonly ISettingsRepository _settingsRepo;
+    private readonly IThemeRepository _themeRepo;
+    private readonly INotebookRepository _notebookRepo;
+    private readonly ITagRepository _tagRepo;
     private readonly Func<Task> _onAppDataChanged;
 
     public string DatabasePath { get; }
@@ -103,10 +103,10 @@ public partial class SettingsViewModel : ObservableObject
     public Func<string, string, bool>? ConfirmAction { get; set; }
 
     public SettingsViewModel(
-        SettingsRepository settingsRepo,
-        ThemeRepository themeRepo,
-        NotebookRepository notebookRepo,
-        TagRepository tagRepo,
+        ISettingsRepository settingsRepo,
+        IThemeRepository themeRepo,
+        INotebookRepository notebookRepo,
+        ITagRepository tagRepo,
         string databasePath,
         Func<Task> onAppDataChanged)
     {

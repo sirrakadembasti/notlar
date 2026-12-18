@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using Notum.App.Services;
 using Notum.App.ViewModels;
 
 namespace Notum.App.Views.Dialogs;
@@ -19,7 +20,17 @@ public partial class SettingsDialog : Window
             return dlg.ShowDialog() == true;
         };
         DataContext = _viewModel;
-        Loaded += async (_, _) => await _viewModel.InitializeAsync();
+        Loaded += async (_, _) =>
+        {
+            try
+            {
+                await _viewModel.InitializeAsync();
+            }
+            catch (Exception ex)
+            {
+                AppLogger.LogError("SettingsDialog.Loaded", ex);
+            }
+        };
     }
 
     private void OpenDbFolder_OnClick(object sender, RoutedEventArgs e)

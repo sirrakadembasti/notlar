@@ -9,11 +9,11 @@ namespace Notum.App.Views.Dialogs;
 
 public partial class ExportDialog : Window
 {
-    private readonly ExportService _exportService;
+    private readonly IExportService _exportService;
     private readonly Note? _selectedNote;
     private readonly Func<Task> _onImported;
 
-    public ExportDialog(ExportService exportService, Note? selectedNote, Func<Task> onImported)
+    public ExportDialog(IExportService exportService, Note? selectedNote, Func<Task> onImported)
     {
         InitializeComponent();
         _exportService = exportService;

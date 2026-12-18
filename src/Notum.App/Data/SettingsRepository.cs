@@ -1,6 +1,6 @@
 namespace Notum.App.Data;
 
-public class SettingsRepository
+public class SettingsRepository : ISettingsRepository
 {
     private readonly SqliteConnectionFactory _factory;
 

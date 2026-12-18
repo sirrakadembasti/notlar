@@ -52,32 +52,6 @@ public class NullOrEmptyToVisibilityConverter : IValueConverter
         throw new NotSupportedException();
 }
 
-public class EnumEqualsConverter : IValueConverter
-{
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
-    {
-        if (value is null || parameter is null) return false;
-        return value.ToString()!.Equals(parameter.ToString(), StringComparison.OrdinalIgnoreCase);
-    }
-
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
-        throw new NotSupportedException();
-}
-
-public class EnumToVisibilityConverter : IValueConverter
-{
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
-    {
-        if (value is null || parameter is null) return Visibility.Collapsed;
-        return value.ToString()!.Equals(parameter.ToString(), StringComparison.OrdinalIgnoreCase)
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-    }
-
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
-        throw new NotSupportedException();
-}
-
 public class HexToBrushConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)

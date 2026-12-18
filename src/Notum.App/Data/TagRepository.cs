@@ -4,7 +4,7 @@ using Notum.App.Models;
 
 namespace Notum.App.Data;
 
-public class TagRepository
+public class TagRepository : ITagRepository
 {
     private static readonly CultureInfo TrCulture = new("tr-TR");
     private static readonly string[] Palette =
@@ -58,7 +58,7 @@ public class TagRepository
                 Id = reader.GetInt64(0),
                 Name = reader.GetString(1),
                 ColorHex = reader.GetString(2),
-                CreatedAt = DateTime.Parse(reader.GetString(3)),
+                CreatedAt = SqliteTime.ParseToLocal(reader.GetString(3)),
                 UsageCount = reader.GetInt32(4)
             });
         }
@@ -92,7 +92,7 @@ public class TagRepository
                 Id = reader.GetInt64(0),
                 Name = reader.GetString(1),
                 ColorHex = reader.GetString(2),
-                CreatedAt = DateTime.Parse(reader.GetString(3))
+                CreatedAt = SqliteTime.ParseToLocal(reader.GetString(3))
             });
         }
         return list;
@@ -175,7 +175,7 @@ public class TagRepository
             """;
         cmd.Parameters.AddWithValue("$name", clean);
         cmd.Parameters.AddWithValue("$color", colorHex);
-        cmd.Parameters.AddWithValue("$created", now.ToString("O"));
+        cmd.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(now));
 
         var id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
         return new Tag
@@ -238,7 +238,7 @@ public class TagRepository
             """;
         create.Parameters.AddWithValue("$name", cleanName);
         create.Parameters.AddWithValue("$color", color);
-        create.Parameters.AddWithValue("$created", DateTime.Now.ToString("O"));
+        create.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(DateTime.UtcNow));
         return Convert.ToInt64(await create.ExecuteScalarAsync());
     }
 }

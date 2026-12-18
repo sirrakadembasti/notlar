@@ -1,0 +1,92 @@
+using Notum.App.Models;
+
+namespace Notum.App.Data;
+
+public interface INoteRepository
+{
+    Task<List<Note>> QueryNotesAsync(
+        NavigationFilter filter,
+        long? notebookId = null,
+        string? tagFilter = null,
+        ArchiveSubFilter archiveSubFilter = ArchiveSubFilter.Archived,
+        NoteSortOption sortOption = NoteSortOption.LastModifiedDesc);
+
+    Task<List<Note>> SearchAsync(string query, int limit = 25);
+    Task<Note?> GetByIdAsync(long id);
+    Task<Note> CreateAsync(string title, string content = "", long? notebookId = null, bool isPinned = false, bool isFavorite = false);
+    Task<Note> ImportNoteAsync(Note source, long? mappedNotebookId);
+    Task<Note?> UpdateContentAsync(long id, string title, string content, long? notebookId);
+    Task TogglePinAsync(long id);
+    Task ToggleFavoriteAsync(long id);
+    Task SetArchivedAsync(long id, bool isArchived);
+    Task SoftDeleteAsync(long id);
+    Task RestoreAsync(long id);
+    Task PermanentDeleteAsync(long id);
+    Task EmptyTrashAsync();
+    Task TouchLastOpenedAsync(long id);
+    Task<List<Note>> GetRecentOpenedAsync(int limit = 5);
+    Task<DashboardStats> GetSidebarCountsAsync();
+    Task<DashboardStats> GetDashboardStatsAsync();
+    Task<List<WritingActivity>> GetWeeklyActivityAsync();
+    Task<List<Note>> GetAllForExportAsync();
+    Task<Dictionary<string, (int NoteCount, int ReminderCount)>> GetCalendarMonthCountsAsync(int year, int month);
+    Task<List<Note>> GetNotesForDateAsync(DateTime date);
+}
+
+public interface INotebookRepository
+{
+    Task<List<Notebook>> GetAllWithCountsAsync();
+    Task<Notebook> CreateAsync(string name, string colorHex);
+    Task UpdateAsync(long id, string name, string colorHex);
+    Task DeleteAsync(long id);
+}
+
+public interface ITagRepository
+{
+    Task<List<Tag>> GetAllWithCountsAsync();
+    Task<List<Tag>> GetByNoteIdAsync(long noteId);
+    Task<List<Tag>> AddTagToNoteAsync(long noteId, string rawTagName);
+    Task<List<Tag>> RemoveTagFromNoteAsync(long noteId, long tagId);
+    Task SetNoteTagsAsync(long noteId, IEnumerable<string> tagNames);
+    Task<Tag> CreateAsync(string rawName, string colorHex);
+    Task UpdateAsync(long id, string rawName, string colorHex);
+    Task DeleteAsync(long id);
+}
+
+public interface IReminderRepository
+{
+    Task<List<Reminder>> GetUpcomingAsync(int limit = 10);
+    Task<List<Reminder>> GetAllForExportAsync();
+    Task<List<Reminder>> GetByNoteIdAsync(long noteId);
+    Task<List<Reminder>> GetByDateAsync(DateTime date);
+    Task<List<Reminder>> GetDueUnnotifiedAsync();
+    Task<int> GetDueActiveCountAsync();
+    Task<Reminder> CreateAsync(long noteId, string title, DateTime remindAt);
+    Task<Reminder> ImportReminderAsync(long noteId, Reminder source);
+    Task ToggleCompleteAsync(long id);
+    Task MarkNotifiedAsync(long id);
+    Task DeleteAsync(long id);
+}
+
+public interface IAttachmentRepository
+{
+    Task<List<Attachment>> GetByNoteIdAsync(long noteId);
+    Task<Attachment> AddAsync(long noteId, string fileName, string storedPath, long fileSizeBytes);
+    Task DeleteAsync(long id);
+}
+
+public interface ISettingsRepository
+{
+    Task<string> GetAsync(string key, string defaultValue = "");
+    Task SetAsync(string key, string value);
+    Task<Dictionary<string, string>> GetAllAsync();
+}
+
+public interface IThemeRepository
+{
+    Task<List<AppTheme>> GetAllAsync();
+    Task<AppTheme?> GetByIdAsync(long id);
+    Task<AppTheme> CreateAsync(AppTheme theme);
+    Task<bool> UpdateAsync(AppTheme theme);
+    Task<bool> DeleteAsync(long id);
+}

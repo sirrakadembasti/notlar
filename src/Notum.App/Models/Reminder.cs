@@ -32,22 +32,4 @@ public class Reminder
             return local.ToString("dd MMM HH:mm", TrCulture);
         }
     }
-
-    public string AccentColorHex
-    {
-        get
-        {
-            var local = RemindAt.Kind == DateTimeKind.Utc ? RemindAt.ToLocalTime() : RemindAt;
-            var diff = local - DateTime.Now;
-            if (diff.TotalHours <= 2)
-            {
-                return "#60A5FA"; // Blue (soon / active)
-            }
-            if (local.Date == DateTime.Today && local.Hour < 18)
-            {
-                return "#A855F7"; // Purple (today afternoon)
-            }
-            return "#FB923C"; // Orange (evening / upcoming)
-        }
-    }
 }

@@ -3,7 +3,7 @@ using Notum.App.Models;
 
 namespace Notum.App.Data;
 
-public class NotebookRepository
+public class NotebookRepository : INotebookRepository
 {
     private readonly SqliteConnectionFactory _factory;
 
@@ -35,8 +35,8 @@ public class NotebookRepository
                 Name = reader.GetString(1),
                 ColorHex = reader.GetString(2),
                 SortOrder = reader.GetInt32(3),
-                CreatedAt = DateTime.Parse(reader.GetString(4)),
-                UpdatedAt = DateTime.Parse(reader.GetString(5)),
+                CreatedAt = SqliteTime.ParseToLocal(reader.GetString(4)),
+                UpdatedAt = SqliteTime.ParseToLocal(reader.GetString(5)),
                 NoteCount = reader.GetInt32(6)
             });
         }
@@ -60,8 +60,8 @@ public class NotebookRepository
         cmd.Parameters.AddWithValue("$name", name.Trim());
         cmd.Parameters.AddWithValue("$color", colorHex);
         cmd.Parameters.AddWithValue("$sort", nextSort);
-        cmd.Parameters.AddWithValue("$created", now.ToString("O"));
-        cmd.Parameters.AddWithValue("$updated", now.ToString("O"));
+        cmd.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(now));
+        cmd.Parameters.AddWithValue("$updated", SqliteTime.ToUtcIso(now));
 
         var id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
         return new Notebook
@@ -88,7 +88,7 @@ public class NotebookRepository
         cmd.Parameters.AddWithValue("$id", id);
         cmd.Parameters.AddWithValue("$name", name.Trim());
         cmd.Parameters.AddWithValue("$color", colorHex);
-        cmd.Parameters.AddWithValue("$updated", DateTime.Now.ToString("O"));
+        cmd.Parameters.AddWithValue("$updated", SqliteTime.ToUtcIso(DateTime.UtcNow));
         await cmd.ExecuteNonQueryAsync();
     }
 

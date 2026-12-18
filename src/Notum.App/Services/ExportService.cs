@@ -21,7 +21,7 @@ public class NotumBackupDto
     public Dictionary<string, string> Settings { get; set; } = [];
 }
 
-public class ExportService
+public class ExportService : IExportService
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -39,12 +39,12 @@ public class ExportService
         "DefaultSortOption"
     };
 
-    private readonly NoteRepository _noteRepo;
-    private readonly NotebookRepository _notebookRepo;
-    private readonly TagRepository _tagRepo;
-    private readonly ReminderRepository _reminderRepo;
-    private readonly SettingsRepository _settingsRepo;
-    private readonly ThemeRepository? _themeRepo;
+    private readonly INoteRepository _noteRepo;
+    private readonly INotebookRepository _notebookRepo;
+    private readonly ITagRepository _tagRepo;
+    private readonly IReminderRepository _reminderRepo;
+    private readonly ISettingsRepository _settingsRepo;
+    private readonly IThemeRepository? _themeRepo;
 
     static ExportService()
     {
@@ -52,12 +52,12 @@ public class ExportService
     }
 
     public ExportService(
-        NoteRepository noteRepo,
-        NotebookRepository notebookRepo,
-        TagRepository tagRepo,
-        ReminderRepository reminderRepo,
-        SettingsRepository settingsRepo,
-        ThemeRepository? themeRepo = null)
+        INoteRepository noteRepo,
+        INotebookRepository notebookRepo,
+        ITagRepository tagRepo,
+        IReminderRepository reminderRepo,
+        ISettingsRepository settingsRepo,
+        IThemeRepository? themeRepo = null)
     {
         _noteRepo = noteRepo;
         _notebookRepo = notebookRepo;

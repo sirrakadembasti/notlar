@@ -14,8 +14,6 @@
             <conv:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
             <conv:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibilityConverter"/>
             <conv:NullOrEmptyToVisibilityConverter x:Key="NullOrEmptyToVisibilityConverter"/>
-            <conv:EnumEqualsConverter x:Key="EnumEqualsConverter"/>
-            <conv:EnumToVisibilityConverter x:Key="EnumToVisibilityConverter"/>
             <conv:HexToBrushConverter x:Key="HexToBrushConverter"/>
             <conv:HexToTintedBrushConverter x:Key="HexToTintedBrushConverter"/>
             <conv:EqualsMultiConverter x:Key="EqualsMultiConverter"/>

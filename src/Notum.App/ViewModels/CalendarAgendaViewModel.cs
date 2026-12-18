@@ -10,8 +10,8 @@ namespace Notum.App.ViewModels;
 public partial class CalendarAgendaViewModel : ObservableObject
 {
     private static readonly CultureInfo TrCulture = new("tr-TR");
-    private readonly NoteRepository _noteRepo;
-    private readonly ReminderRepository _reminderRepo;
+    private readonly INoteRepository _noteRepo;
+    private readonly IReminderRepository _reminderRepo;
 
     [ObservableProperty] private DateTime _displayMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     [ObservableProperty] private string _monthTitle = string.Empty;
@@ -37,7 +37,7 @@ public partial class CalendarAgendaViewModel : ObservableObject
     public event EventHandler<Reminder>? ToggleReminderRequested;
     public event EventHandler<long>? OpenNoteByIdRequested;
 
-    public CalendarAgendaViewModel(NoteRepository noteRepo, ReminderRepository reminderRepo)
+    public CalendarAgendaViewModel(INoteRepository noteRepo, IReminderRepository reminderRepo)
     {
         _noteRepo = noteRepo;
         _reminderRepo = reminderRepo;

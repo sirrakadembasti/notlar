@@ -6,17 +6,23 @@ using Notum.App.Models;
 
 namespace Notum.App.Services;
 
-public class AttachmentService
+public class AttachmentService : IAttachmentService
 {
     public const double DefaultMaxAttachmentSizeMb = 3.0;
 
+    private static readonly HashSet<string> DangerousExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".exe", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".jse", ".msi", ".com", ".scr", ".pif", ".hta"
+    };
+
     private readonly SqliteConnectionFactory _factory;
-    private readonly AttachmentRepository _repository;
+    private readonly IAttachmentRepository _repository;
 
     public long MaxFileSizeBytes { get; private set; } = (long)(DefaultMaxAttachmentSizeMb * 1024 * 1024);
     public double MaxFileSizeMb => Math.Round(MaxFileSizeBytes / (1024.0 * 1024.0), 2);
+    public Func<string, string, bool>? ConfirmOpenDangerousFile { get; set; }
 
-    public AttachmentService(SqliteConnectionFactory factory, AttachmentRepository repository)
+    public AttachmentService(SqliteConnectionFactory factory, IAttachmentRepository repository)
     {
         _factory = factory;
         _repository = repository;
@@ -56,25 +62,55 @@ public class AttachmentService
         }
 
         File.Copy(sourceFilePath, destPath, overwrite: false);
-        return await _repository.AddAsync(noteId, fileName, destPath, info.Length);
+        try
+        {
+            var storedRelative = _factory.ToRelativeAttachmentPath(destPath);
+            return await _repository.AddAsync(noteId, fileName, storedRelative, info.Length);
+        }
+        catch
+        {
+            try
+            {
+                if (File.Exists(destPath)) File.Delete(destPath);
+            }
+            catch
+            {
+                // Ignore cleanup errors if DB insert failed.
+            }
+            throw;
+        }
     }
 
     public void OpenAttachment(Attachment attachment)
     {
-        if (File.Exists(attachment.StoredPath))
+        var resolvedPath = _factory.ResolveAttachmentPath(attachment.StoredPath);
+        if (string.IsNullOrWhiteSpace(resolvedPath) || !File.Exists(resolvedPath))
         {
-            Process.Start(new ProcessStartInfo(attachment.StoredPath) { UseShellExecute = true });
+            throw new FileNotFoundException($"Ek dosyası diskte bulunamadı: {attachment.FileName}", resolvedPath);
         }
+
+        var ext = Path.GetExtension(resolvedPath);
+        if (DangerousExtensions.Contains(ext)
+            && ConfirmOpenDangerousFile is not null
+            && !ConfirmOpenDangerousFile(
+                "Çalıştırılabilir Dosya Uyarısı",
+                $"\"{attachment.FileName}\" ({ext}) çalıştırılabilir veya betik türünde bir dosyadır. Açmak istediğinize emin misiniz?"))
+        {
+            return;
+        }
+
+        Process.Start(new ProcessStartInfo(resolvedPath) { UseShellExecute = true });
     }
 
     public async Task RemoveAttachmentAsync(Attachment attachment)
     {
         await _repository.DeleteAsync(attachment.Id);
-        if (File.Exists(attachment.StoredPath))
+        var resolvedPath = _factory.ResolveAttachmentPath(attachment.StoredPath);
+        if (!string.IsNullOrWhiteSpace(resolvedPath) && File.Exists(resolvedPath))
         {
             try
             {
-                File.Delete(attachment.StoredPath);
+                File.Delete(resolvedPath);
             }
             catch
             {

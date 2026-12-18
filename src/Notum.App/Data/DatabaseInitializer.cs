@@ -7,6 +7,8 @@ namespace Notum.App.Data;
 
 public class DatabaseInitializer
 {
+    public const int CurrentSchemaVersion = 2;
+
     private readonly SqliteConnectionFactory _factory;
 
     public DatabaseInitializer(SqliteConnectionFactory factory)
@@ -16,14 +18,151 @@ public class DatabaseInitializer
 
     public void Initialize(bool seedIfEmpty = true)
     {
+        _factory.ConfigureWalMode();
         using var conn = _factory.CreateConnection();
         CreateSchema(conn);
-        SeedThemesIfEmpty(conn);
-        if (seedIfEmpty)
+
+        int version = GetUserVersion(conn);
+        if (version < 1)
         {
-            SeedIfEmpty(conn);
+            SeedThemesIfEmpty(conn);
+            if (seedIfEmpty)
+            {
+                SeedIfEmpty(conn);
+            }
+            MigrateSettings(conn);
+            SetUserVersion(conn, 1);
+            version = 1;
         }
-        MigrateSettings(conn);
+        else
+        {
+            SeedThemesIfEmpty(conn);
+            if (seedIfEmpty)
+            {
+                SeedIfEmpty(conn);
+            }
+        }
+
+        if (version < CurrentSchemaVersion)
+        {
+            MigrateToV2UtcAndRelativeAttachments(conn);
+            SetUserVersion(conn, CurrentSchemaVersion);
+        }
+    }
+
+    private static int GetUserVersion(SqliteConnection conn)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "PRAGMA user_version;";
+        return Convert.ToInt32(cmd.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
+    private static void SetUserVersion(SqliteConnection conn, int version)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"PRAGMA user_version = {version};";
+        cmd.ExecuteNonQuery();
+    }
+
+    private void MigrateToV2UtcAndRelativeAttachments(SqliteConnection conn)
+    {
+        using var tx = conn.BeginTransaction();
+
+        NormalizeDateColumns(conn, tx, "Notebooks", ["CreatedAt", "UpdatedAt"]);
+        NormalizeDateColumns(conn, tx, "Notes", ["DeletedAt", "LastOpenedAt", "CreatedAt", "UpdatedAt"]);
+        NormalizeDateColumns(conn, tx, "Tags", ["CreatedAt"]);
+        NormalizeDateColumns(conn, tx, "Reminders", ["RemindAt", "NotifiedAt", "CreatedAt"]);
+        NormalizeDateColumns(conn, tx, "Attachments", ["CreatedAt"]);
+        NormalizeDateColumns(conn, tx, "AppThemes", ["CreatedAt", "UpdatedAt"]);
+
+        var attUpdates = new List<(long Id, string RelPath)>();
+        using (var selectCmd = conn.CreateCommand())
+        {
+            selectCmd.Transaction = tx;
+            selectCmd.CommandText = "SELECT Id, StoredPath FROM Attachments;";
+            using var reader = selectCmd.ExecuteReader();
+            while (reader.Read())
+            {
+                var id = reader.GetInt64(0);
+                var stored = reader.GetString(1);
+                if (Path.IsPathRooted(stored))
+                {
+                    var rel = _factory.ToRelativeAttachmentPath(stored);
+                    if (!string.Equals(rel, stored, StringComparison.Ordinal))
+                    {
+                        attUpdates.Add((id, rel));
+                    }
+                }
+            }
+        }
+
+        foreach (var (id, relPath) in attUpdates)
+        {
+            using var upd = conn.CreateCommand();
+            upd.Transaction = tx;
+            upd.CommandText = "UPDATE Attachments SET StoredPath = $p WHERE Id = $id;";
+            upd.Parameters.AddWithValue("$p", relPath);
+            upd.Parameters.AddWithValue("$id", id);
+            upd.ExecuteNonQuery();
+        }
+
+        tx.Commit();
+    }
+
+    private static void NormalizeDateColumns(SqliteConnection conn, SqliteTransaction tx, string tableName, string[] columns)
+    {
+        var selectCols = string.Join(", ", columns);
+        var updates = new List<(long Id, Dictionary<string, string> Values)>();
+
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = $"SELECT Id, {selectCols} FROM {tableName};";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                long id = reader.GetInt64(0);
+                Dictionary<string, string>? rowUpdates = null;
+                for (int i = 0; i < columns.Length; i++)
+                {
+                    if (reader.IsDBNull(i + 1)) continue;
+                    var raw = reader.GetString(i + 1);
+                    if (string.IsNullOrWhiteSpace(raw) || raw.EndsWith('Z')) continue;
+                    try
+                    {
+                        var utc = SqliteTime.ToUtcIso(SqliteTime.ParseToLocal(raw));
+                        rowUpdates ??= new Dictionary<string, string>();
+                        rowUpdates[columns[i]] = utc;
+                    }
+                    catch
+                    {
+                        // Leave unparseable legacy value intact.
+                    }
+                }
+
+                if (rowUpdates is not null)
+                {
+                    updates.Add((id, rowUpdates));
+                }
+            }
+        }
+
+        foreach (var (id, rowUpdates) in updates)
+        {
+            using var upd = conn.CreateCommand();
+            upd.Transaction = tx;
+            var setClauses = new List<string>();
+            int idx = 0;
+            foreach (var kv in rowUpdates)
+            {
+                var pName = $"$p{idx++}";
+                setClauses.Add($"{kv.Key} = {pName}");
+                upd.Parameters.AddWithValue(pName, kv.Value);
+            }
+            upd.CommandText = $"UPDATE {tableName} SET {string.Join(", ", setClauses)} WHERE Id = $id;";
+            upd.Parameters.AddWithValue("$id", id);
+            upd.ExecuteNonQuery();
+        }
     }
 
     private static void MigrateSettings(SqliteConnection conn)
@@ -53,7 +192,7 @@ public class DatabaseInitializer
 
     private static void SeedThemesIfEmpty(SqliteConnection conn)
     {
-        var now = DateTime.Now.ToString("O");
+        var now = SqliteTime.ToUtcIso(DateTime.UtcNow);
         (string Name, string LegacyName, string Bg1, string BgPanel, string BgSurface, string Acc1, string Acc2, string Txt1, string Txt2, int IsLight)[] themes =
         [
             ("Gece Modu", "Gece Aurora", "#0B101D", "#0E1525", "#131A2A", "#3662E8", "#7C3AED", "#F8FAFC", "#A8B7CC", 0),
@@ -483,8 +622,8 @@ public class DatabaseInitializer
         cmd.Parameters.AddWithValue("$name", name);
         cmd.Parameters.AddWithValue("$color", colorHex);
         cmd.Parameters.AddWithValue("$sort", sortOrder);
-        cmd.Parameters.AddWithValue("$created", now.ToString("O"));
-        cmd.Parameters.AddWithValue("$updated", now.ToString("O"));
+        cmd.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(now));
+        cmd.Parameters.AddWithValue("$updated", SqliteTime.ToUtcIso(now));
         return Convert.ToInt64(cmd.ExecuteScalar());
     }
 
@@ -499,7 +638,7 @@ public class DatabaseInitializer
             """;
         cmd.Parameters.AddWithValue("$name", name);
         cmd.Parameters.AddWithValue("$color", colorHex);
-        cmd.Parameters.AddWithValue("$created", now.ToString("O"));
+        cmd.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(now));
         return Convert.ToInt64(cmd.ExecuteScalar());
     }
 
@@ -546,9 +685,9 @@ public class DatabaseInitializer
         cmd.Parameters.AddWithValue("$readMin", metrics.ReadingMinutes);
         cmd.Parameters.AddWithValue("$chkTotal", metrics.ChecklistTotal);
         cmd.Parameters.AddWithValue("$chkDone", metrics.ChecklistCompleted);
-        cmd.Parameters.AddWithValue("$opened", lastOpenedAt.ToString("O"));
-        cmd.Parameters.AddWithValue("$created", createdAt.ToString("O"));
-        cmd.Parameters.AddWithValue("$updated", updatedAt.ToString("O"));
+        cmd.Parameters.AddWithValue("$opened", SqliteTime.ToUtcIso(lastOpenedAt));
+        cmd.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(createdAt));
+        cmd.Parameters.AddWithValue("$updated", SqliteTime.ToUtcIso(updatedAt));
         return Convert.ToInt64(cmd.ExecuteScalar());
     }
 
@@ -572,6 +711,8 @@ public class DatabaseInitializer
             File.WriteAllText(path, $"Notum örnek ek dosyası: {fileName}\nOluşturulma: {now:O}");
         }
 
+        var storedRel = _factory.ToRelativeAttachmentPath(path);
+
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
@@ -580,9 +721,9 @@ public class DatabaseInitializer
             """;
         cmd.Parameters.AddWithValue("$n", noteId);
         cmd.Parameters.AddWithValue("$name", fileName);
-        cmd.Parameters.AddWithValue("$path", path);
+        cmd.Parameters.AddWithValue("$path", storedRel);
         cmd.Parameters.AddWithValue("$size", size);
-        cmd.Parameters.AddWithValue("$created", now.ToString("O"));
+        cmd.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(now));
         cmd.ExecuteNonQuery();
     }
 
@@ -601,8 +742,8 @@ public class DatabaseInitializer
             """;
         cmd.Parameters.AddWithValue("$n", noteId);
         cmd.Parameters.AddWithValue("$title", title);
-        cmd.Parameters.AddWithValue("$remindAt", remindAt.ToString("O"));
-        cmd.Parameters.AddWithValue("$created", now.ToString("O"));
+        cmd.Parameters.AddWithValue("$remindAt", SqliteTime.ToUtcIso(remindAt));
+        cmd.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(now));
         cmd.ExecuteNonQuery();
     }
 
