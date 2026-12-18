@@ -1,7 +1,7 @@
 # Notum — Mimari Denetim, Hata Giderme ve Geliştirme Yol Haritası (v2)
 
 > **Tarih:** 18 Aralık 2026  
-> **Mevcut Test Baz Çizgisi:** `dotnet test --no-restore --verbosity normal` -> **51 / 51 test başarılı** (`0 Uyarı, 0 Hata`). Faz 1 tamamlandıktan sonra Faz 2–6 görevleri mevcut testlerin kapsamadığı kör noktalarda doğrulanmıştır.  
+> **Mevcut Test Baz Çizgisi:** `dotnet test --no-restore --verbosity normal` -> **61 / 61 test başarılı** (`0 Uyarı, 0 Hata`). Faz 1 ve Faz 2 tamamlanmıştır; Faz 3–6 görevleri kalan mimari/performans iyileştirmelerini ve yeni özellik planını kapsar.  
 > **Kapsam:** Bu yol haritası, Notum (.NET 9 WPF + SQLite FTS5) kod tabanının uçtan uca denetimi sonrası tespit edilen kritik/yüksek/orta öncelikli hataları, yapısal-mimari borçları, ölü kod temizliğini ve yeni özellik geliştirme fazlarını içerir.  
 > **Kural:** Her görev tamamlanıp ilgili birim/UI testiyle doğrulandığında `[ ]` işareti `[x]` olarak güncellenmelidir.
 
@@ -12,7 +12,7 @@
 | Faz | Kapsam | Öncelik | Durum |
 | :--- | :--- | :--- | :--- |
 | **Faz 1** | Kritik & Yüksek UI/İşlevsel Hatalar (`B1–B8`) | Kritik | `[x]` Tamamlandı |
-| **Faz 2** | Veri Katmanı, Eşzamanlılık (`AutoSaveService`) & Yedekleme Güvenilirliği (`B9–B14`) | Kritik/Yüksek | `[ ]` Bekliyor |
+| **Faz 2** | Veri Katmanı, Eşzamanlılık (`AutoSaveService`) & Yedekleme Güvenilirliği (`B9–B14`) | Kritik/Yüksek | `[x]` Tamamlandı |
 | **Faz 3** | Mimari İyileştirme, Hata Yönetimi (`async void`) ve Ölü Kod Temizliği (`A1–A5`) | Orta/Yüksek | `[ ]` Bekliyor |
 | **Faz 4** | Performans, UI Sanallaştırma, Çoklu Monitör ve Tema/Kontrast Cilası (`U1–U6`) | Orta | `[ ]` Bekliyor |
 | **Faz 5** | Yeni Özellik Geliştirmeleri (Markdown Önizleme, Gerçek Bildirimler, Üretkenlik) (`F1–F13`) | Planlı | `[ ]` Bekliyor |
@@ -51,22 +51,22 @@
 
 ## Faz 2: Veri Katmanı, Otomatik Kayıt Eşzamanlılığı & Yedekleme Güvenilirliği
 
-- [ ] **B9 — `TagRepository.GetAllWithCountsAsync` Silinmiş Notları Sayıyor (`Data/TagRepository.cs` L25-30):**
+- [x] **B9 — `TagRepository.GetAllWithCountsAsync` Silinmiş Notları Sayıyor (`Data/TagRepository.cs` L25-30):**
   - **Sorun:** `COUNT(nt.NoteId)` kullanıldığı için `LEFT JOIN Notes n ... AND n.IsDeleted = 0` koşulu etkisiz kalıyor.
   - **Çözüm:** `COUNT(n.Id)` (ve `AND n.IsArchived = 0`) olarak düzelt.
-- [ ] **B10 — Hatırlatıcılı Notlar Sayaç & Liste Tutarsızlığı (`Data/NoteRepository.cs` L436-441, `Data/ReminderRepository.cs` L15-29, L62-75):**
+- [x] **B10 — Hatırlatıcılı Notlar Sayaç & Liste Tutarsızlığı (`Data/NoteRepository.cs` L436-441, `Data/ReminderRepository.cs` L15-29, L62-75):**
   - **Sorun:** `WithReminders` görünümü arşivli notları hariç tutarken `GetDashboardStatsAsync` ve `ReminderRepository` tutmuyor.
   - **Çözüm:** Tüm aktif hatırlatıcı sayım ve listeleme sorgularına `AND n.IsArchived = 0` (veya tutarlı politika) ekle.
-- [ ] **B11 — `AutoSaveService` Yarış Koşulu, Durum Ezilmesi & `Dispose` Güvenliği (`Services/AutoSaveService.cs` L114-238):**
+- [x] **B11 — `AutoSaveService` Yarış Koşulu, Durum Ezilmesi & `Dispose` Güvenliği (`Services/AutoSaveService.cs` L114-238):**
   - **Sorun:** `ExecutePendingSafeAsync` içinde `_pendingSaveAction = null` ile `_isSaving = true` arasında boşluk var (`HasPending` geçici olarak `false` dönüyor); kayıt sürerken gelen yeni düzenlemenin `Pending` durumu eski kaydın bitişindeki `SetState(Saved)` ile eziliyor; `Dispose()` aktif `_saveLock` kullanımını kesebiliyor.
   - **Çözüm:** `_isSaving = true` atamasını `_pendingSaveAction` alınırken aynı `_gate` kilidi içinde yap; `RunSaveDelegateAsync` bitiminde yeni `_pendingSaveAction` varsa `Saved` yerine `Pending` durumunu koru; `Dispose` sırasında aktif yazım/kilit yönetimini güvenli hale getir.
-- [ ] **B12 — `NoteRepository.SearchAsync` FTS5 Koruması, `bm25` Sıralaması & `QueryNotesAsync` Varsayılan Dalı (`Data/NoteRepository.cs` L28-61, L103-158):**
+- [x] **B12 — `NoteRepository.SearchAsync` FTS5 Koruması, `bm25` Sıralaması & `QueryNotesAsync` Varsayılan Dalı (`Data/NoteRepository.cs` L28-61, L103-158):**
   - **Sorun:** Özel/noktalama karakterli aramalarda FTS5 `MATCH` hata verebilir; `bm25(NotesFts)` alaka sıralaması kullanılmıyor; `NavigationFilter.Calendar` geçildiğinde boş `WHERE` ile SQL hatası oluşuyor.
   - **Çözüm:** FTS5 token sanitizasyonu + hata halinde `LIKE` fallback ekle; `bm25(NotesFts)` skorunu sıralamaya dahil et; `QueryNotesAsync` switch bloğuna `default:` dalı ekle.
-- [ ] **B13 — `TagRepository` Taşma & Türkçe Normalizasyon Hataları (`Data/TagRepository.cs` L84, L148, L179, L217):**
+- [x] **B13 — `TagRepository` Taşma & Türkçe Normalizasyon Hataları (`Data/TagRepository.cs` L84, L148, L179, L217):**
   - **Sorun:** `Math.Abs(cleanName.GetHashCode())` `int.MinValue` taşma riski taşıyor ve süreç bazlı rastgele renk üretiyor; `ToLowerInvariant()` Türkçe `İ`/`I` karakterlerini yanlış küçültüyor.
   - **Çözüm:** Deterministik FNV-1a/SHA256 hash ile `(hash & 0x7FFFFFFF) % Palette.Length` kullan; etiket normalizasyonunda `new CultureInfo("tr-TR")` ile `ToLower` uygula.
-- [ ] **B14 — JSON Yedekleme & Geri Yükleme Eksiklikleri (`Services/ExportService.cs` L56-154):**
+- [x] **B14 — JSON Yedekleme & Geri Yükleme Eksiklikleri (`Services/ExportService.cs` L56-154):**
   - **Sorun:** `ImportJsonBackupAsync` hatırlatıcıları, ayarları, temaları, arşiv durumunu ve orijinal tarihleri (`CreatedAt`/`UpdatedAt`) geri yüklemiyor; tekrarlı içe aktarımda notları çoğaltıyor; tek not JSON dışa aktarımında tüm klasör/hatırlatıcı/ayarları döküyor; Markdown frontmatter `notebook` alanında tırnak kaçışı eksik.
   - **Çözüm:** Tam yedekleme (notlar + klasörler + etiketler + hatırlatıcılar + özel temalar + ayarlar + tarihler/bayraklar) ve isteğe bağlı ekleri içeren `.zip` yedek paketi desteği ekle; geri yüklemede mükerrer kontrolü (atla/güncelle/çoğalt seçeneği) sun; tek not ihracında kapsamı yalnızca o notla sınırla; PDF üretimini `Task.Run` ile arka plan iş parçacığına al.
 

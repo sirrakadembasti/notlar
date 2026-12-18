@@ -9,7 +9,8 @@ public class AutoSaveService : IDisposable
     private CancellationTokenSource? _debounceCts;
     private Func<Task>? _pendingSaveAction;
     private int _delayMs;
-    private bool _isSaving;
+    private int _inFlightSaves;
+    private bool _disposed;
     private volatile int _remainingSeconds;
 
     public AutoSaveState State { get; private set; } = AutoSaveState.Saved;
@@ -23,7 +24,7 @@ public class AutoSaveService : IDisposable
         {
             lock (_gate)
             {
-                return _pendingSaveAction is not null || _isSaving;
+                return _pendingSaveAction is not null || _inFlightSaves > 0;
             }
         }
     }
@@ -47,6 +48,10 @@ public class AutoSaveService : IDisposable
         int delaySnapshot;
         lock (_gate)
         {
+            if (_disposed)
+            {
+                return;
+            }
             _debounceCts?.Cancel();
             _debounceCts?.Dispose();
             _debounceCts = new CancellationTokenSource();
@@ -114,27 +119,46 @@ public class AutoSaveService : IDisposable
     public async Task FlushAsync()
     {
         Func<Task>? actionToRun;
-        bool wasSaving;
+        bool waitForInFlight;
         lock (_gate)
         {
+            if (_disposed)
+            {
+                return;
+            }
             _debounceCts?.Cancel();
             _debounceCts?.Dispose();
             _debounceCts = null;
             actionToRun = _pendingSaveAction;
             _pendingSaveAction = null;
-            wasSaving = _isSaving;
+            if (actionToRun is not null)
+            {
+                _inFlightSaves++;
+                waitForInFlight = false;
+            }
+            else
+            {
+                waitForInFlight = _inFlightSaves > 0;
+            }
         }
 
         _remainingSeconds = 0;
         if (actionToRun is not null)
         {
-            await RunSaveDelegateAsync(actionToRun);
+            await RunClaimedSaveAsync(actionToRun);
         }
-        else if (wasSaving)
+        else if (waitForInFlight)
         {
             // Wait for the in-flight SQLite write to finish before returning.
-            await _saveLock.WaitAsync();
-            _saveLock.Release();
+            try
+            {
+                await _saveLock.WaitAsync();
+                _saveLock.Release();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Disposed concurrently while waiting.
+            }
         }
     }
 
@@ -142,27 +166,37 @@ public class AutoSaveService : IDisposable
     {
         lock (_gate)
         {
+            if (_disposed)
+            {
+                return;
+            }
             _debounceCts?.Cancel();
             _debounceCts?.Dispose();
             _debounceCts = null;
             _pendingSaveAction = null;
+            _inFlightSaves++;
         }
 
         _remainingSeconds = 0;
-        await RunSaveDelegateAsync(saveAction);
+        await RunClaimedSaveAsync(saveAction);
     }
 
     public void CancelPending()
     {
+        bool stillSaving;
         lock (_gate)
         {
             _debounceCts?.Cancel();
             _debounceCts?.Dispose();
             _debounceCts = null;
             _pendingSaveAction = null;
+            stillSaving = _inFlightSaves > 0;
         }
         _remainingSeconds = 0;
-        SetState(AutoSaveState.Saved);
+        if (!stillSaving)
+        {
+            SetState(AutoSaveState.Saved);
+        }
     }
 
     private async Task ExecutePendingSafeAsync(CancellationToken token)
@@ -170,38 +204,49 @@ public class AutoSaveService : IDisposable
         Func<Task>? actionToRun;
         lock (_gate)
         {
-            if (token.IsCancellationRequested || _pendingSaveAction is null)
+            if (_disposed || token.IsCancellationRequested || _pendingSaveAction is null)
             {
                 return;
             }
             actionToRun = _pendingSaveAction;
             _pendingSaveAction = null;
+            _inFlightSaves++;
         }
 
         try
         {
-            await RunSaveDelegateAsync(actionToRun);
+            await RunClaimedSaveAsync(actionToRun);
         }
         catch
         {
-            // State is already transitioned to AutoSaveState.Error inside RunSaveDelegateAsync.
+            // State is already transitioned to AutoSaveState.Error inside RunClaimedSaveAsync.
         }
     }
 
-    private async Task RunSaveDelegateAsync(Func<Task> action)
+    private async Task RunClaimedSaveAsync(Func<Task> action)
     {
         await _saveLock.WaitAsync();
-        lock (_gate)
-        {
-            _isSaving = true;
-        }
         try
         {
             SetState(AutoSaveState.Saving);
             await action();
             LastSavedAt = DateTime.Now;
-            _remainingSeconds = 0;
-            SetState(AutoSaveState.Saved);
+
+            bool hasNewerPending;
+            lock (_gate)
+            {
+                hasNewerPending = _pendingSaveAction is not null;
+            }
+
+            if (hasNewerPending)
+            {
+                SetState(AutoSaveState.Pending);
+            }
+            else
+            {
+                _remainingSeconds = 0;
+                SetState(AutoSaveState.Saved);
+            }
         }
         catch
         {
@@ -210,11 +255,17 @@ public class AutoSaveService : IDisposable
         }
         finally
         {
+            bool disposeLockNow;
             lock (_gate)
             {
-                _isSaving = false;
+                _inFlightSaves = Math.Max(0, _inFlightSaves - 1);
+                disposeLockNow = _disposed && _inFlightSaves == 0;
             }
             _saveLock.Release();
+            if (disposeLockNow)
+            {
+                _saveLock.Dispose();
+            }
         }
     }
 
@@ -226,14 +277,25 @@ public class AutoSaveService : IDisposable
 
     public void Dispose()
     {
+        bool disposeLockNow;
         lock (_gate)
         {
+            if (_disposed)
+            {
+                return;
+            }
+            _disposed = true;
             _debounceCts?.Cancel();
             _debounceCts?.Dispose();
             _debounceCts = null;
             _pendingSaveAction = null;
+            disposeLockNow = _inFlightSaves == 0;
         }
-        _saveLock.Dispose();
+
+        if (disposeLockNow)
+        {
+            _saveLock.Dispose();
+        }
         GC.SuppressFinalize(this);
     }
 }

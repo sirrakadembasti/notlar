@@ -19,12 +19,25 @@ public class ReminderRepository
         cmd.CommandText = """
             SELECT r.Id, r.NoteId, n.Title, r.Title, r.RemindAt, r.IsCompleted, r.NotifiedAt, r.CreatedAt
             FROM Reminders r
-            INNER JOIN Notes n ON n.Id = r.NoteId AND n.IsDeleted = 0
+            INNER JOIN Notes n ON n.Id = r.NoteId AND n.IsDeleted = 0 AND n.IsArchived = 0
             WHERE r.IsCompleted = 0
             ORDER BY r.RemindAt ASC
             LIMIT $limit;
             """;
         cmd.Parameters.AddWithValue("$limit", limit);
+        return await ReadListAsync(cmd);
+    }
+
+    public async Task<List<Reminder>> GetAllForExportAsync()
+    {
+        await using var conn = _factory.CreateConnection();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT r.Id, r.NoteId, n.Title, r.Title, r.RemindAt, r.IsCompleted, r.NotifiedAt, r.CreatedAt
+            FROM Reminders r
+            INNER JOIN Notes n ON n.Id = r.NoteId AND n.IsDeleted = 0
+            ORDER BY r.RemindAt ASC;
+            """;
         return await ReadListAsync(cmd);
     }
 
@@ -51,7 +64,7 @@ public class ReminderRepository
         cmd.CommandText = """
             SELECT r.Id, r.NoteId, n.Title, r.Title, r.RemindAt, r.IsCompleted, r.NotifiedAt, r.CreatedAt
             FROM Reminders r
-            INNER JOIN Notes n ON n.Id = r.NoteId AND n.IsDeleted = 0
+            INNER JOIN Notes n ON n.Id = r.NoteId AND n.IsDeleted = 0 AND n.IsArchived = 0
             WHERE substr(r.RemindAt, 1, 10) = $day
             ORDER BY r.IsCompleted ASC, r.RemindAt ASC;
             """;
@@ -66,7 +79,7 @@ public class ReminderRepository
         cmd.CommandText = """
             SELECT r.Id, r.NoteId, n.Title, r.Title, r.RemindAt, r.IsCompleted, r.NotifiedAt, r.CreatedAt
             FROM Reminders r
-            INNER JOIN Notes n ON n.Id = r.NoteId AND n.IsDeleted = 0
+            INNER JOIN Notes n ON n.Id = r.NoteId AND n.IsDeleted = 0 AND n.IsArchived = 0
             WHERE r.IsCompleted = 0 AND r.RemindAt <= $now
             ORDER BY r.RemindAt ASC;
             """;
@@ -98,6 +111,38 @@ public class ReminderRepository
             RemindAt = remindAt,
             IsCompleted = false,
             CreatedAt = now
+        };
+    }
+
+    public async Task<Reminder> ImportReminderAsync(long noteId, Reminder source)
+    {
+        var createdAt = source.CreatedAt == default ? DateTime.Now : source.CreatedAt;
+        var cleanTitle = string.IsNullOrWhiteSpace(source.Title) ? "Hatırlatıcı" : source.Title.Trim();
+
+        await using var conn = _factory.CreateConnection();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO Reminders (NoteId, Title, RemindAt, IsCompleted, NotifiedAt, CreatedAt)
+            VALUES ($noteId, $title, $remindAt, $completed, $notifiedAt, $created);
+            SELECT last_insert_rowid();
+            """;
+        cmd.Parameters.AddWithValue("$noteId", noteId);
+        cmd.Parameters.AddWithValue("$title", cleanTitle);
+        cmd.Parameters.AddWithValue("$remindAt", source.RemindAt.ToString("O"));
+        cmd.Parameters.AddWithValue("$completed", source.IsCompleted ? 1 : 0);
+        cmd.Parameters.AddWithValue("$notifiedAt", source.NotifiedAt.HasValue ? source.NotifiedAt.Value.ToString("O") : DBNull.Value);
+        cmd.Parameters.AddWithValue("$created", createdAt.ToString("O"));
+
+        var id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
+        return new Reminder
+        {
+            Id = id,
+            NoteId = noteId,
+            Title = cleanTitle,
+            RemindAt = source.RemindAt,
+            IsCompleted = source.IsCompleted,
+            NotifiedAt = source.NotifiedAt,
+            CreatedAt = createdAt
         };
     }
 

@@ -58,6 +58,9 @@ public class NoteRepository
                     cmd.Parameters.AddWithValue("$nbId", notebookId.Value);
                 }
                 break;
+            default:
+                whereClauses.Add("n.IsDeleted = 0 AND n.IsArchived = 0");
+                break;
         }
 
         if (!string.IsNullOrWhiteSpace(tagFilter))
@@ -100,6 +103,36 @@ public class NoteRepository
         return notes;
     }
 
+    internal static string BuildFtsQuery(string trimmed)
+    {
+        // Split on any non-word punctuation so inputs like "C# (parantez:test!)" match FTS5 tokens cleanly.
+        var tokens = new List<string>();
+        var current = new System.Text.StringBuilder();
+        foreach (char c in trimmed)
+        {
+            if (char.IsLetterOrDigit(c) || c == '_')
+            {
+                current.Append(c);
+            }
+            else if (current.Length > 0)
+            {
+                tokens.Add(current.ToString());
+                current.Clear();
+            }
+        }
+        if (current.Length > 0)
+        {
+            tokens.Add(current.ToString());
+        }
+
+        var ftsTerms = tokens
+            .Where(t => t.Any(char.IsLetterOrDigit))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(t => $"\"{t.Replace("\"", "\"\"")}\"*")
+            .ToList();
+        return ftsTerms.Count > 0 ? string.Join(" AND ", ftsTerms) : string.Empty;
+    }
+
     public async Task<List<Note>> SearchAsync(string query, int limit = 25)
     {
         if (string.IsNullOrWhiteSpace(query))
@@ -108,20 +141,72 @@ public class NoteRepository
         }
 
         var trimmed = query.Trim();
-        await using var conn = _factory.CreateConnection();
-        await using var cmd = conn.CreateCommand();
-
-        var ftsTerms = trimmed
-            .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(t => $"\"{t.Replace("\"", "\"\"")}\"*");
-        var ftsQuery = string.Join(" AND ", ftsTerms);
-
+        var ftsQuery = BuildFtsQuery(trimmed);
         var escapedLike = trimmed
             .Replace("\\", "\\\\")
             .Replace("%", "\\%")
             .Replace("_", "\\_");
+        var likePattern = $"%{escapedLike}%";
 
-        cmd.CommandText = """
+        await using var conn = _factory.CreateConnection();
+        List<Note> notes;
+
+        if (!string.IsNullOrWhiteSpace(ftsQuery))
+        {
+            try
+            {
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = """
+                    WITH fts_hits AS (
+                        SELECT rowid AS NoteId, bm25(NotesFts, 5.0, 1.0) AS RankScore
+                        FROM NotesFts
+                        WHERE NotesFts MATCH $fts
+                    )
+                    SELECT n.Id, n.NotebookId, nb.Name, nb.ColorHex,
+                           n.Title, n.Content, n.Excerpt, n.NoteType,
+                           n.IsPinned, n.IsFavorite, n.IsArchived, n.IsDeleted, n.DeletedAt,
+                           n.WordCount, n.CharCount, n.ReadingMinutes,
+                           n.ChecklistTotal, n.ChecklistCompleted,
+                           n.LastOpenedAt, n.CreatedAt, n.UpdatedAt,
+                           (SELECT COUNT(*) FROM Attachments a WHERE a.NoteId = n.Id) AS AttachmentCount,
+                           (SELECT MIN(r.RemindAt) FROM Reminders r WHERE r.NoteId = n.Id AND r.IsCompleted = 0) AS NextReminderAt
+                    FROM Notes n
+                    LEFT JOIN Notebooks nb ON nb.Id = n.NotebookId
+                    LEFT JOIN fts_hits fh ON fh.NoteId = n.Id
+                    WHERE n.IsDeleted = 0
+                      AND (
+                            fh.NoteId IS NOT NULL
+                            OR n.Title LIKE $like ESCAPE '\'
+                            OR n.Content LIKE $like ESCAPE '\'
+                            OR COALESCE(nb.Name, '') LIKE $like ESCAPE '\'
+                            OR EXISTS (
+                                SELECT 1 FROM NoteTags nt
+                                INNER JOIN Tags t ON t.Id = nt.TagId
+                                WHERE nt.NoteId = n.Id AND t.Name LIKE $like ESCAPE '\'
+                            )
+                          )
+                    ORDER BY CASE WHEN n.Title LIKE $like ESCAPE '\' THEN 0 ELSE 1 END,
+                             COALESCE(fh.RankScore, 1000000.0) ASC,
+                             n.IsPinned DESC,
+                             n.UpdatedAt DESC
+                    LIMIT $limit;
+                    """;
+                cmd.Parameters.AddWithValue("$fts", ftsQuery);
+                cmd.Parameters.AddWithValue("$like", likePattern);
+                cmd.Parameters.AddWithValue("$limit", limit);
+
+                notes = await ReadNotesAsync(cmd);
+                await HydrateTagsAsync(conn, notes);
+                return notes;
+            }
+            catch (SqliteException)
+            {
+                // Fall back cleanly to parameterized LIKE search if FTS query syntax cannot match
+            }
+        }
+
+        await using var likeCmd = conn.CreateCommand();
+        likeCmd.CommandText = """
             SELECT n.Id, n.NotebookId, nb.Name, nb.ColorHex,
                    n.Title, n.Content, n.Excerpt, n.NoteType,
                    n.IsPinned, n.IsFavorite, n.IsArchived, n.IsDeleted, n.DeletedAt,
@@ -134,8 +219,7 @@ public class NoteRepository
             LEFT JOIN Notebooks nb ON nb.Id = n.NotebookId
             WHERE n.IsDeleted = 0
               AND (
-                    n.Id IN (SELECT rowid FROM NotesFts WHERE NotesFts MATCH $fts)
-                    OR n.Title LIKE $like ESCAPE '\'
+                    n.Title LIKE $like ESCAPE '\'
                     OR n.Content LIKE $like ESCAPE '\'
                     OR COALESCE(nb.Name, '') LIKE $like ESCAPE '\'
                     OR EXISTS (
@@ -147,12 +231,10 @@ public class NoteRepository
             ORDER BY CASE WHEN n.Title LIKE $like ESCAPE '\' THEN 0 ELSE 1 END, n.IsPinned DESC, n.UpdatedAt DESC
             LIMIT $limit;
             """;
+        likeCmd.Parameters.AddWithValue("$like", likePattern);
+        likeCmd.Parameters.AddWithValue("$limit", limit);
 
-        cmd.Parameters.AddWithValue("$fts", string.IsNullOrWhiteSpace(ftsQuery) ? "\"\"" : ftsQuery);
-        cmd.Parameters.AddWithValue("$like", $"%{escapedLike}%");
-        cmd.Parameters.AddWithValue("$limit", limit);
-
-        var notes = await ReadNotesAsync(cmd);
+        notes = await ReadNotesAsync(likeCmd);
         await HydrateTagsAsync(conn, notes);
         return notes;
     }
@@ -234,6 +316,54 @@ public class NoteRepository
         await UpsertTodayActivityAsync(conn, tx, Math.Max(0, metrics.WordCount), 1);
         await tx.CommitAsync();
 
+        return (await GetByIdAsync(id))!;
+    }
+
+    public async Task<Note> ImportNoteAsync(Note source, long? mappedNotebookId)
+    {
+        var createdAt = source.CreatedAt == default ? DateTime.Now : source.CreatedAt;
+        var updatedAt = source.UpdatedAt == default ? createdAt : source.UpdatedAt;
+        var lastOpenedAt = source.LastOpenedAt;
+        var cleanTitle = string.IsNullOrWhiteSpace(source.Title) ? "Adsız Not" : source.Title.Trim();
+        var content = source.Content ?? string.Empty;
+        var metrics = MarkdownMetricsService.Analyze(content);
+
+        await using var conn = _factory.CreateConnection();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO Notes (
+                NotebookId, Title, Content, Excerpt, NoteType,
+                IsPinned, IsFavorite, IsArchived, IsDeleted,
+                WordCount, CharCount, ReadingMinutes,
+                ChecklistTotal, ChecklistCompleted,
+                LastOpenedAt, CreatedAt, UpdatedAt
+            ) VALUES (
+                $nbId, $title, $content, $excerpt, $type,
+                $pinned, $fav, $archived, 0,
+                $words, $chars, $readMin,
+                $chkTotal, $chkDone,
+                $opened, $created, $updated
+            );
+            SELECT last_insert_rowid();
+            """;
+        cmd.Parameters.AddWithValue("$nbId", (object?)mappedNotebookId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$title", cleanTitle);
+        cmd.Parameters.AddWithValue("$content", content);
+        cmd.Parameters.AddWithValue("$excerpt", metrics.Excerpt);
+        cmd.Parameters.AddWithValue("$type", metrics.NoteType);
+        cmd.Parameters.AddWithValue("$pinned", source.IsPinned && !source.IsArchived ? 1 : 0);
+        cmd.Parameters.AddWithValue("$fav", source.IsFavorite ? 1 : 0);
+        cmd.Parameters.AddWithValue("$archived", source.IsArchived ? 1 : 0);
+        cmd.Parameters.AddWithValue("$words", metrics.WordCount);
+        cmd.Parameters.AddWithValue("$chars", metrics.CharCount);
+        cmd.Parameters.AddWithValue("$readMin", metrics.ReadingMinutes);
+        cmd.Parameters.AddWithValue("$chkTotal", metrics.ChecklistTotal);
+        cmd.Parameters.AddWithValue("$chkDone", metrics.ChecklistCompleted);
+        cmd.Parameters.AddWithValue("$opened", lastOpenedAt.HasValue ? lastOpenedAt.Value.ToString("O") : DBNull.Value);
+        cmd.Parameters.AddWithValue("$created", createdAt.ToString("O"));
+        cmd.Parameters.AddWithValue("$updated", updatedAt.ToString("O"));
+
+        var id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
         return (await GetByIdAsync(id))!;
     }
 
@@ -433,12 +563,12 @@ public class NoteRepository
                 (SELECT COUNT(*) FROM Notes WHERE IsDeleted = 0 AND substr(CreatedAt, 1, 10) = $today) AS AddedToday,
                 (SELECT COUNT(*) FROM Notes WHERE IsDeleted = 0 AND IsArchived = 0 AND IsPinned = 1) AS PinnedCount,
                 (SELECT COUNT(*) FROM Notes WHERE IsDeleted = 0 AND IsArchived = 0 AND IsFavorite = 1) AS FavCount,
-                (SELECT COUNT(*) FROM Notes WHERE IsDeleted = 0 AND EXISTS (SELECT 1 FROM Reminders r WHERE r.NoteId = Notes.Id AND r.IsCompleted = 0)) AS ReminderNotesCount,
+                (SELECT COUNT(*) FROM Notes WHERE IsDeleted = 0 AND IsArchived = 0 AND EXISTS (SELECT 1 FROM Reminders r WHERE r.NoteId = Notes.Id AND r.IsCompleted = 0)) AS ReminderNotesCount,
                 (SELECT COUNT(*) FROM Notes WHERE IsDeleted = 1 OR IsArchived = 1) AS ArchiveTrashCount,
                 (SELECT COUNT(*) FROM Notes WHERE IsDeleted = 0 AND substr(UpdatedAt, 1, 10) >= $weekStart) AS UpdatedWeek,
                 (SELECT COALESCE(SUM(WordsWritten), 0) FROM WritingActivity WHERE ActivityDate >= $weekStart) AS WordsWeek,
-                (SELECT COUNT(*) FROM Reminders r INNER JOIN Notes n ON n.Id = r.NoteId AND n.IsDeleted = 0 WHERE r.IsCompleted = 0) AS UpcomingReminders,
-                (SELECT COUNT(*) FROM Reminders r INNER JOIN Notes n ON n.Id = r.NoteId AND n.IsDeleted = 0 WHERE r.IsCompleted = 0 AND substr(r.RemindAt, 1, 10) = $today) AS TodayReminders,
+                (SELECT COUNT(*) FROM Reminders r INNER JOIN Notes n ON n.Id = r.NoteId AND n.IsDeleted = 0 AND n.IsArchived = 0 WHERE r.IsCompleted = 0) AS UpcomingReminders,
+                (SELECT COUNT(*) FROM Reminders r INNER JOIN Notes n ON n.Id = r.NoteId AND n.IsDeleted = 0 AND n.IsArchived = 0 WHERE r.IsCompleted = 0 AND substr(r.RemindAt, 1, 10) = $today) AS TodayReminders,
                 (SELECT COALESCE(WordsWritten, 0) FROM WritingActivity WHERE ActivityDate = $today) AS TodayWords,
                 (SELECT COALESCE(NotesTouched, 0) FROM WritingActivity WHERE ActivityDate = $today) AS TodayNotes;
             """;

@@ -114,6 +114,75 @@ public class DatabaseAndRepositoryTests : IDisposable
         Assert.Contains(weekly, d => d.IsToday);
     }
 
+    [Fact]
+    public async Task TagUsageCount_ExcludesDeletedAndArchivedNotes()
+    {
+        var active = await _noteRepo.CreateAsync("Aktif Etiketli Not", "İçerik");
+        var archived = await _noteRepo.CreateAsync("Arşivli Etiketli Not", "İçerik");
+        var trashed = await _noteRepo.CreateAsync("Çöp Etiketli Not", "İçerik");
+
+        await _tagRepo.AddTagToNoteAsync(active.Id, "filtre-test");
+        await _tagRepo.AddTagToNoteAsync(archived.Id, "filtre-test");
+        await _tagRepo.AddTagToNoteAsync(trashed.Id, "filtre-test");
+
+        await _noteRepo.SetArchivedAsync(archived.Id, true);
+        await _noteRepo.SoftDeleteAsync(trashed.Id);
+
+        var tags = await _tagRepo.GetAllWithCountsAsync();
+        var tag = Assert.Single(tags, t => t.Name == "filtre-test");
+        Assert.Equal(1, tag.UsageCount);
+    }
+
+    [Fact]
+    public async Task ReminderCountsAndQueries_ExcludeArchivedNotesConsistently()
+    {
+        var archivedNote = await _noteRepo.CreateAsync("Arşivli Alarmlı Not", "İçerik");
+        await _reminderRepo.CreateAsync(archivedNote.Id, "Arşiv Alarmı", DateTime.Now.AddMinutes(-10));
+        await _noteRepo.SetArchivedAsync(archivedNote.Id, true);
+
+        var stats = await _noteRepo.GetDashboardStatsAsync();
+        var withReminders = await _noteRepo.QueryNotesAsync(NavigationFilter.WithReminders);
+        var upcoming = await _reminderRepo.GetUpcomingAsync(20);
+        var due = await _reminderRepo.GetDueUnnotifiedAsync();
+
+        Assert.Equal(withReminders.Count, stats.RemindersNotesCount);
+        Assert.DoesNotContain(upcoming, r => r.NoteId == archivedNote.Id);
+        Assert.DoesNotContain(due, r => r.NoteId == archivedNote.Id);
+    }
+
+    [Fact]
+    public async Task SearchAsync_HandlesPunctuationAndSpecialChars_AndRanksMatches()
+    {
+        var titleMatch = await _noteRepo.CreateAsync("C# Özel Arama Testi", "Genel not içeriği");
+        var bodyMatch = await _noteRepo.CreateAsync("Diğer Başlık", "Metin içinde C# ve (parantez:test!) geçiyor");
+
+        var specialResults = await _noteRepo.SearchAsync("C# (parantez:test!)");
+        Assert.Contains(specialResults, n => n.Id == bodyMatch.Id);
+
+        var punctOnly = await _noteRepo.SearchAsync("!!!");
+        Assert.Empty(punctOnly);
+
+        var ranked = await _noteRepo.SearchAsync("C#");
+        Assert.Equal(titleMatch.Id, ranked[0].Id);
+    }
+
+    [Fact]
+    public async Task QueryNotesAsync_CalendarFilter_DoesNotThrowSqlError()
+    {
+        var notes = await _noteRepo.QueryNotesAsync(NavigationFilter.Calendar);
+        Assert.Equal(6, notes.Count);
+    }
+
+    [Fact]
+    public void TagRepository_NormalizesTurkishCharacters_AndPicksDeterministicColor()
+    {
+        Assert.Equal("istanbul_ısparta", TagRepository.NormalizeTagName("  #İSTANBUL_ISPARTA "));
+        var c1 = TagRepository.PickColorForTag("istanbul_ısparta");
+        var c2 = TagRepository.PickColorForTag("istanbul_ısparta");
+        Assert.Equal(c1, c2);
+        Assert.StartsWith("#", c1);
+    }
+
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();

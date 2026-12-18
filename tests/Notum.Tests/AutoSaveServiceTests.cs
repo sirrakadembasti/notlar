@@ -154,4 +154,64 @@ public class AutoSaveServiceTests
         Assert.False(service.HasPending);
         Assert.Equal(AutoSaveState.Saved, service.State);
     }
+
+    [Fact]
+    public async Task ScheduleSave_WhileSaveInFlight_PreservesPendingStateAfterFirstSaveCompletes()
+    {
+        using var service = new AutoSaveService(delayMs: 80);
+        var saveEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allowFirstFinish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int secondSaved = 0;
+
+        service.ScheduleSave(async () =>
+        {
+            saveEntered.TrySetResult();
+            await allowFirstFinish.Task;
+        });
+
+        await saveEntered.Task;
+
+        // Increase delay for second edit so it stays Pending after the first write completes
+        service.UpdateDelay(600);
+        service.ScheduleSave(() =>
+        {
+            Interlocked.Increment(ref secondSaved);
+            return Task.CompletedTask;
+        });
+        Assert.Equal(AutoSaveState.Pending, service.State);
+
+        allowFirstFinish.TrySetResult();
+        await Task.Delay(60);
+
+        // First write completing must NOT clobber Pending state of the newer edit
+        Assert.True(service.HasPending);
+        Assert.Equal(AutoSaveState.Pending, service.State);
+
+        await service.FlushAsync();
+        Assert.Equal(1, secondSaved);
+        Assert.Equal(AutoSaveState.Saved, service.State);
+    }
+
+    [Fact]
+    public async Task Dispose_WhileSaveInFlight_CompletesWithoutObjectDisposedException()
+    {
+        var service = new AutoSaveService(delayMs: 50);
+        var saveEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allowFinish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool finished = false;
+
+        service.ScheduleSave(async () =>
+        {
+            saveEntered.TrySetResult();
+            await allowFinish.Task;
+            finished = true;
+        });
+
+        await saveEntered.Task;
+        service.Dispose();
+        allowFinish.TrySetResult();
+        await Task.Delay(80);
+
+        Assert.True(finished);
+    }
 }

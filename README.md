@@ -9,9 +9,9 @@
 - **Klasör ve Etiket Yönetimi:** Renkli klasörler, sabitlenenler, favoriler, arşiv / çöp kutusu görünümleri (çöp kutusunda tam salt-okunur koruma, kalıcı silme/boşaltma işlemlerinde onay diyaloğu) ve sol panelden tek tıkla etiket filtreleme.
 - **Takvim & Ajanda + Otomatik Hatırlatıcılar:** Aylık takvim üzerinden not ve hatırlatıcıları inceleme, ileri tarihli bir günde `+ Yeni Not` tıklandığında otomatik hatırlatıcı oluşturup **Hatırlatıcılı Notlar** moduna geçme ve geçmiş tarih/saat doğrulamalı görsel tarih/saat seçici ile zamanlı alarm ekleme.
 - **Zengin Editör & Dosya Eki Sınırı:** Başlık, kalın/italik, kod bloğu, alıntı (`Ctrl + Z` geri alma geçmişini koruyan araç çubuğu), kaydırılabilir etkileşimli kontrol listeleri (checklist) ve varsayılan **3 MB** dosya boyutu limitine sahip ekleme desteği (limit **Ayarlar** içinden değiştirilebilir).
-- **Anlık Arama (`Ctrl + K`):** SQLite FTS5 destekli komut paleti ile tüm not başlık ve içeriklerinde hızlı arama.
+- **Anlık Arama (`Ctrl + K`):** Noktalama ve özel karakterlere karşı güvenli, `bm25` alaka sıralamalı SQLite FTS5 + `LIKE` fallback destekli komut paleti ile tüm not başlık ve içeriklerinde hızlı arama.
 - **8 Yerleşik Canlı Tema & Gelişmiş Ayarlar:** `DynamicResource` ve WCAG AA kontrast uyumlu **Gece Modu**, **Gündüz Modu**, **Sıcak Kağıt**, **Zümrüt Orman**, **Nord**, **Catppuccin Mocha**, **Kızıl Gece** ve **Saf Minimal** temaları; yerleşik tema koruma/kopyalama, Hex renk doğrulama, özel tema CRUD, canlı önizleme, yazı tipi/boyutu, otomatik kayıt, dosya eki boyutu limiti, klasör CRUD ve etiket CRUD yönetimi.
-- **Yedekleme & Dışa Aktarım:** Notları veya tüm arşivi **Markdown**, **PDF** ve **JSON** formatında dışa aktarma ve JSON yedekten geri yükleme.
+- **Yedekleme & Dışa Aktarım:** Notları veya tüm arşivi **Markdown** (YAML kaçışlı), arka plan iş parçacığında üretilen **PDF** ve **JSON** formatında dışa aktarma; hatırlatıcı, özel tema, arşiv durumu ve orijinal tarihleri koruyup mükerrer kaydı önleyen JSON yedekten geri yükleme.
 
 ## Klavye Kısayolları
 
@@ -43,7 +43,7 @@ dotnet test
 
 - `Notum.csproj` — Ana dizinden `dotnet build`, `dotnet run` ve `dotnet test` komutlarını yönlendiren kök proje dosyası.
 - `src/Notum.App/` — .NET 9 WPF masaüstü uygulaması (ViewModel, View, `ThemeService`, SQLite veri katmanı ve servisler).
-- `tests/Notum.Tests/` — 51 adet xUnit birim, WCAG AA kontrast ve STA WPF arayüz doğrulama testi.
+- `tests/Notum.Tests/` — 61 adet xUnit birim, WCAG AA kontrast ve STA WPF arayüz doğrulama testi.
 
 ## Veri Saklama
 

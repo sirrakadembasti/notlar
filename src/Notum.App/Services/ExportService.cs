@@ -13,10 +13,11 @@ namespace Notum.App.Services;
 public class NotumBackupDto
 {
     public DateTime ExportedAt { get; set; } = DateTime.Now;
-    public string AppVersion { get; set; } = "1.0";
+    public string AppVersion { get; set; } = "2.0";
     public List<Notebook> Notebooks { get; set; } = [];
     public List<Note> Notes { get; set; } = [];
     public List<Reminder> Reminders { get; set; } = [];
+    public List<AppTheme> CustomThemes { get; set; } = [];
     public Dictionary<string, string> Settings { get; set; } = [];
 }
 
@@ -28,11 +29,22 @@ public class ExportService
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
+    private static readonly HashSet<string> RestorableSettingKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "EditorFontSize",
+        "EditorFontFamily",
+        "AutoSaveDelayMs",
+        "MaxAttachmentSizeMb",
+        "DefaultViewMode",
+        "DefaultSortOption"
+    };
+
     private readonly NoteRepository _noteRepo;
     private readonly NotebookRepository _notebookRepo;
     private readonly TagRepository _tagRepo;
     private readonly ReminderRepository _reminderRepo;
     private readonly SettingsRepository _settingsRepo;
+    private readonly ThemeRepository? _themeRepo;
 
     static ExportService()
     {
@@ -44,14 +56,19 @@ public class ExportService
         NotebookRepository notebookRepo,
         TagRepository tagRepo,
         ReminderRepository reminderRepo,
-        SettingsRepository settingsRepo)
+        SettingsRepository settingsRepo,
+        ThemeRepository? themeRepo = null)
     {
         _noteRepo = noteRepo;
         _notebookRepo = notebookRepo;
         _tagRepo = tagRepo;
         _reminderRepo = reminderRepo;
         _settingsRepo = settingsRepo;
+        _themeRepo = themeRepo;
     }
+
+    private static string EscapeYaml(string value) =>
+        value.Replace("\\", "\\\\").Replace("\"", "\\\"");
 
     public async Task ExportMarkdownAsync(string filePath, Note? singleNote = null)
     {
@@ -71,10 +88,10 @@ public class ExportService
             }
 
             sb.AppendLine("---");
-            sb.AppendLine($"title: \"{note.Title.Replace("\"", "\\\"")}\"");
+            sb.AppendLine($"title: \"{EscapeYaml(note.Title)}\"");
             if (!string.IsNullOrWhiteSpace(note.NotebookName))
             {
-                sb.AppendLine($"notebook: \"{note.NotebookName}\"");
+                sb.AppendLine($"notebook: \"{EscapeYaml(note.NotebookName)}\"");
             }
             if (note.Tags.Count > 0)
             {
@@ -94,14 +111,37 @@ public class ExportService
 
     public async Task ExportJsonAsync(string filePath, Note? singleNote = null)
     {
-        var backup = new NotumBackupDto
+        NotumBackupDto backup;
+        if (singleNote is not null)
         {
-            ExportedAt = DateTime.Now,
-            Notebooks = await _notebookRepo.GetAllWithCountsAsync(),
-            Notes = singleNote is not null ? [singleNote] : await _noteRepo.GetAllForExportAsync(),
-            Reminders = await _reminderRepo.GetUpcomingAsync(500),
-            Settings = await _settingsRepo.GetAllAsync()
-        };
+            var notebooks = singleNote.NotebookId.HasValue
+                ? (await _notebookRepo.GetAllWithCountsAsync()).Where(n => n.Id == singleNote.NotebookId.Value).ToList()
+                : [];
+            backup = new NotumBackupDto
+            {
+                ExportedAt = DateTime.Now,
+                Notebooks = notebooks,
+                Notes = [singleNote],
+                Reminders = await _reminderRepo.GetByNoteIdAsync(singleNote.Id),
+                CustomThemes = [],
+                Settings = []
+            };
+        }
+        else
+        {
+            var customThemes = _themeRepo is not null
+                ? (await _themeRepo.GetAllAsync()).Where(t => !t.IsBuiltIn).ToList()
+                : [];
+            backup = new NotumBackupDto
+            {
+                ExportedAt = DateTime.Now,
+                Notebooks = await _notebookRepo.GetAllWithCountsAsync(),
+                Notes = await _noteRepo.GetAllForExportAsync(),
+                Reminders = await _reminderRepo.GetAllForExportAsync(),
+                CustomThemes = customThemes,
+                Settings = await _settingsRepo.GetAllAsync()
+            };
+        }
 
         var json = JsonSerializer.Serialize(backup, JsonOptions);
         await File.WriteAllTextAsync(filePath, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
@@ -125,16 +165,21 @@ public class ExportService
         var notebookIdMap = new Dictionary<long, long>();
         foreach (var nb in backup.Notebooks)
         {
-            var match = existingNotebooks.FirstOrDefault(x => x.Name.Equals(nb.Name, StringComparison.OrdinalIgnoreCase));
+            if (string.IsNullOrWhiteSpace(nb.Name)) continue;
+            var match = existingNotebooks.FirstOrDefault(x => x.Name.Equals(nb.Name.Trim(), StringComparison.OrdinalIgnoreCase));
             if (match is null)
             {
-                match = await _notebookRepo.CreateAsync(nb.Name, nb.ColorHex);
+                var color = ThemeService.TryNormalizeHexColor(nb.ColorHex, out var norm) ? norm : "#3B82F6";
+                match = await _notebookRepo.CreateAsync(nb.Name, color);
                 existingNotebooks.Add(match);
             }
             notebookIdMap[nb.Id] = match.Id;
         }
 
+        var existingNotes = await _noteRepo.GetAllForExportAsync();
+        var noteIdMap = new Dictionary<long, long>();
         int importedCount = 0;
+
         foreach (var note in backup.Notes)
         {
             long? mappedNbId = null;
@@ -142,12 +187,97 @@ public class ExportService
             {
                 mappedNbId = newId;
             }
-            var created = await _noteRepo.CreateAsync(note.Title, note.Content, mappedNbId, note.IsPinned, note.IsFavorite);
+
+            var cleanTitle = string.IsNullOrWhiteSpace(note.Title) ? "Adsız Not" : note.Title.Trim();
+            var noteContent = note.Content ?? string.Empty;
+            var duplicate = existingNotes.FirstOrDefault(x =>
+                string.Equals(x.Title, cleanTitle, StringComparison.Ordinal)
+                && string.Equals(x.Content, noteContent, StringComparison.Ordinal)
+                && x.IsArchived == note.IsArchived
+                && Math.Abs((x.CreatedAt - note.CreatedAt).TotalSeconds) <= 2.0);
+
+            if (duplicate is not null)
+            {
+                noteIdMap[note.Id] = duplicate.Id;
+                continue;
+            }
+
+            var created = await _noteRepo.ImportNoteAsync(note, mappedNbId);
             if (note.Tags.Count > 0)
             {
                 await _tagRepo.SetNoteTagsAsync(created.Id, note.Tags.Select(t => t.Name));
             }
+            existingNotes.Add(created);
+            noteIdMap[note.Id] = created.Id;
             importedCount++;
+        }
+
+        foreach (var reminder in backup.Reminders)
+        {
+            if (!noteIdMap.TryGetValue(reminder.NoteId, out var targetNoteId))
+            {
+                continue;
+            }
+            var existingReminders = await _reminderRepo.GetByNoteIdAsync(targetNoteId);
+            bool exists = existingReminders.Any(r =>
+                string.Equals(r.Title, reminder.Title?.Trim(), StringComparison.Ordinal)
+                && Math.Abs((r.RemindAt - reminder.RemindAt).TotalSeconds) <= 2.0);
+            if (!exists)
+            {
+                await _reminderRepo.ImportReminderAsync(targetNoteId, reminder);
+            }
+        }
+
+        var themeIdMap = new Dictionary<long, long>();
+        if (_themeRepo is not null && backup.CustomThemes.Count > 0)
+        {
+            var existingThemes = await _themeRepo.GetAllAsync();
+            foreach (var theme in backup.CustomThemes)
+            {
+                if (theme.IsBuiltIn || string.IsNullOrWhiteSpace(theme.Name)) continue;
+                var match = existingThemes.FirstOrDefault(t => t.Name.Equals(theme.Name.Trim(), StringComparison.OrdinalIgnoreCase));
+                if (match is not null)
+                {
+                    themeIdMap[theme.Id] = match.Id;
+                    continue;
+                }
+
+                var sanitized = new AppTheme
+                {
+                    Name = theme.Name.Trim(),
+                    BgPrimaryHex = ThemeService.TryNormalizeHexColor(theme.BgPrimaryHex, out var c1) ? c1 : "#0B101D",
+                    BgPanelHex = ThemeService.TryNormalizeHexColor(theme.BgPanelHex, out var c2) ? c2 : "#0E1525",
+                    BgSurfaceHex = ThemeService.TryNormalizeHexColor(theme.BgSurfaceHex, out var c3) ? c3 : "#131A2A",
+                    AccentPrimaryHex = ThemeService.TryNormalizeHexColor(theme.AccentPrimaryHex, out var c4) ? c4 : "#4F7BFF",
+                    AccentSecondaryHex = ThemeService.TryNormalizeHexColor(theme.AccentSecondaryHex, out var c5) ? c5 : "#9353FF",
+                    TextPrimaryHex = ThemeService.TryNormalizeHexColor(theme.TextPrimaryHex, out var c6) ? c6 : "#F8FAFC",
+                    TextSecondaryHex = ThemeService.TryNormalizeHexColor(theme.TextSecondaryHex, out var c7) ? c7 : "#94A3B8",
+                    IsLightTheme = theme.IsLightTheme
+                };
+                var createdTheme = await _themeRepo.CreateAsync(sanitized);
+                existingThemes.Add(createdTheme);
+                themeIdMap[theme.Id] = createdTheme.Id;
+            }
+        }
+
+        foreach (var kv in backup.Settings)
+        {
+            if (RestorableSettingKeys.Contains(kv.Key))
+            {
+                await _settingsRepo.SetAsync(kv.Key, kv.Value);
+            }
+            else if (kv.Key.Equals("ActiveThemeId", StringComparison.OrdinalIgnoreCase)
+                     && long.TryParse(kv.Value, out var oldThemeId))
+            {
+                if (themeIdMap.TryGetValue(oldThemeId, out var mappedThemeId))
+                {
+                    await _settingsRepo.SetAsync("ActiveThemeId", mappedThemeId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                }
+                else if (_themeRepo is not null && await _themeRepo.GetByIdAsync(oldThemeId) is not null)
+                {
+                    await _settingsRepo.SetAsync("ActiveThemeId", kv.Value);
+                }
+            }
         }
 
         return importedCount;
@@ -159,67 +289,70 @@ public class ExportService
             ? [singleNote]
             : await _noteRepo.GetAllForExportAsync();
 
-        Document.Create(container =>
+        await Task.Run(() =>
         {
-            container.Page(page =>
+            Document.Create(container =>
             {
-                page.Size(PageSizes.A4);
-                page.Margin(36);
-                page.PageColor(Colors.White);
-                page.DefaultTextStyle(x => x.FontFamily("Segoe UI").FontSize(10.5f).FontColor("#1E293B"));
-
-                page.Header().PaddingBottom(10).BorderBottom(1).BorderColor("#CBD5E1").Row(row =>
+                container.Page(page =>
                 {
-                    row.RelativeItem().Column(col =>
-                    {
-                        col.Item().Text("Notum").Bold().FontSize(15).FontColor("#1D4ED8");
-                        col.Item().Text("Yaz. Düzenle. Hatırla.").FontSize(8.5f).FontColor("#64748B");
-                    });
-                    row.ConstantItem(180).AlignRight().Text($"Dışa Aktarım: {DateTime.Now:dd.MM.yyyy HH:mm}")
-                        .FontSize(8.5f).FontColor("#64748B");
-                });
+                    page.Size(PageSizes.A4);
+                    page.Margin(36);
+                    page.PageColor(Colors.White);
+                    page.DefaultTextStyle(x => x.FontFamily("Segoe UI").FontSize(10.5f).FontColor("#1E293B"));
 
-                page.Content().PaddingVertical(14).Column(col =>
-                {
-                    col.Spacing(14);
-                    for (int i = 0; i < notes.Count; i++)
+                    page.Header().PaddingBottom(10).BorderBottom(1).BorderColor("#CBD5E1").Row(row =>
                     {
-                        var note = notes[i];
-                        col.Item().Border(1).BorderColor("#E2E8F0").Background("#F8FAFC").Padding(14).Column(card =>
+                        row.RelativeItem().Column(col =>
                         {
-                            card.Spacing(6);
-                            card.Item().Text(note.Title).Bold().FontSize(14).FontColor("#0F172A");
-
-                            var metaParts = new List<string>();
-                            if (!string.IsNullOrWhiteSpace(note.NotebookName))
-                            {
-                                metaParts.Add($"Klasör: {note.NotebookName}");
-                            }
-                            metaParts.Add($"Güncelleme: {note.UpdatedAt:dd.MM.yyyy HH:mm}");
-                            metaParts.Add($"{note.WordCount} kelime • {note.ReadingTimeLabel}");
-                            if (note.Tags.Count > 0)
-                            {
-                                metaParts.Add(string.Join(" ", note.Tags.Select(t => t.DisplayName)));
-                            }
-                            card.Item().Text(string.Join("  |  ", metaParts)).FontSize(8.5f).FontColor("#64748B");
-
-                            card.Item().PaddingTop(4).LineHorizontal(0.5f).LineColor("#E2E8F0");
-
-                            var formattedBody = FormatBodyForPdf(note.Content);
-                            card.Item().PaddingTop(4).Text(formattedBody).LineHeight(1.4f);
+                            col.Item().Text("Notum").Bold().FontSize(15).FontColor("#1D4ED8");
+                            col.Item().Text("Yaz. Düzenle. Hatırla.").FontSize(8.5f).FontColor("#64748B");
                         });
-                    }
-                });
+                        row.ConstantItem(180).AlignRight().Text($"Dışa Aktarım: {DateTime.Now:dd.MM.yyyy HH:mm}")
+                            .FontSize(8.5f).FontColor("#64748B");
+                    });
 
-                page.Footer().AlignCenter().Text(x =>
-                {
-                    x.Span("Sayfa ").FontSize(8.5f).FontColor("#64748B");
-                    x.CurrentPageNumber().FontSize(8.5f).FontColor("#64748B");
-                    x.Span(" / ").FontSize(8.5f).FontColor("#64748B");
-                    x.TotalPages().FontSize(8.5f).FontColor("#64748B");
+                    page.Content().PaddingVertical(14).Column(col =>
+                    {
+                        col.Spacing(14);
+                        for (int i = 0; i < notes.Count; i++)
+                        {
+                            var note = notes[i];
+                            col.Item().Border(1).BorderColor("#E2E8F0").Background("#F8FAFC").Padding(14).Column(card =>
+                            {
+                                card.Spacing(6);
+                                card.Item().Text(note.Title).Bold().FontSize(14).FontColor("#0F172A");
+
+                                var metaParts = new List<string>();
+                                if (!string.IsNullOrWhiteSpace(note.NotebookName))
+                                {
+                                    metaParts.Add($"Klasör: {note.NotebookName}");
+                                }
+                                metaParts.Add($"Güncelleme: {note.UpdatedAt:dd.MM.yyyy HH:mm}");
+                                metaParts.Add($"{note.WordCount} kelime • {note.ReadingTimeLabel}");
+                                if (note.Tags.Count > 0)
+                                {
+                                    metaParts.Add(string.Join(" ", note.Tags.Select(t => t.DisplayName)));
+                                }
+                                card.Item().Text(string.Join("  |  ", metaParts)).FontSize(8.5f).FontColor("#64748B");
+
+                                card.Item().PaddingTop(4).LineHorizontal(0.5f).LineColor("#E2E8F0");
+
+                                var formattedBody = FormatBodyForPdf(note.Content);
+                                card.Item().PaddingTop(4).Text(formattedBody).LineHeight(1.4f);
+                            });
+                        }
+                    });
+
+                    page.Footer().AlignCenter().Text(x =>
+                    {
+                        x.Span("Sayfa ").FontSize(8.5f).FontColor("#64748B");
+                        x.CurrentPageNumber().FontSize(8.5f).FontColor("#64748B");
+                        x.Span(" / ").FontSize(8.5f).FontColor("#64748B");
+                        x.TotalPages().FontSize(8.5f).FontColor("#64748B");
+                    });
                 });
-            });
-        }).GeneratePdf(filePath);
+            }).GeneratePdf(filePath);
+        });
     }
 
     private static string FormatBodyForPdf(string content)

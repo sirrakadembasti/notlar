@@ -43,7 +43,7 @@ public partial class App : Application
 
         _autoSaveService = new AutoSaveService(10_000);
         var attachmentService = new AttachmentService(factory, attachmentRepo);
-        var exportService = new ExportService(noteRepo, notebookRepo, tagRepo, reminderRepo, settingsRepo);
+        var exportService = new ExportService(noteRepo, notebookRepo, tagRepo, reminderRepo, settingsRepo, themeRepo);
 
         var mainVm = new MainViewModel(
             noteRepo,

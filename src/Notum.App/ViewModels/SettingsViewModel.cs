@@ -560,7 +560,7 @@ public partial class SettingsViewModel : ObservableObject
                 var updatedId = EditingTagId;
                 await RefreshTagsAsync();
                 SelectedTag = Tags.FirstOrDefault(t => t.Id == updatedId);
-                SetSuccess($"#{clean.ToLowerInvariant()} etiketi güncellendi.");
+                SetSuccess($"#{TagRepository.NormalizeTagName(clean)} etiketi güncellendi.");
             }
             await _onAppDataChanged();
         }

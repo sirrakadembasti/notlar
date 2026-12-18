@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Data.Sqlite;
 using Notum.App.Models;
 
@@ -5,6 +6,7 @@ namespace Notum.App.Data;
 
 public class TagRepository
 {
+    private static readonly CultureInfo TrCulture = new("tr-TR");
     private static readonly string[] Palette =
     [
         "#60A5FA", "#A78BFA", "#34D399", "#FBBF24", "#F472B6", "#38BDF8", "#FB923C"
@@ -17,15 +19,32 @@ public class TagRepository
         _factory = factory;
     }
 
+    public static string NormalizeTagName(string rawName) =>
+        rawName.Trim().TrimStart('#').ToLower(TrCulture);
+
+    internal static string PickColorForTag(string cleanName)
+    {
+        unchecked
+        {
+            uint hash = 2166136261u;
+            foreach (char c in cleanName)
+            {
+                hash ^= c;
+                hash *= 16777619u;
+            }
+            return Palette[(int)(hash % (uint)Palette.Length)];
+        }
+    }
+
     public async Task<List<Tag>> GetAllWithCountsAsync()
     {
         await using var conn = _factory.CreateConnection();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            SELECT t.Id, t.Name, t.ColorHex, t.CreatedAt, COUNT(nt.NoteId) AS UsageCount
+            SELECT t.Id, t.Name, t.ColorHex, t.CreatedAt, COUNT(n.Id) AS UsageCount
             FROM Tags t
             LEFT JOIN NoteTags nt ON nt.TagId = t.Id
-            LEFT JOIN Notes n ON n.Id = nt.NoteId AND n.IsDeleted = 0
+            LEFT JOIN Notes n ON n.Id = nt.NoteId AND n.IsDeleted = 0 AND n.IsArchived = 0
             GROUP BY t.Id, t.Name, t.ColorHex, t.CreatedAt
             ORDER BY UsageCount DESC, t.Name COLLATE NOCASE ASC;
             """;
@@ -81,7 +100,7 @@ public class TagRepository
 
     public async Task<List<Tag>> AddTagToNoteAsync(long noteId, string rawTagName)
     {
-        var clean = rawTagName.Trim().TrimStart('#').ToLowerInvariant();
+        var clean = NormalizeTagName(rawTagName);
         if (string.IsNullOrWhiteSpace(clean))
         {
             return await GetByNoteIdAsync(noteId);
@@ -124,14 +143,9 @@ public class TagRepository
             await del.ExecuteNonQueryAsync();
         }
 
-        foreach (var raw in tagNames.Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (var raw in tagNames.Select(NormalizeTagName).Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            var clean = raw.Trim().TrimStart('#').ToLowerInvariant();
-            if (string.IsNullOrWhiteSpace(clean))
-            {
-                continue;
-            }
-            var tagId = await EnsureTagAsync(conn, clean, tx);
+            var tagId = await EnsureTagAsync(conn, raw, tx);
             await using var ins = conn.CreateCommand();
             ins.Transaction = tx;
             ins.CommandText = "INSERT OR IGNORE INTO NoteTags (NoteId, TagId) VALUES ($n, $t);";
@@ -145,7 +159,7 @@ public class TagRepository
 
     public async Task<Tag> CreateAsync(string rawName, string colorHex)
     {
-        var clean = rawName.Trim().TrimStart('#').ToLowerInvariant();
+        var clean = NormalizeTagName(rawName);
         if (string.IsNullOrWhiteSpace(clean))
         {
             throw new ArgumentException("Etiket adı boş olamaz.", nameof(rawName));
@@ -176,7 +190,7 @@ public class TagRepository
 
     public async Task UpdateAsync(long id, string rawName, string colorHex)
     {
-        var clean = rawName.Trim().TrimStart('#').ToLowerInvariant();
+        var clean = NormalizeTagName(rawName);
         if (string.IsNullOrWhiteSpace(clean))
         {
             throw new ArgumentException("Etiket adı boş olamaz.", nameof(rawName));
@@ -214,7 +228,7 @@ public class TagRepository
             }
         }
 
-        var color = Palette[Math.Abs(cleanName.GetHashCode()) % Palette.Length];
+        var color = PickColorForTag(cleanName);
         await using var create = conn.CreateCommand();
         create.Transaction = tx;
         create.CommandText = """
