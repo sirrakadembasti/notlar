@@ -52,7 +52,16 @@ public sealed class AppCompositionRoot : IDisposable
 
         IAutoSaveService autoSaveService = new AutoSaveService(10_000);
         IAttachmentService attachmentService = new AttachmentService(factory, attachmentRepo);
-        IExportService exportService = new ExportService(noteRepo, notebookRepo, tagRepo, reminderRepo, settingsRepo, themeRepo);
+        IExportService exportService = new ExportService(
+            noteRepo,
+            notebookRepo,
+            tagRepo,
+            reminderRepo,
+            settingsRepo,
+            themeRepo,
+            attachmentRepo,
+            templateRepo,
+            factory);
         IBackupService backupService = new BackupService(factory, exportService, settingsRepo);
         IMarkdownImportService markdownImportService = new MarkdownImportService(noteRepo, notebookRepo, tagRepo);
         IDispatcherService effectiveDispatcher = dispatcher ?? new WpfDispatcherService();

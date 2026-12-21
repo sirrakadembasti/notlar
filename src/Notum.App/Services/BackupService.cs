@@ -59,9 +59,19 @@ public class BackupService : IBackupService
                 sourceConn.BackupDatabase(destConn);
             }
 
-            // 2. Full portable JSON export
+            // 2. Full portable JSON export (includes attachments & custom templates metadata)
             var jsonPath = Path.Combine(staging, "backup.json");
-            await _exportService.ExportJsonAsync(jsonPath);
+            if (_exportService is ExportService concreteExport)
+            {
+                await concreteExport.ExportJsonForBackupAsync(
+                    jsonPath,
+                    new AttachmentRepository(_factory),
+                    new TemplateRepository(_factory));
+            }
+            else
+            {
+                await _exportService.ExportJsonAsync(jsonPath);
+            }
 
             // 3. Manifest metadata
             var manifest = JsonSerializer.Serialize(new
@@ -98,6 +108,90 @@ public class BackupService : IBackupService
         }
     }
 
+    internal static void ExtractZipSafely(
+        string zipPath,
+        string destinationDir,
+        long maxTotalUncompressedBytes = 250L * 1024 * 1024,
+        int maxEntryCount = 10_000,
+        double maxCompressionRatio = 100.0)
+    {
+        var destRoot = Path.GetFullPath(destinationDir);
+        var destRootWithSep = Path.TrimEndingDirectorySeparator(destRoot) + Path.DirectorySeparatorChar;
+
+        using var archive = ZipFile.OpenRead(zipPath);
+        if (archive.Entries.Count > maxEntryCount)
+        {
+            throw new InvalidDataException($"ZIP arşivi izin verilen maksimum dosya sayısını ({maxEntryCount}) aşıyor.");
+        }
+
+        long totalBytes = 0;
+        var buffer = new byte[81920];
+
+        foreach (var entry in archive.Entries)
+        {
+            var rawName = entry.FullName;
+            if (string.IsNullOrEmpty(rawName) || rawName.Contains('\0'))
+            {
+                throw new InvalidDataException("ZIP arşivinde geçersiz dosya adı tespit edildi.");
+            }
+
+            if (string.IsNullOrEmpty(entry.Name)
+                && (rawName.EndsWith('/') || rawName.EndsWith('\\')))
+            {
+                continue;
+            }
+
+            var normalized = rawName.Replace('\\', '/');
+            if (normalized.StartsWith('/') || Path.IsPathRooted(rawName))
+            {
+                throw new InvalidDataException($"ZIP arşivinde mutlak yol engellendi: {rawName}");
+            }
+
+            var segments = normalized.Split('/');
+            if (segments.Any(s => s == ".."))
+            {
+                throw new InvalidDataException($"ZIP arşivinde dizin kaçışı (Zip Slip) engellendi: {rawName}");
+            }
+
+            var targetPath = Path.GetFullPath(Path.Combine(destRoot, rawName.Replace('/', Path.DirectorySeparatorChar)));
+            if (!targetPath.StartsWith(destRootWithSep, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException($"ZIP arşivinde güvensiz hedef yol (Zip Slip) engellendi: {rawName}");
+            }
+
+            var targetDir = Path.GetDirectoryName(targetPath);
+            if (!string.IsNullOrWhiteSpace(targetDir))
+            {
+                Directory.CreateDirectory(targetDir);
+            }
+
+            long entryActualBytes = 0;
+            using (var srcStream = entry.Open())
+            using (var dstStream = new FileStream(targetPath, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                int read;
+                while ((read = srcStream.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    entryActualBytes += read;
+                    totalBytes += read;
+                    if (totalBytes > maxTotalUncompressedBytes)
+                    {
+                        throw new InvalidDataException("ZIP arşivi izin verilen maksimum açılmış boyut limitini aşıyor (Zip Bomb koruması).");
+                    }
+
+                    if (entryActualBytes > 1024 * 1024
+                        && entry.CompressedLength > 0
+                        && (double)entryActualBytes / entry.CompressedLength > maxCompressionRatio)
+                    {
+                        throw new InvalidDataException($"ZIP arşivinde aşırı sıkıştırma oranı tespit edildi (Zip Bomb koruması): {rawName}");
+                    }
+
+                    dstStream.Write(buffer, 0, read);
+                }
+            }
+        }
+    }
+
     public async Task<int> RestoreFromZipBackupAsync(string zipPath)
     {
         if (!File.Exists(zipPath))
@@ -110,23 +204,7 @@ public class BackupService : IBackupService
 
         try
         {
-            ZipFile.ExtractToDirectory(zipPath, staging, overwriteFiles: true);
-
-            var attSource = Path.Combine(staging, "Attachments");
-            if (Directory.Exists(attSource))
-            {
-                Directory.CreateDirectory(_factory.AttachmentsRoot);
-                var attRootFull = Path.GetFullPath(_factory.AttachmentsRoot);
-                foreach (var file in Directory.GetFiles(attSource, "*", SearchOption.AllDirectories))
-                {
-                    var rel = Path.GetRelativePath(attSource, file);
-                    var dest = Path.GetFullPath(Path.Combine(attRootFull, rel));
-                    if (!dest.StartsWith(attRootFull, StringComparison.OrdinalIgnoreCase)) continue;
-                    var destDir = Path.GetDirectoryName(dest);
-                    if (!string.IsNullOrWhiteSpace(destDir)) Directory.CreateDirectory(destDir);
-                    File.Copy(file, dest, overwrite: true);
-                }
-            }
+            ExtractZipSafely(zipPath, staging);
 
             var jsonPath = Path.Combine(staging, "backup.json");
             if (!File.Exists(jsonPath))
@@ -134,11 +212,52 @@ public class BackupService : IBackupService
                 throw new InvalidOperationException("ZIP yedeği içinde backup.json bulunamadı.");
             }
 
+            var attSource = Path.Combine(staging, "Attachments");
+            if (_exportService is ExportService concreteExport)
+            {
+                int imported = await concreteExport.ImportJsonBackupAsync(
+                    jsonPath,
+                    attSource,
+                    _factory,
+                    new AttachmentRepository(_factory),
+                    new TemplateRepository(_factory));
+
+                // Legacy fallback: if backup.json has no Attachment metadata, safely copy raw Attachments/ with strict separator check.
+                var jsonText = await File.ReadAllTextAsync(jsonPath);
+                var dto = JsonSerializer.Deserialize<NotumBackupDto>(jsonText);
+                if ((dto?.Attachments is null || dto.Attachments.Count == 0) && Directory.Exists(attSource))
+                {
+                    CopyLegacyAttachmentsSafely(attSource, _factory.AttachmentsRoot);
+                }
+
+                return imported;
+            }
+
+            if (Directory.Exists(attSource))
+            {
+                CopyLegacyAttachmentsSafely(attSource, _factory.AttachmentsRoot);
+            }
             return await _exportService.ImportJsonBackupAsync(jsonPath);
         }
         finally
         {
             try { if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true); } catch { }
+        }
+    }
+
+    private static void CopyLegacyAttachmentsSafely(string attSource, string attachmentsRoot)
+    {
+        Directory.CreateDirectory(attachmentsRoot);
+        var attRootFull = Path.GetFullPath(attachmentsRoot);
+        var attRootWithSep = Path.TrimEndingDirectorySeparator(attRootFull) + Path.DirectorySeparatorChar;
+        foreach (var file in Directory.GetFiles(attSource, "*", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(attSource, file);
+            var dest = Path.GetFullPath(Path.Combine(attRootFull, rel));
+            if (!dest.StartsWith(attRootWithSep, StringComparison.OrdinalIgnoreCase)) continue;
+            var destDir = Path.GetDirectoryName(dest);
+            if (!string.IsNullOrWhiteSpace(destDir)) Directory.CreateDirectory(destDir);
+            File.Copy(file, dest, overwrite: true);
         }
     }
 

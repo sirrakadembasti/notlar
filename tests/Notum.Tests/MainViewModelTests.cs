@@ -392,6 +392,7 @@ public class MainViewModelTests : IDisposable
     private sealed class ThrowingAttachmentRepository : IAttachmentRepository
     {
         public Task<List<Attachment>> GetByNoteIdAsync(long noteId) => Task.FromResult(new List<Attachment>());
+        public Task<List<Attachment>> GetAllForExportAsync() => Task.FromResult(new List<Attachment>());
         public Task<Attachment> AddAsync(long noteId, string fileName, string storedPath, long fileSizeBytes) =>
             throw new InvalidOperationException("Simulated DB insert failure");
         public Task DeleteAsync(long id) => Task.CompletedTask;

@@ -418,7 +418,8 @@ public class UserFixesRegressionTests : IDisposable
             Assert.Equal(Visibility.Visible, lockOverlay.Visibility);
             var overlayTexts = FindVisualChildren<TextBlock>(lockOverlay).Select(t => t.Text).ToList();
             Assert.Contains(overlayTexts, t => t.Contains("Doğum yılı + plaka"));
-            Assert.Contains(overlayTexts, t => t.Contains("tüm notlarınız kaybolur", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(overlayTexts, t => t.Contains("arayüz gizlilik kilididir", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(overlayTexts, t => t.Contains("diskte şifrelemez", StringComparison.OrdinalIgnoreCase));
 
             // Wrong password rejected; correct password unlocks
             Assert.False(vm.TryUnlockDashboard("Yanlis"));
@@ -471,7 +472,8 @@ public class UserFixesRegressionTests : IDisposable
                 settingsDlg.Show();
                 settingsDlg.UpdateLayout();
                 var tabTexts = FindVisualChildren<TextBlock>(settingsDlg).Select(t => t.Text).ToList();
-                Assert.Contains(tabTexts, t => t.Contains("tüm notlarınız kalıcı olarak kaybolur", StringComparison.OrdinalIgnoreCase));
+                Assert.Contains(tabTexts, t => t.Contains("diskte şifrelemez", StringComparison.OrdinalIgnoreCase));
+                Assert.Contains(tabTexts, t => t.Contains("Gizlilik Kasası", StringComparison.OrdinalIgnoreCase));
             }
             finally
             {

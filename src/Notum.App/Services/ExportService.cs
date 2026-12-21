@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -22,6 +23,8 @@ public class NotumBackupDto
     public List<Notebook> Notebooks { get; set; } = [];
     public List<Note> Notes { get; set; } = [];
     public List<Reminder> Reminders { get; set; } = [];
+    public List<Attachment> Attachments { get; set; } = [];
+    public List<NoteTemplate> CustomTemplates { get; set; } = [];
     public List<AppTheme> CustomThemes { get; set; } = [];
     public Dictionary<string, string> Settings { get; set; } = [];
 }
@@ -58,6 +61,9 @@ public class ExportService : IExportService
     private readonly IReminderRepository _reminderRepo;
     private readonly ISettingsRepository _settingsRepo;
     private readonly IThemeRepository? _themeRepo;
+    private readonly IAttachmentRepository? _attachmentRepo;
+    private readonly ITemplateRepository? _templateRepo;
+    private readonly SqliteConnectionFactory? _connectionFactory;
 
     static ExportService()
     {
@@ -70,7 +76,10 @@ public class ExportService : IExportService
         ITagRepository tagRepo,
         IReminderRepository reminderRepo,
         ISettingsRepository settingsRepo,
-        IThemeRepository? themeRepo = null)
+        IThemeRepository? themeRepo = null,
+        IAttachmentRepository? attachmentRepo = null,
+        ITemplateRepository? templateRepo = null,
+        SqliteConnectionFactory? connectionFactory = null)
     {
         _noteRepo = noteRepo;
         _notebookRepo = notebookRepo;
@@ -78,6 +87,9 @@ public class ExportService : IExportService
         _reminderRepo = reminderRepo;
         _settingsRepo = settingsRepo;
         _themeRepo = themeRepo;
+        _attachmentRepo = attachmentRepo;
+        _templateRepo = templateRepo;
+        _connectionFactory = connectionFactory;
     }
 
     private static string EscapeYaml(string value) =>
@@ -127,7 +139,24 @@ public class ExportService : IExportService
         await File.WriteAllTextAsync(filePath, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
     }
 
-    public async Task ExportJsonAsync(string filePath, Note? singleNote = null)
+    public Task ExportJsonAsync(string filePath, Note? singleNote = null) =>
+        ExportJsonInternalAsync(filePath, singleNote, _attachmentRepo, _templateRepo);
+
+    internal Task ExportJsonForBackupAsync(
+        string filePath,
+        IAttachmentRepository? attachmentRepoOverride,
+        ITemplateRepository? templateRepoOverride) =>
+        ExportJsonInternalAsync(
+            filePath,
+            singleNote: null,
+            attachmentRepoOverride ?? _attachmentRepo,
+            templateRepoOverride ?? _templateRepo);
+
+    private async Task ExportJsonInternalAsync(
+        string filePath,
+        Note? singleNote,
+        IAttachmentRepository? effectiveAttRepo,
+        ITemplateRepository? effectiveTemplateRepo)
     {
         NotumBackupDto backup;
         if (singleNote is not null)
@@ -135,12 +164,17 @@ public class ExportService : IExportService
             var notebooks = singleNote.NotebookId.HasValue
                 ? (await _notebookRepo.GetAllWithCountsAsync()).Where(n => n.Id == singleNote.NotebookId.Value).ToList()
                 : [];
+            var attachments = effectiveAttRepo is not null
+                ? await effectiveAttRepo.GetByNoteIdAsync(singleNote.Id)
+                : [];
             backup = new NotumBackupDto
             {
                 ExportedAt = DateTime.Now,
                 Notebooks = notebooks,
                 Notes = [singleNote],
                 Reminders = await _reminderRepo.GetByNoteIdAsync(singleNote.Id),
+                Attachments = attachments,
+                CustomTemplates = [],
                 CustomThemes = [],
                 Settings = []
             };
@@ -150,12 +184,20 @@ public class ExportService : IExportService
             var customThemes = _themeRepo is not null
                 ? (await _themeRepo.GetAllAsync()).Where(t => !t.IsBuiltIn).ToList()
                 : [];
+            var attachments = effectiveAttRepo is not null
+                ? await effectiveAttRepo.GetAllForExportAsync()
+                : [];
+            var customTemplates = effectiveTemplateRepo is not null
+                ? (await effectiveTemplateRepo.GetAllAsync()).Where(t => !t.IsBuiltIn).ToList()
+                : [];
             backup = new NotumBackupDto
             {
                 ExportedAt = DateTime.Now,
                 Notebooks = await _notebookRepo.GetAllWithCountsAsync(),
                 Notes = await _noteRepo.GetAllForExportAsync(),
                 Reminders = await _reminderRepo.GetAllForExportAsync(),
+                Attachments = attachments,
+                CustomTemplates = customTemplates,
                 CustomThemes = customThemes,
                 Settings = await _settingsRepo.GetAllAsync()
             };
@@ -165,7 +207,20 @@ public class ExportService : IExportService
         await File.WriteAllTextAsync(filePath, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
     }
 
-    public async Task<int> ImportJsonBackupAsync(string filePath)
+    public Task<int> ImportJsonBackupAsync(string filePath) =>
+        ImportJsonBackupAsync(
+            filePath,
+            extractedAttachmentsDir: null,
+            targetFactory: null,
+            targetAttachmentRepo: null,
+            targetTemplateRepo: null);
+
+    internal async Task<int> ImportJsonBackupAsync(
+        string filePath,
+        string? extractedAttachmentsDir,
+        SqliteConnectionFactory? targetFactory,
+        IAttachmentRepository? targetAttachmentRepo,
+        ITemplateRepository? targetTemplateRepo)
     {
         if (!File.Exists(filePath))
         {
@@ -212,6 +267,7 @@ public class ExportService : IExportService
                 string.Equals(x.Title, cleanTitle, StringComparison.Ordinal)
                 && string.Equals(x.Content, noteContent, StringComparison.Ordinal)
                 && x.IsArchived == note.IsArchived
+                && x.IsLocked == note.IsLocked
                 && Math.Abs((x.CreatedAt - note.CreatedAt).TotalSeconds) <= 2.0);
 
             if (duplicate is not null)
@@ -243,6 +299,108 @@ public class ExportService : IExportService
             if (!exists)
             {
                 await _reminderRepo.ImportReminderAsync(targetNoteId, reminder);
+            }
+        }
+
+        var effectiveTemplateRepo = targetTemplateRepo ?? _templateRepo;
+        if (effectiveTemplateRepo is not null && backup.CustomTemplates.Count > 0)
+        {
+            var existingTemplates = await effectiveTemplateRepo.GetAllAsync();
+            foreach (var template in backup.CustomTemplates)
+            {
+                if (template.IsBuiltIn || string.IsNullOrWhiteSpace(template.Name)) continue;
+                var cleanName = template.Name.Trim();
+                if (existingTemplates.Any(t => t.Name.Equals(cleanName, StringComparison.OrdinalIgnoreCase)))
+                {
+                    continue;
+                }
+
+                var createdTemplate = await effectiveTemplateRepo.CreateAsync(cleanName, template.Category, template.Content);
+                existingTemplates.Add(createdTemplate);
+            }
+        }
+
+        var effectiveAttRepo = targetAttachmentRepo ?? _attachmentRepo;
+        var effectiveFactory = targetFactory ?? _connectionFactory;
+        if (effectiveAttRepo is not null
+            && effectiveFactory is not null
+            && backup.Attachments.Count > 0
+            && !string.IsNullOrWhiteSpace(extractedAttachmentsDir)
+            && Directory.Exists(extractedAttachmentsDir))
+        {
+            var extractedRootFull = Path.GetFullPath(extractedAttachmentsDir);
+            var extractedRootWithSep = Path.TrimEndingDirectorySeparator(extractedRootFull) + Path.DirectorySeparatorChar;
+            var attRootFull = Path.GetFullPath(effectiveFactory.AttachmentsRoot);
+            var attRootWithSep = Path.TrimEndingDirectorySeparator(attRootFull) + Path.DirectorySeparatorChar;
+            Directory.CreateDirectory(attRootFull);
+
+            var existingAttCache = new Dictionary<long, List<Attachment>>();
+            foreach (var att in backup.Attachments)
+            {
+                if (!noteIdMap.TryGetValue(att.NoteId, out var targetNoteId))
+                {
+                    continue;
+                }
+                if (string.IsNullOrWhiteSpace(att.StoredPath) || Path.IsPathRooted(att.StoredPath))
+                {
+                    continue;
+                }
+
+                string srcPath;
+                try
+                {
+                    srcPath = Path.GetFullPath(Path.Combine(extractedRootFull, att.StoredPath.Replace('/', Path.DirectorySeparatorChar)));
+                }
+                catch
+                {
+                    continue;
+                }
+
+                if (!srcPath.StartsWith(extractedRootWithSep, StringComparison.OrdinalIgnoreCase) || !File.Exists(srcPath))
+                {
+                    continue;
+                }
+
+                if (!existingAttCache.TryGetValue(targetNoteId, out var existingAtts))
+                {
+                    existingAtts = await effectiveAttRepo.GetByNoteIdAsync(targetNoteId);
+                    existingAttCache[targetNoteId] = existingAtts;
+                }
+
+                var safeFileName = Path.GetFileName(string.IsNullOrWhiteSpace(att.FileName) ? srcPath : att.FileName);
+                if (string.IsNullOrWhiteSpace(safeFileName))
+                {
+                    continue;
+                }
+
+                long actualSize = new FileInfo(srcPath).Length;
+                bool duplicateAtt = existingAtts.Any(e =>
+                    string.Equals(e.FileName, safeFileName, StringComparison.OrdinalIgnoreCase)
+                    && (e.FileSizeBytes == att.FileSizeBytes || e.FileSizeBytes == actualSize));
+                if (duplicateAtt)
+                {
+                    continue;
+                }
+
+                var noteDir = Path.Combine(attRootFull, targetNoteId.ToString(CultureInfo.InvariantCulture));
+                Directory.CreateDirectory(noteDir);
+                var destPath = Path.GetFullPath(Path.Combine(noteDir, safeFileName));
+                if (File.Exists(destPath))
+                {
+                    var stem = Path.GetFileNameWithoutExtension(safeFileName);
+                    var ext = Path.GetExtension(safeFileName);
+                    destPath = Path.GetFullPath(Path.Combine(noteDir, $"{stem}_{Guid.NewGuid().ToString("N")[..8]}{ext}"));
+                }
+
+                if (!destPath.StartsWith(attRootWithSep, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                File.Copy(srcPath, destPath, overwrite: false);
+                var relPath = effectiveFactory.ToRelativeAttachmentPath(destPath);
+                var addedAtt = await effectiveAttRepo.AddAsync(targetNoteId, safeFileName, relPath, actualSize);
+                existingAtts.Add(addedAtt);
             }
         }
 
@@ -289,7 +447,7 @@ public class ExportService : IExportService
             {
                 if (themeIdMap.TryGetValue(oldThemeId, out var mappedThemeId))
                 {
-                    await _settingsRepo.SetAsync("ActiveThemeId", mappedThemeId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    await _settingsRepo.SetAsync("ActiveThemeId", mappedThemeId.ToString(CultureInfo.InvariantCulture));
                 }
                 else if (_themeRepo is not null && await _themeRepo.GetByIdAsync(oldThemeId) is not null)
                 {

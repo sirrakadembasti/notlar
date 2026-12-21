@@ -12,8 +12,24 @@ public class AttachmentService : IAttachmentService
 
     private static readonly HashSet<string> DangerousExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".exe", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".jse", ".msi", ".com", ".scr", ".pif", ".hta"
+        ".exe", ".bat", ".cmd", ".ps1", ".ps2", ".psm1", ".psd1", ".vbs", ".vbe",
+        ".js", ".jse", ".wsf", ".wsh", ".msi", ".msp", ".com", ".scr", ".pif", ".hta",
+        ".lnk", ".url", ".reg", ".inf", ".dll", ".cpl", ".msc", ".jar",
+        ".docm", ".xlsm", ".pptm", ".iso", ".img", ".vhd", ".vhdx",
+        ".chm", ".application", ".appref-ms", ".gadget", ".scf"
     };
+
+    public static bool IsDangerousFileName(string? fileNameOrPath)
+    {
+        if (string.IsNullOrWhiteSpace(fileNameOrPath))
+        {
+            return false;
+        }
+
+        var trimmed = fileNameOrPath.TrimEnd(' ', '.');
+        var ext = Path.GetExtension(trimmed);
+        return !string.IsNullOrEmpty(ext) && DangerousExtensions.Contains(ext);
+    }
 
     private readonly SqliteConnectionFactory _factory;
     private readonly IAttachmentRepository _repository;
@@ -114,20 +130,42 @@ public class AttachmentService : IAttachmentService
 
     public void OpenAttachment(Attachment attachment)
     {
-        var resolvedPath = _factory.ResolveAttachmentPath(attachment.StoredPath);
-        if (string.IsNullOrWhiteSpace(resolvedPath) || !File.Exists(resolvedPath))
+        ArgumentNullException.ThrowIfNull(attachment);
+        if (string.IsNullOrWhiteSpace(attachment.StoredPath))
+        {
+            throw new FileNotFoundException($"Ek dosyası diskte bulunamadı: {attachment.FileName}", string.Empty);
+        }
+
+        if (!_factory.TryResolveSafeAttachmentPath(attachment.StoredPath, out var resolvedPath))
+        {
+            throw new UnauthorizedAccessException($"Güvenlik nedeniyle ek dosyası yolu reddedildi: {attachment.FileName}");
+        }
+
+        if (!File.Exists(resolvedPath))
         {
             throw new FileNotFoundException($"Ek dosyası diskte bulunamadı: {attachment.FileName}", resolvedPath);
         }
 
-        var ext = Path.GetExtension(resolvedPath);
-        if (DangerousExtensions.Contains(ext)
-            && ConfirmOpenDangerousFile is not null
-            && !ConfirmOpenDangerousFile(
-                "Çalıştırılabilir Dosya Uyarısı",
-                $"\"{attachment.FileName}\" ({ext}) çalıştırılabilir veya betik türünde bir dosyadır. Açmak istediğinize emin misiniz?"))
+        if (IsDangerousFileName(resolvedPath) || IsDangerousFileName(attachment.FileName))
         {
-            return;
+            var ext = Path.GetExtension(resolvedPath.TrimEnd(' ', '.'));
+            if (string.IsNullOrEmpty(ext))
+            {
+                ext = Path.GetExtension(attachment.FileName.TrimEnd(' ', '.'));
+            }
+
+            if (ConfirmOpenDangerousFile is null)
+            {
+                throw new UnauthorizedAccessException(
+                    $"\"{attachment.FileName}\" ({ext}) çalıştırılabilir veya tehlikeli bir dosya türüdür ve kullanıcı onayı olmadan açılamaz.");
+            }
+
+            if (!ConfirmOpenDangerousFile(
+                    "Çalıştırılabilir Dosya Uyarısı",
+                    $"\"{attachment.FileName}\" ({ext}) çalıştırılabilir veya betik türünde bir dosyadır. Açmak istediğinize emin misiniz?"))
+            {
+                return;
+            }
         }
 
         Process.Start(new ProcessStartInfo(resolvedPath) { UseShellExecute = true });
@@ -135,9 +173,10 @@ public class AttachmentService : IAttachmentService
 
     public async Task RemoveAttachmentAsync(Attachment attachment)
     {
+        ArgumentNullException.ThrowIfNull(attachment);
         await _repository.DeleteAsync(attachment.Id);
-        var resolvedPath = _factory.ResolveAttachmentPath(attachment.StoredPath);
-        if (!string.IsNullOrWhiteSpace(resolvedPath) && File.Exists(resolvedPath))
+        if (_factory.TryResolveSafeAttachmentPath(attachment.StoredPath, out var resolvedPath)
+            && File.Exists(resolvedPath))
         {
             try
             {

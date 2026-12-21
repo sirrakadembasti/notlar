@@ -70,7 +70,7 @@
                               ItemsSource="{Binding AvailableNotebooks}"
                               SelectedItem="{Binding SelectedNotebook}"
                               DisplayMemberPath="Name"
-                              IsEnabled="{Binding IsEditable}"
+                              IsEnabled="{Binding CanEditActiveContent}"
                               MinWidth="86"
                               MaxWidth="156"
                               HorizontalAlignment="Left"
@@ -82,7 +82,7 @@
                     <!-- Pin -->
                     <Button Style="{StaticResource GlassIconButtonStyle}"
                             Command="{Binding TogglePinCommand}"
-                            IsEnabled="{Binding IsEditable}"
+                            IsEnabled="{Binding CanEditActiveContent}"
                             ToolTip="Sabitle"
                             Padding="6"
                             Margin="1,2">
@@ -103,7 +103,7 @@
                     <!-- Favorite -->
                     <Button Style="{StaticResource GlassIconButtonStyle}"
                             Command="{Binding ToggleFavoriteCommand}"
-                            IsEnabled="{Binding IsEditable}"
+                            IsEnabled="{Binding CanEditActiveContent}"
                             ToolTip="Favorilere Ekle"
                             Padding="6"
                             Margin="1,2">
@@ -126,7 +126,7 @@
                     <!-- Add Reminder -->
                     <Button Style="{StaticResource GlassIconButtonStyle}"
                             Command="{Binding RequestAddReminderCommand}"
-                            IsEnabled="{Binding IsEditable}"
+                            IsEnabled="{Binding CanEditActiveContent}"
                             ToolTip="Hatırlatıcı / Alarm Ekle"
                             Padding="6"
                             Margin="1,2">
@@ -139,7 +139,7 @@
                     <!-- Attach File -->
                     <Button Style="{StaticResource GlassIconButtonStyle}"
                             Click="AttachFileButton_OnClick"
-                            IsEnabled="{Binding IsEditable}"
+                            IsEnabled="{Binding CanEditActiveContent}"
                             ToolTip="Dosya Ekle"
                             Padding="6"
                             Margin="1,2">
@@ -152,7 +152,7 @@
                     <!-- Archive -->
                     <Button Style="{StaticResource GlassIconButtonStyle}"
                             Command="{Binding ToggleArchiveCommand}"
-                            IsEnabled="{Binding IsEditable}"
+                            IsEnabled="{Binding CanEditActiveContent}"
                             ToolTip="Arşivle / Arşivden Çıkar"
                             Padding="6"
                             Margin="1,2">
@@ -196,7 +196,7 @@
                     <!-- Manual Save Button (Next to Trash) -->
                     <Button x:Name="SaveNoteButton"
                             Command="{Binding SaveNowCommand}"
-                            IsEnabled="{Binding IsEditable}"
+                            IsEnabled="{Binding CanEditActiveContent}"
                             ToolTip="Notu Şimdi Kaydet (Ctrl + S)"
                             MinWidth="74"
                             Padding="9,5"
@@ -248,7 +248,7 @@
                            Visibility="{Binding Title, Converter={StaticResource NullOrEmptyToVisibilityConverter}, ConverterParameter=Invert}"/>
                 <TextBox x:Name="TitleTextBox"
                          Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}"
-                         IsReadOnly="{Binding IsDeleted}"
+                         IsReadOnly="{Binding IsTitleReadOnly}"
                          GotKeyboardFocus="TitleTextBox_OnGotKeyboardFocus"
                          PreviewMouseLeftButtonDown="TitleTextBox_OnPreviewMouseLeftButtonDown"
                          PreviewTextInput="TitleTextBox_OnPreviewTextInput"
@@ -291,7 +291,7 @@
                                     </TextBlock>
                                     <Button Command="{Binding DataContext.RemoveTagCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
                                             CommandParameter="{Binding}"
-                                            Visibility="{Binding DataContext.IsEditable, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}, Converter={StaticResource BoolToVisibilityConverter}}"
+                                            Visibility="{Binding DataContext.CanEditActiveContent, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}, Converter={StaticResource BoolToVisibilityConverter}}"
                                             Background="Transparent" BorderThickness="0"
                                             Foreground="{DynamicResource TextMutedBrush}"
                                             Cursor="Hand"
@@ -307,7 +307,7 @@
 
                 <!-- Add Tag Box -->
                 <Border Background="{DynamicResource GlassFillBrush}" CornerRadius="7" Padding="7,3" Margin="0,0,0,4"
-                        Visibility="{Binding IsEditable, Converter={StaticResource BoolToVisibilityConverter}}">
+                        Visibility="{Binding CanEditActiveContent, Converter={StaticResource BoolToVisibilityConverter}}">
                     <Grid>
                         <TextBlock Text="#etiket..."
                                    FontSize="11.5"
@@ -330,7 +330,7 @@
                 </Border>
                 <Button Style="{StaticResource GlassIconButtonStyle}"
                         Command="{Binding AddTagCommand}"
-                        Visibility="{Binding IsEditable, Converter={StaticResource BoolToVisibilityConverter}}"
+                        Visibility="{Binding CanEditActiveContent, Converter={StaticResource BoolToVisibilityConverter}}"
                         Padding="6,3"
                         Margin="4,0,0,4"
                         ToolTip="Etiket Ekle">
@@ -574,7 +574,7 @@
                         CornerRadius="9"
                         Padding="10,6"
                         Margin="0,0,0,6"
-                        Visibility="{Binding HasChecklist, Converter={StaticResource BoolToVisibilityConverter}}">
+                        Visibility="{Binding ShowChecklist, Converter={StaticResource BoolToVisibilityConverter}}">
                     <StackPanel>
                         <TextBlock Text="{Binding ChecklistSummaryHeader}"
                                    FontSize="11" FontWeight="SemiBold"
@@ -604,7 +604,7 @@
 
                 <!-- Attachments -->
                 <ItemsControl ItemsSource="{Binding Attachments}"
-                              Visibility="{Binding HasAttachments, Converter={StaticResource BoolToVisibilityConverter}}"
+                              Visibility="{Binding ShowNoteAttachments, Converter={StaticResource BoolToVisibilityConverter}}"
                               Margin="0,0,0,4">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
@@ -650,7 +650,7 @@
 
                 <!-- Note Reminders -->
                 <ItemsControl ItemsSource="{Binding Reminders}"
-                              Visibility="{Binding HasReminders, Converter={StaticResource BoolToVisibilityConverter}}">
+                              Visibility="{Binding ShowNoteReminders, Converter={StaticResource BoolToVisibilityConverter}}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <WrapPanel Orientation="Horizontal"/>

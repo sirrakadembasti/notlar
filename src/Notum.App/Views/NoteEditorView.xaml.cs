@@ -357,7 +357,7 @@ public partial class NoteEditorView : UserControl
 
     private async void AttachFileButton_OnClick(object sender, RoutedEventArgs e)
     {
-        if (_vm is null || !_vm.HasNote || !_vm.IsEditable) return;
+        if (_vm is null || !_vm.HasNote || !_vm.CanEditActiveContent) return;
 
         try
         {
@@ -387,7 +387,7 @@ public partial class NoteEditorView : UserControl
 
     private void NewTagTextBox_OnKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter && _vm?.IsEditable == true && _vm.AddTagCommand.CanExecute(null) == true)
+        if (e.Key == Key.Enter && _vm?.CanEditActiveContent == true && _vm.AddTagCommand.CanExecute(null) == true)
         {
             _vm.AddTagCommand.Execute(null);
             e.Handled = true;

@@ -85,6 +85,7 @@ public interface IReminderRepository
 public interface IAttachmentRepository
 {
     Task<List<Attachment>> GetByNoteIdAsync(long noteId);
+    Task<List<Attachment>> GetAllForExportAsync();
     Task<Attachment> AddAsync(long noteId, string fileName, string storedPath, long fileSizeBytes);
     Task DeleteAsync(long id);
 }

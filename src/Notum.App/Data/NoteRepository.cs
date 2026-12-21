@@ -400,7 +400,13 @@ public class NoteRepository : INoteRepository
         var lastOpenedAt = source.LastOpenedAt;
         var cleanTitle = string.IsNullOrWhiteSpace(source.Title) ? "Adsız Not" : source.Title.Trim();
         var content = source.Content ?? string.Empty;
-        var metrics = MarkdownMetricsService.Analyze(content);
+        bool isLocked = source.IsLocked
+                        && !string.IsNullOrWhiteSpace(source.LockSalt)
+                        && !string.IsNullOrWhiteSpace(source.LockHash);
+        var metrics = isLocked ? null : MarkdownMetricsService.Analyze(content);
+        var lockHint = isLocked && !string.IsNullOrWhiteSpace(source.LockHint)
+            ? source.LockHint.Trim()
+            : null;
 
         await using var conn = _factory.CreateConnection();
         await using var cmd = conn.CreateCommand();
@@ -408,12 +414,14 @@ public class NoteRepository : INoteRepository
             INSERT INTO Notes (
                 NotebookId, Title, Content, Excerpt, NoteType,
                 IsPinned, IsFavorite, IsArchived, IsDeleted,
+                IsLocked, LockSalt, LockHash, LockHint,
                 WordCount, CharCount, ReadingMinutes,
                 ChecklistTotal, ChecklistCompleted,
                 LastOpenedAt, CreatedAt, UpdatedAt
             ) VALUES (
                 $nbId, $title, $content, $excerpt, $type,
                 $pinned, $fav, $archived, 0,
+                $locked, $salt, $hash, $hint,
                 $words, $chars, $readMin,
                 $chkTotal, $chkDone,
                 $opened, $created, $updated
@@ -423,16 +431,20 @@ public class NoteRepository : INoteRepository
         cmd.Parameters.AddWithValue("$nbId", (object?)mappedNotebookId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$title", cleanTitle);
         cmd.Parameters.AddWithValue("$content", content);
-        cmd.Parameters.AddWithValue("$excerpt", metrics.Excerpt);
-        cmd.Parameters.AddWithValue("$type", metrics.NoteType);
+        cmd.Parameters.AddWithValue("$excerpt", isLocked ? "🔒 Şifreli not — kilidi açın" : metrics!.Excerpt);
+        cmd.Parameters.AddWithValue("$type", isLocked ? "note" : metrics!.NoteType);
         cmd.Parameters.AddWithValue("$pinned", source.IsPinned && !source.IsArchived ? 1 : 0);
         cmd.Parameters.AddWithValue("$fav", source.IsFavorite ? 1 : 0);
         cmd.Parameters.AddWithValue("$archived", source.IsArchived ? 1 : 0);
-        cmd.Parameters.AddWithValue("$words", metrics.WordCount);
-        cmd.Parameters.AddWithValue("$chars", metrics.CharCount);
-        cmd.Parameters.AddWithValue("$readMin", metrics.ReadingMinutes);
-        cmd.Parameters.AddWithValue("$chkTotal", metrics.ChecklistTotal);
-        cmd.Parameters.AddWithValue("$chkDone", metrics.ChecklistCompleted);
+        cmd.Parameters.AddWithValue("$locked", isLocked ? 1 : 0);
+        cmd.Parameters.AddWithValue("$salt", isLocked ? source.LockSalt! : DBNull.Value);
+        cmd.Parameters.AddWithValue("$hash", isLocked ? source.LockHash! : DBNull.Value);
+        cmd.Parameters.AddWithValue("$hint", (object?)lockHint ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$words", isLocked ? 0 : metrics!.WordCount);
+        cmd.Parameters.AddWithValue("$chars", isLocked ? 0 : metrics!.CharCount);
+        cmd.Parameters.AddWithValue("$readMin", isLocked ? 1 : metrics!.ReadingMinutes);
+        cmd.Parameters.AddWithValue("$chkTotal", isLocked ? 0 : metrics!.ChecklistTotal);
+        cmd.Parameters.AddWithValue("$chkDone", isLocked ? 0 : metrics!.ChecklistCompleted);
         cmd.Parameters.AddWithValue("$opened", lastOpenedAt.HasValue ? SqliteTime.ToUtcIso(lastOpenedAt.Value) : DBNull.Value);
         cmd.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(createdAt));
         cmd.Parameters.AddWithValue("$updated", SqliteTime.ToUtcIso(updatedAt));

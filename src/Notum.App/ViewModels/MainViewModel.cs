@@ -343,6 +343,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public async Task OpenCalendarDateAsync(DateTime date)
     {
+        if (IsDashboardLocked) return;
         await _autoSaveService.FlushAsync();
         bool wasOpen = IsCalendarViewOpen;
         Sidebar.SelectedNotebook = null;
@@ -398,6 +399,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
         IsNotificationsOpen = false;
         DashboardUnlockError = string.Empty;
         IsDashboardLocked = true;
+        if (_autoSaveService.HasPending)
+        {
+            _ = AppLogger.RunSafeAsync(() => _autoSaveService.FlushAsync(), "MainViewModel.LockDashboard.Flush");
+        }
+        Workspace.Editor.SealSessionImmediately();
     }
 
     public bool TryUnlockDashboard(string? password)
@@ -600,6 +606,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public async Task CreateNewNoteAsync()
     {
+        if (IsDashboardLocked) return;
         await _autoSaveService.FlushAsync();
         IsCalendarViewOpen = false;
 
@@ -635,6 +642,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public async Task CreateNewNoteForDateAsync(DateTime targetDate)
     {
+        if (IsDashboardLocked) return;
         if (targetDate.Date <= DateTime.Today)
         {
             await CreateNewNoteAsync();
@@ -671,6 +679,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public async Task CreateQuickNoteAsync(string title)
     {
+        if (IsDashboardLocked) return;
         await _autoSaveService.FlushAsync();
         IsCalendarViewOpen = false;
 
@@ -707,6 +716,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public async Task OpenNoteByIdAsync(long noteId)
     {
+        if (IsDashboardLocked) return;
         await _autoSaveService.FlushAsync();
         IsCalendarViewOpen = false;
 
@@ -871,7 +881,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public async Task SnoozeReminderAsync(object? parameter)
     {
-        if (parameter is not Reminder reminder) return;
+        if (IsDashboardLocked || parameter is not Reminder reminder) return;
         await _reminderRepo.SnoozeAsync(reminder.Id, TimeSpan.FromMinutes(15));
         await Workspace.Editor.RefreshRemindersAsync();
         await RefreshAllAsync(reloadEditor: false);
@@ -881,7 +891,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public async Task SnoozeReminderHourAsync(object? parameter)
     {
-        if (parameter is not Reminder reminder) return;
+        if (IsDashboardLocked || parameter is not Reminder reminder) return;
         await _reminderRepo.SnoozeAsync(reminder.Id, TimeSpan.FromHours(1));
         await Workspace.Editor.RefreshRemindersAsync();
         await RefreshAllAsync(reloadEditor: false);
@@ -946,7 +956,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private async Task OpenTemplateAndCreateNoteAsync()
     {
-        if (ShowTemplatePickerDialog is null) return;
+        if (IsDashboardLocked || ShowTemplatePickerDialog is null) return;
         var chosen = await ShowTemplatePickerDialog();
         if (chosen is not null)
         {
@@ -973,6 +983,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public async Task OpenOrCreateWikiLinkAsync(string targetTitle)
     {
+        if (IsDashboardLocked) return;
         var clean = targetTitle.Trim();
         if (string.IsNullOrWhiteSpace(clean)) return;
 
@@ -992,7 +1003,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public async Task BulkMoveNotesAsync(IReadOnlyList<long> noteIds, long? notebookId)
     {
-        if (noteIds.Count == 0) return;
+        if (IsDashboardLocked || noteIds.Count == 0) return;
         await _autoSaveService.FlushAsync();
         foreach (var id in noteIds)
         {
@@ -1004,7 +1015,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public async Task BulkTagNotesAsync(IReadOnlyList<long> noteIds, string rawTag)
     {
-        if (noteIds.Count == 0 || string.IsNullOrWhiteSpace(rawTag)) return;
+        if (IsDashboardLocked || noteIds.Count == 0 || string.IsNullOrWhiteSpace(rawTag)) return;
         await _autoSaveService.FlushAsync();
         foreach (var id in noteIds)
         {
@@ -1016,7 +1027,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public async Task BulkArchiveNotesAsync(IReadOnlyList<long> noteIds)
     {
-        if (noteIds.Count == 0) return;
+        if (IsDashboardLocked || noteIds.Count == 0) return;
         await _autoSaveService.FlushAsync();
         foreach (var id in noteIds)
         {
@@ -1029,7 +1040,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public async Task BulkExportNotesAsync(IReadOnlyList<long> noteIds, string filePath)
     {
-        if (noteIds.Count == 0 || string.IsNullOrWhiteSpace(filePath)) return;
+        if (IsDashboardLocked || noteIds.Count == 0 || string.IsNullOrWhiteSpace(filePath)) return;
         await _autoSaveService.FlushAsync();
         var notes = new List<Note>(noteIds.Count);
         foreach (var id in noteIds)
@@ -1044,7 +1055,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public async Task BulkDeleteNotesAsync(IReadOnlyList<long> noteIds)
     {
-        if (noteIds.Count == 0) return;
+        if (IsDashboardLocked || noteIds.Count == 0) return;
         if (ConfirmAction is not null && !ConfirmAction(
             "Seçili Notları Çöpe Taşı",
             $"{noteIds.Count} not çöp kutusuna taşınacak. Devam etmek istiyor musunuz?"))
@@ -1063,6 +1074,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private async Task ExecutePaletteActionAsync(PaletteActionItem action)
     {
+        if (IsDashboardLocked) return;
         IsCommandPaletteOpen = false;
         switch (action.Id)
         {

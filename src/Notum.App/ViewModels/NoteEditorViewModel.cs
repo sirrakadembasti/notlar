@@ -89,6 +89,10 @@ public partial class NoteEditorViewModel : ObservableObject
     public bool IsLockedAndSealed => IsNoteLocked && !IsNoteUnlockedInSession;
     public bool HasNoteLockHint => IsLockedAndSealed && !string.IsNullOrWhiteSpace(NoteLockHint);
     public bool CanEditActiveContent => IsEditable && !IsLockedAndSealed;
+    public bool IsTitleReadOnly => !CanEditActiveContent;
+    public bool ShowChecklist => HasChecklist && !IsLockedAndSealed;
+    public bool ShowNoteAttachments => HasAttachments && !IsLockedAndSealed;
+    public bool ShowNoteReminders => HasReminders && !IsLockedAndSealed;
     public bool ShowFormattingToolbar => HasNote && CanEditActiveContent;
     public bool HasOutgoingWikiLinks => OutgoingWikiLinks.Count > 0;
     public bool HasBacklinks => Backlinks.Count > 0;
@@ -152,7 +156,40 @@ public partial class NoteEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(IsLockedAndSealed));
         OnPropertyChanged(nameof(HasNoteLockHint));
         OnPropertyChanged(nameof(CanEditActiveContent));
+        OnPropertyChanged(nameof(IsTitleReadOnly));
+        OnPropertyChanged(nameof(ShowChecklist));
+        OnPropertyChanged(nameof(ShowNoteAttachments));
+        OnPropertyChanged(nameof(ShowNoteReminders));
         OnPropertyChanged(nameof(ShowFormattingToolbar));
+    }
+
+    public void SealSessionImmediately()
+    {
+        if (!IsNoteLocked || !IsNoteUnlockedInSession)
+        {
+            _sessionPassword = null;
+            return;
+        }
+
+        _sessionPassword = null;
+        var prevSuppress = _suppressAutoSave;
+        _suppressAutoSave = true;
+        try
+        {
+            IsNoteUnlockedInSession = false;
+            Content = string.Empty;
+            IsFindReplaceOpen = false;
+            FindMatchStatus = string.Empty;
+            RecalculateLiveMetrics(string.Empty);
+            RefreshOutgoingWikiLinks(string.Empty);
+            Backlinks.Clear();
+            NotifyCollectionFlags();
+            NotifyEditorStateFlags();
+        }
+        finally
+        {
+            _suppressAutoSave = prevSuppress;
+        }
     }
 
     public void UpdateAutoSaveState(AutoSaveState state)
@@ -348,6 +385,7 @@ public partial class NoteEditorViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(HasChecklist));
+        OnPropertyChanged(nameof(ShowChecklist));
         OnPropertyChanged(nameof(ChecklistSummaryHeader));
     }
 
@@ -438,7 +476,7 @@ public partial class NoteEditorViewModel : ObservableObject
     [RelayCommand]
     private async Task TogglePinAsync()
     {
-        if (CurrentNote is null || IsDeleted) return;
+        if (CurrentNote is null || !CanEditActiveContent) return;
         await _noteRepo.TogglePinAsync(CurrentNote.Id);
         IsPinned = !IsPinned;
         CurrentNote.IsPinned = IsPinned;
@@ -448,7 +486,7 @@ public partial class NoteEditorViewModel : ObservableObject
     [RelayCommand]
     private async Task ToggleFavoriteAsync()
     {
-        if (CurrentNote is null || IsDeleted) return;
+        if (CurrentNote is null || !CanEditActiveContent) return;
         await _noteRepo.ToggleFavoriteAsync(CurrentNote.Id);
         IsFavorite = !IsFavorite;
         CurrentNote.IsFavorite = IsFavorite;
@@ -458,7 +496,7 @@ public partial class NoteEditorViewModel : ObservableObject
     [RelayCommand]
     private async Task AddTagAsync()
     {
-        if (CurrentNote is null || IsDeleted || string.IsNullOrWhiteSpace(NewTagText)) return;
+        if (CurrentNote is null || !CanEditActiveContent || string.IsNullOrWhiteSpace(NewTagText)) return;
         var updatedTags = await _tagRepo.AddTagToNoteAsync(CurrentNote.Id, NewTagText);
         Tags.Clear();
         foreach (var t in updatedTags) Tags.Add(t);
@@ -470,7 +508,7 @@ public partial class NoteEditorViewModel : ObservableObject
     [RelayCommand]
     private async Task RemoveTagAsync(Tag? tag)
     {
-        if (CurrentNote is null || IsDeleted || tag is null) return;
+        if (CurrentNote is null || !CanEditActiveContent || tag is null) return;
         var updatedTags = await _tagRepo.RemoveTagFromNoteAsync(CurrentNote.Id, tag.Id);
         Tags.Clear();
         foreach (var t in updatedTags) Tags.Add(t);
@@ -480,7 +518,7 @@ public partial class NoteEditorViewModel : ObservableObject
 
     public void ToggleChecklistItem(int lineIndex, bool isChecked)
     {
-        if (IsDeleted) return;
+        if (!CanEditActiveContent) return;
         var updatedMarkdown = MarkdownMetricsService.ToggleChecklistLine(Content, lineIndex, isChecked);
         if (!string.Equals(updatedMarkdown, Content, StringComparison.Ordinal))
         {
@@ -497,7 +535,7 @@ public partial class NoteEditorViewModel : ObservableObject
 
     public async Task AttachFileFromPathAsync(string filePath)
     {
-        if (CurrentNote is null || IsDeleted) return;
+        if (CurrentNote is null || !CanEditActiveContent) return;
         var att = await _attachmentService.AttachFileAsync(CurrentNote.Id, filePath);
         Attachments.Insert(0, att);
         NotifyCollectionFlags();
@@ -507,7 +545,7 @@ public partial class NoteEditorViewModel : ObservableObject
     [RelayCommand]
     private void OpenAttachment(Attachment? attachment)
     {
-        if (attachment is null) return;
+        if (attachment is null || IsLockedAndSealed) return;
         try
         {
             _attachmentService.OpenAttachment(attachment);
@@ -522,7 +560,7 @@ public partial class NoteEditorViewModel : ObservableObject
     [RelayCommand]
     private async Task RemoveAttachmentAsync(Attachment? attachment)
     {
-        if (CurrentNote is null || IsDeleted || attachment is null) return;
+        if (CurrentNote is null || !CanEditActiveContent || attachment is null) return;
         await _attachmentService.RemoveAttachmentAsync(attachment);
         Attachments.Remove(attachment);
         NotifyCollectionFlags();
@@ -532,7 +570,7 @@ public partial class NoteEditorViewModel : ObservableObject
     [RelayCommand]
     private void RequestAddReminder()
     {
-        if (CurrentNote is not null && !IsDeleted)
+        if (CurrentNote is not null && CanEditActiveContent)
         {
             AddReminderRequested?.Invoke(this, CurrentNote);
         }
@@ -552,7 +590,7 @@ public partial class NoteEditorViewModel : ObservableObject
     [RelayCommand]
     private async Task ToggleReminderCompleteAsync(Reminder? reminder)
     {
-        if (CurrentNote is null || IsDeleted || reminder is null) return;
+        if (CurrentNote is null || !CanEditActiveContent || reminder is null) return;
         await _reminderRepo.ToggleCompleteAsync(reminder.Id);
         await RefreshRemindersAsync();
         NoteSaved?.Invoke(this, EventArgs.Empty);
@@ -561,7 +599,7 @@ public partial class NoteEditorViewModel : ObservableObject
     [RelayCommand]
     private async Task DeleteReminderAsync(Reminder? reminder)
     {
-        if (CurrentNote is null || IsDeleted || reminder is null) return;
+        if (CurrentNote is null || !CanEditActiveContent || reminder is null) return;
         await _reminderRepo.DeleteAsync(reminder.Id);
         await RefreshRemindersAsync();
         NoteSaved?.Invoke(this, EventArgs.Empty);
@@ -570,7 +608,7 @@ public partial class NoteEditorViewModel : ObservableObject
     [RelayCommand]
     private async Task ToggleArchiveAsync()
     {
-        if (CurrentNote is null || IsDeleted) return;
+        if (CurrentNote is null || !CanEditActiveContent) return;
         await _autoSaveService.FlushAsync();
         var target = !IsArchived;
         await _noteRepo.SetArchivedAsync(CurrentNote.Id, target);
@@ -737,10 +775,16 @@ public partial class NoteEditorViewModel : ObservableObject
         }
         else
         {
-            var pwd = _sessionPassword
-                ?? (RequestPasswordWithHintInput is not null
-                    ? RequestPasswordWithHintInput.Invoke($"\"{CurrentNote.Title}\" Kalıcı Kilidi Kaldır", false, CurrentNote.LockHint)?.Password
-                    : RequestPasswordInput?.Invoke($"\"{CurrentNote.Title}\" Kalıcı Kilidi Kaldır", false));
+            if (ConfirmAction is not null && !ConfirmAction(
+                "Not Kilidini Kalıcı Olarak Kaldır",
+                $"\"{CurrentNote.Title}\" notunun AES-256 şifrelemesi kalıcı olarak kaldırılacak ve içerik düz metin olarak saklanacak. Devam etmek istiyor musunuz?"))
+            {
+                return;
+            }
+
+            var pwd = RequestPasswordWithHintInput is not null
+                ? RequestPasswordWithHintInput.Invoke($"\"{CurrentNote.Title}\" Kalıcı Kilidi Kaldır", false, CurrentNote.LockHint)?.Password
+                : RequestPasswordInput?.Invoke($"\"{CurrentNote.Title}\" Kalıcı Kilidi Kaldır", false);
             if (string.IsNullOrWhiteSpace(pwd)) return;
             await RemoveLockWithPasswordAsync(pwd);
         }
@@ -901,7 +945,11 @@ public partial class NoteEditorViewModel : ObservableObject
     private void NotifyCollectionFlags()
     {
         OnPropertyChanged(nameof(HasAttachments));
+        OnPropertyChanged(nameof(ShowNoteAttachments));
         OnPropertyChanged(nameof(HasReminders));
+        OnPropertyChanged(nameof(ShowNoteReminders));
+        OnPropertyChanged(nameof(HasChecklist));
+        OnPropertyChanged(nameof(ShowChecklist));
         OnPropertyChanged(nameof(HasOutgoingWikiLinks));
         OnPropertyChanged(nameof(HasBacklinks));
         OnPropertyChanged(nameof(HasLinkInsights));

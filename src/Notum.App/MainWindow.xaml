@@ -389,7 +389,7 @@
                                     CornerRadius="8"
                                     Padding="10,8"
                                     Margin="0,14,0,0">
-                                <TextBlock Text="Bilgi: Dashboard parolanızı unutmanız durumunda parola kurtarma seçeneği yoktur; uygulamayı kaldırmanız gerekir ve tüm notlarınız kaybolur."
+                                <TextBlock Text="Bilgi: Dashboard Kilidi bir arayüz gizlilik kilididir; veritabanını diskte şifrelemez. Disk şifrelemesi için hassas notları ayrıca Gizlilik Kasası (AES-256) ile kilitleyin. Parola kurtarma seçeneği yoktur."
                                            FontSize="11"
                                            LineHeight="16"
                                            Foreground="{DynamicResource AccentOrangeLightBrush}"

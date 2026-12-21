@@ -41,6 +41,34 @@ public class AttachmentRepository : IAttachmentRepository
         return list;
     }
 
+    public async Task<List<Attachment>> GetAllForExportAsync()
+    {
+        await using var conn = _factory.CreateConnection();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT a.Id, a.NoteId, a.FileName, a.StoredPath, a.FileSizeBytes, a.CreatedAt
+            FROM Attachments a
+            INNER JOIN Notes n ON n.Id = a.NoteId AND n.IsDeleted = 0
+            ORDER BY a.CreatedAt ASC;
+            """;
+
+        var list = new List<Attachment>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            list.Add(new Attachment
+            {
+                Id = reader.GetInt64(0),
+                NoteId = reader.GetInt64(1),
+                FileName = reader.GetString(2),
+                StoredPath = reader.GetString(3),
+                FileSizeBytes = reader.GetInt64(4),
+                CreatedAt = SqliteTime.ParseToLocal(reader.GetString(5))
+            });
+        }
+        return list;
+    }
+
     public async Task<Attachment> AddAsync(long noteId, string fileName, string storedPath, long fileSizeBytes)
     {
         var now = DateTime.Now;

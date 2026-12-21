@@ -35,16 +35,38 @@ public class SqliteConnectionFactory
         pragma.ExecuteNonQuery();
     }
 
-    public string ResolveAttachmentPath(string storedPath)
+    public bool TryResolveSafeAttachmentPath(string storedPath, out string fullPath)
     {
+        fullPath = string.Empty;
         if (string.IsNullOrWhiteSpace(storedPath))
         {
-            return string.Empty;
+            return false;
         }
-        return Path.IsPathRooted(storedPath)
-            ? storedPath
-            : Path.GetFullPath(Path.Combine(AttachmentsRoot, storedPath));
+
+        try
+        {
+            var rootFull = Path.GetFullPath(AttachmentsRoot);
+            var rootWithSep = Path.TrimEndingDirectorySeparator(rootFull) + Path.DirectorySeparatorChar;
+            var candidate = Path.IsPathRooted(storedPath)
+                ? Path.GetFullPath(storedPath)
+                : Path.GetFullPath(Path.Combine(rootFull, storedPath));
+
+            if (!candidate.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            fullPath = candidate;
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
+
+    public string ResolveAttachmentPath(string storedPath) =>
+        TryResolveSafeAttachmentPath(storedPath, out var resolved) ? resolved : string.Empty;
 
     public string ToRelativeAttachmentPath(string fullPath)
     {
@@ -52,8 +74,22 @@ public class SqliteConnectionFactory
         {
             return string.Empty;
         }
-        var relative = Path.GetRelativePath(AttachmentsRoot, fullPath);
-        return relative.StartsWith("..", StringComparison.Ordinal) ? fullPath : relative;
+
+        try
+        {
+            var rootFull = Path.GetFullPath(AttachmentsRoot);
+            var rootWithSep = Path.TrimEndingDirectorySeparator(rootFull) + Path.DirectorySeparatorChar;
+            var candidate = Path.GetFullPath(fullPath);
+            if (!candidate.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
+            {
+                return candidate;
+            }
+            return Path.GetRelativePath(rootFull, candidate);
+        }
+        catch
+        {
+            return string.Empty;
+        }
     }
 
     public SqliteConnection CreateConnection()
