@@ -264,6 +264,30 @@ public class ReminderRepository : IReminderRepository
         await cmd.ExecuteNonQueryAsync();
     }
 
+    public async Task MarkNotifiedManyAsync(IReadOnlyList<long> ids)
+    {
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        await using var conn = _factory.CreateConnection();
+        await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "UPDATE Reminders SET NotifiedAt = $now WHERE Id = $id;";
+        cmd.Parameters.AddWithValue("$now", SqliteTime.ToUtcIso(DateTime.UtcNow));
+        var idParam = cmd.Parameters.Add("$id", SqliteType.Integer);
+
+        foreach (var id in ids)
+        {
+            idParam.Value = id;
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        await tx.CommitAsync();
+    }
+
     public async Task DeleteAsync(long id)
     {
         await using var conn = _factory.CreateConnection();

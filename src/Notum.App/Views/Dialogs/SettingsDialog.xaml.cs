@@ -71,35 +71,59 @@ public partial class SettingsDialog : Window
 
     private async void EnableDashboardLock_OnClick(object sender, RoutedEventArgs e)
     {
-        if (await _viewModel.EnableDashboardLockAsync(
-            EnableLockPasswordBox.Password,
-            EnableLockConfirmBox.Password,
-            _viewModel.DashboardLockHint))
+        try
         {
-            EnableLockPasswordBox.Clear();
-            EnableLockConfirmBox.Clear();
+            if (await _viewModel.EnableDashboardLockAsync(
+                EnableLockPasswordBox.Password,
+                EnableLockConfirmBox.Password,
+                _viewModel.DashboardLockHint))
+            {
+                EnableLockPasswordBox.Clear();
+                EnableLockConfirmBox.Clear();
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogError("SettingsDialog.EnableDashboardLock", ex);
+            _viewModel.ReportError($"Dashboard kilidi etkinleştirilirken hata oluştu: {ex.Message}");
         }
     }
 
     private async void ChangeDashboardLockPassword_OnClick(object sender, RoutedEventArgs e)
     {
-        if (await _viewModel.ChangeDashboardLockPasswordAsync(
-            ChangeCurrentPasswordBox.Password,
-            ChangeNewPasswordBox.Password,
-            ChangeConfirmPasswordBox.Password,
-            _viewModel.DashboardLockHint))
+        try
         {
-            ChangeCurrentPasswordBox.Clear();
-            ChangeNewPasswordBox.Clear();
-            ChangeConfirmPasswordBox.Clear();
+            if (await _viewModel.ChangeDashboardLockPasswordAsync(
+                ChangeCurrentPasswordBox.Password,
+                ChangeNewPasswordBox.Password,
+                ChangeConfirmPasswordBox.Password,
+                _viewModel.DashboardLockHint))
+            {
+                ChangeCurrentPasswordBox.Clear();
+                ChangeNewPasswordBox.Clear();
+                ChangeConfirmPasswordBox.Clear();
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogError("SettingsDialog.ChangeDashboardLockPassword", ex);
+            _viewModel.ReportError($"Dashboard parolası güncellenirken hata oluştu: {ex.Message}");
         }
     }
 
     private async void DisableDashboardLock_OnClick(object sender, RoutedEventArgs e)
     {
-        if (await _viewModel.DisableDashboardLockAsync(DisableLockPasswordBox.Password))
+        try
         {
-            DisableLockPasswordBox.Clear();
+            if (await _viewModel.DisableDashboardLockAsync(DisableLockPasswordBox.Password))
+            {
+                DisableLockPasswordBox.Clear();
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogError("SettingsDialog.DisableDashboardLock", ex);
+            _viewModel.ReportError($"Dashboard kilidi kaldırılırken hata oluştu: {ex.Message}");
         }
     }
 }

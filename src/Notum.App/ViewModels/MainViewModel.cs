@@ -29,6 +29,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private bool _disposed;
     private string _dashboardLockSalt = string.Empty;
     private string _dashboardLockHash = string.Empty;
+    private PasswordAttemptThrottle _dashboardUnlockThrottle = new();
+    internal PasswordAttemptThrottle DashboardUnlockThrottle
+    {
+        get => _dashboardUnlockThrottle;
+        set => _dashboardUnlockThrottle = value ?? new PasswordAttemptThrottle();
+    }
 
     [ObservableProperty] private bool _isCommandPaletteOpen;
     [ObservableProperty] private bool _isNotificationsOpen;
@@ -410,19 +416,30 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         if (!IsDashboardLockEnabled)
         {
+            _dashboardUnlockThrottle.Reset();
             DashboardUnlockError = string.Empty;
             IsDashboardLocked = false;
             return true;
+        }
+
+        if (_dashboardUnlockThrottle.IsLockedOut(out var waitSeconds))
+        {
+            DashboardUnlockError = $"Çok fazla hatalı deneme. Lütfen {waitSeconds} saniye bekleyin.";
+            return false;
         }
 
         if (NoteEncryptionService.VerifyPassword(_dashboardLockSalt, _dashboardLockHash, password))
         {
+            _dashboardUnlockThrottle.Reset();
             DashboardUnlockError = string.Empty;
             IsDashboardLocked = false;
             return true;
         }
 
-        DashboardUnlockError = "Parola hatalı. Lütfen tekrar deneyin.";
+        int cooldown = _dashboardUnlockThrottle.RegisterFailure();
+        DashboardUnlockError = cooldown > 0
+            ? $"Parola hatalı. Çok fazla deneme nedeniyle {cooldown} saniye bekleyin."
+            : "Parola hatalı. Lütfen tekrar deneyin.";
         return false;
     }
 
@@ -1005,10 +1022,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         if (IsDashboardLocked || noteIds.Count == 0) return;
         await _autoSaveService.FlushAsync();
-        foreach (var id in noteIds)
-        {
-            await _noteRepo.MoveToNotebookAsync(id, notebookId);
-        }
+        await _noteRepo.BulkMoveToNotebookAsync(noteIds, notebookId);
         Workspace.ExitMultiSelectMode();
         await RefreshAllAsync(reloadEditor: false);
     }
@@ -1017,10 +1031,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         if (IsDashboardLocked || noteIds.Count == 0 || string.IsNullOrWhiteSpace(rawTag)) return;
         await _autoSaveService.FlushAsync();
-        foreach (var id in noteIds)
-        {
-            await _tagRepo.AddTagToNoteAsync(id, rawTag);
-        }
+        await _tagRepo.BulkAddTagToNotesAsync(noteIds, rawTag);
         Workspace.ExitMultiSelectMode();
         await RefreshAllAsync(reloadEditor: false);
     }
@@ -1029,10 +1040,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         if (IsDashboardLocked || noteIds.Count == 0) return;
         await _autoSaveService.FlushAsync();
-        foreach (var id in noteIds)
-        {
-            await _noteRepo.SetArchivedAsync(id, true);
-        }
+        await _noteRepo.BulkSetArchivedAsync(noteIds, true);
         Workspace.ExitMultiSelectMode();
         await RefreshAllAsync(reloadEditor: false);
         await SyncSplitEditorAfterFilterChangeAsync();
@@ -1063,10 +1071,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
         await _autoSaveService.FlushAsync();
-        foreach (var id in noteIds)
-        {
-            await _noteRepo.SoftDeleteAsync(id);
-        }
+        await _noteRepo.BulkSoftDeleteAsync(noteIds);
         Workspace.ExitMultiSelectMode();
         await RefreshAllAsync(reloadEditor: false);
         await SyncSplitEditorAfterFilterChangeAsync();

@@ -924,7 +924,7 @@
                                     Visibility="{Binding IsDashboardLockEnabled, Converter={StaticResource InverseBoolToVisibilityConverter}}">
                                 <StackPanel>
                                     <TextBlock Text="Dashboard Kilidi Oluştur" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4"/>
-                                    <TextBlock Text="En az 4 karakterlik bir dashboard parolası belirleyin." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,10"/>
+                                    <TextBlock Text="En az 8 karakterlik bir dashboard parolası belirleyin." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,10"/>
                                     <Grid Margin="0,0,0,12">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>

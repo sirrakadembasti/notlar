@@ -1,5 +1,7 @@
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
+using Notum.App.Services;
 
 namespace Notum.App.Views.Dialogs;
 
@@ -16,14 +18,16 @@ public partial class PasswordDialog : Window
         _requireConfirmation = requireConfirmation;
         HeadingText.Text = string.IsNullOrWhiteSpace(title) ? "Parola Girin" : title;
         SubtitleText.Text = requireConfirmation
-            ? "Not içeriği AES-256 ile yerel olarak şifrelenecektir. Parolanızı unutmayın."
+            ? $"Not içeriği AES-256 ile yerel olarak şifrelenecektir (en az {PasswordSecurityPolicy.MinNewPasswordLength} karakter). Parolanızı unutmayın."
             : "Şifreli not içeriğini açmak için parolanızı girin.";
         ConfirmPanel.Visibility = requireConfirmation ? Visibility.Visible : Visibility.Collapsed;
         HintInputPanel.Visibility = requireConfirmation ? Visibility.Visible : Visibility.Collapsed;
+        StrengthPanel.Visibility = requireConfirmation ? Visibility.Visible : Visibility.Collapsed;
 
         if (requireConfirmation)
         {
             HintInput.Text = existingHint ?? string.Empty;
+            UpdateStrengthIndicator(string.Empty);
         }
         else if (!string.IsNullOrWhiteSpace(existingHint))
         {
@@ -32,6 +36,25 @@ public partial class PasswordDialog : Window
         }
 
         Loaded += (_, _) => PasswordInput.Focus();
+    }
+
+    private void PasswordInput_OnPasswordChanged(object sender, RoutedEventArgs e)
+    {
+        if (_requireConfirmation)
+        {
+            UpdateStrengthIndicator(PasswordInput.Password);
+        }
+    }
+
+    private void UpdateStrengthIndicator(string password)
+    {
+        var info = PasswordSecurityPolicy.EvaluateStrength(password);
+        StrengthLabel.Text = info.Label;
+        var baseColor = ThemeService.ParseColorSafe(info.ColorHex, Colors.Orange);
+        var readable = ThemeService.EnsureReadableForeground(baseColor, ThemeState.Instance.SurfaceColor, 4.5);
+        var brush = new SolidColorBrush(readable);
+        brush.Freeze();
+        StrengthLabel.Foreground = brush;
     }
 
     private void Confirm_OnClick(object sender, RoutedEventArgs e)
@@ -44,9 +67,9 @@ public partial class PasswordDialog : Window
             return;
         }
 
-        if (_requireConfirmation && pwd.Length < 4)
+        if (_requireConfirmation && pwd.Length < PasswordSecurityPolicy.MinNewPasswordLength)
         {
-            ShowError("Parola en az 4 karakter olmalıdır.");
+            ShowError($"Parola en az {PasswordSecurityPolicy.MinNewPasswordLength} karakter olmalıdır.");
             PasswordInput.Focus();
             return;
         }

@@ -31,13 +31,14 @@ internal static class DialogDragHelper
         }
     }
 
-    private static bool IsInteractiveOrigin(DependencyObject? origin)
+    internal static bool IsInteractiveOrigin(DependencyObject? origin)
     {
         var current = origin;
         while (current is not null)
         {
             if (current is ButtonBase
                 or TextBoxBase
+                or PasswordBox
                 or Selector
                 or Slider
                 or ScrollBar

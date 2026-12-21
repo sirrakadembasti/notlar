@@ -118,6 +118,33 @@ public class TagRepository : ITagRepository
         return await GetByNoteIdInternalAsync(conn, noteId);
     }
 
+    public async Task BulkAddTagToNotesAsync(IReadOnlyList<long> noteIds, string rawTagName)
+    {
+        var clean = NormalizeTagName(rawTagName);
+        if (noteIds.Count == 0 || string.IsNullOrWhiteSpace(clean))
+        {
+            return;
+        }
+
+        await using var conn = _factory.CreateConnection();
+        await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync();
+        long tagId = await EnsureTagAsync(conn, clean, tx);
+
+        await using var linkCmd = conn.CreateCommand();
+        linkCmd.Transaction = tx;
+        linkCmd.CommandText = "INSERT OR IGNORE INTO NoteTags (NoteId, TagId) VALUES ($n, $t);";
+        var noteParam = linkCmd.Parameters.Add("$n", SqliteType.Integer);
+        linkCmd.Parameters.AddWithValue("$t", tagId);
+
+        foreach (var noteId in noteIds)
+        {
+            noteParam.Value = noteId;
+            await linkCmd.ExecuteNonQueryAsync();
+        }
+
+        await tx.CommitAsync();
+    }
+
     public async Task<List<Tag>> RemoveTagFromNoteAsync(long noteId, long tagId)
     {
         await using var conn = _factory.CreateConnection();

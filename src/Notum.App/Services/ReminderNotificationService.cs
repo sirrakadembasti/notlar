@@ -30,10 +30,7 @@ public class ReminderNotificationService : IReminderNotificationService
         var newlyDue = await _reminderRepo.GetDueUnnotifiedAsync();
         if (newlyDue.Count > 0)
         {
-            foreach (var reminder in newlyDue)
-            {
-                await _reminderRepo.MarkNotifiedAsync(reminder.Id);
-            }
+            await _reminderRepo.MarkNotifiedManyAsync(newlyDue.Select(r => r.Id).ToList());
             DueReminders = newlyDue;
             NewDueRemindersArrived?.Invoke(this, newlyDue);
         }

@@ -18,6 +18,7 @@ public partial class App : Application
     private Mutex? _instanceMutex;
     private CancellationTokenSource? _pipeCts;
     private bool _allowRealClose;
+    private int _handlingDispatcherError;
 
     private static string BuildPipeName()
     {
@@ -60,6 +61,29 @@ public partial class App : Application
         DispatcherUnhandledException += (_, args) =>
         {
             AppLogger.LogCrash("DispatcherUnhandledException", args.Exception);
+            if (args.Exception is not OutOfMemoryException and not StackOverflowException)
+            {
+                args.Handled = true;
+                if (Interlocked.CompareExchange(ref _handlingDispatcherError, 1, 0) == 0)
+                {
+                    try
+                    {
+                        var logPath = Path.Combine(
+                            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                            "Notum",
+                            "crash.log");
+                        MessageBox.Show(
+                            $"Beklenmeyen bir arayüz hatası oluştu ve günlüğe kaydedildi:\n{args.Exception.Message}\n\nGünlük: {logPath}",
+                            "Notum",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Error);
+                    }
+                    finally
+                    {
+                        Interlocked.Exchange(ref _handlingDispatcherError, 0);
+                    }
+                }
+            }
         };
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
         {
@@ -70,58 +94,89 @@ public partial class App : Application
             AppLogger.LogCrash("TaskScheduler.UnobservedTaskException", args.Exception);
             args.SetObserved();
         };
+        SessionEnding += OnSessionEnding;
 
         base.OnStartup(e);
 
-        _root = AppCompositionRoot.Create();
-        _root.NotificationService.Start();
-        _root.BackupService.Start();
-
-        var mainWindow = _root.CreateMainWindow();
-        MainWindow = mainWindow;
-
-        _pipeCts = new CancellationTokenSource();
-        StartSingleInstancePipeServer(mainWindow, _pipeCts.Token);
-
-        _trayService = new TrayNotificationService();
-        _trayService.Initialize();
-        _trayService.OpenRequested += (_, _) => RestoreMainWindowFromTray(mainWindow);
-        _trayService.NewNoteRequested += (_, _) =>
+        try
         {
-            RestoreMainWindowFromTray(mainWindow);
-            if (_root.MainViewModel.IsDashboardLocked) return;
-            _ = AppLogger.RunSafeAsync(() => _root.MainViewModel.CreateNewNoteAsync(), "Tray.NewNote");
-        };
-        _trayService.ReminderClicked += (_, noteId) =>
-        {
-            RestoreMainWindowFromTray(mainWindow);
-            if (_root.MainViewModel.IsDashboardLocked) return;
-            _ = AppLogger.RunSafeAsync(() => _root.MainViewModel.OpenNoteByIdAsync(noteId), "Tray.OpenReminder");
-        };
-        _trayService.ExitRequested += (_, _) =>
-        {
-            _allowRealClose = true;
-            mainWindow.Close();
-        };
+            _root = AppCompositionRoot.Create();
+            _root.NotificationService.Start();
+            _root.BackupService.Start();
 
-        _root.NotificationService.NewDueRemindersArrived += (_, dueList) =>
-        {
-            if (dueList.Count == 0 || _trayService is null) return;
-            var isLocked = _root.MainViewModel.IsDashboardLocked;
-            var body = FormatReminderToastBody(dueList, isLocked);
-            _trayService.ShowReminderToast("Notum Hatırlatıcısı", body, isLocked ? 0 : dueList[0].NoteId);
-        };
+            var mainWindow = _root.CreateMainWindow();
+            MainWindow = mainWindow;
 
-        mainWindow.StateChanged += (_, _) =>
-        {
-            if (mainWindow.WindowState == WindowState.Minimized && _root.MainViewModel.MinimizeToTray)
+            _pipeCts = new CancellationTokenSource();
+            StartSingleInstancePipeServer(mainWindow, _pipeCts.Token);
+
+            _trayService = new TrayNotificationService();
+            _trayService.Initialize();
+            _trayService.OpenRequested += (_, _) => RestoreMainWindowFromTray(mainWindow);
+            _trayService.NewNoteRequested += (_, _) =>
             {
-                mainWindow.Hide();
-            }
-        };
-        mainWindow.ShouldHideToTrayOnClose = () => !_allowRealClose && _root.MainViewModel.MinimizeToTray;
+                RestoreMainWindowFromTray(mainWindow);
+                if (_root.MainViewModel.IsDashboardLocked) return;
+                _ = AppLogger.RunSafeAsync(() => _root.MainViewModel.CreateNewNoteAsync(), "Tray.NewNote");
+            };
+            _trayService.ReminderClicked += (_, noteId) =>
+            {
+                RestoreMainWindowFromTray(mainWindow);
+                if (_root.MainViewModel.IsDashboardLocked) return;
+                _ = AppLogger.RunSafeAsync(() => _root.MainViewModel.OpenNoteByIdAsync(noteId), "Tray.OpenReminder");
+            };
+            _trayService.ExitRequested += (_, _) =>
+            {
+                _allowRealClose = true;
+                mainWindow.Close();
+            };
 
-        mainWindow.Show();
+            _root.NotificationService.NewDueRemindersArrived += (_, dueList) =>
+            {
+                if (dueList.Count == 0 || _trayService is null) return;
+                var isLocked = _root.MainViewModel.IsDashboardLocked;
+                var body = FormatReminderToastBody(dueList, isLocked);
+                _trayService.ShowReminderToast("Notum Hatırlatıcısı", body, isLocked ? 0 : dueList[0].NoteId);
+            };
+
+            mainWindow.StateChanged += (_, _) =>
+            {
+                if (mainWindow.WindowState == WindowState.Minimized && _root.MainViewModel.MinimizeToTray)
+                {
+                    mainWindow.Hide();
+                    _ = AppLogger.RunSafeAsync(() => _root.MainViewModel.OnClosingAsync(), "App.MinimizeToTrayFlush");
+                }
+            };
+            mainWindow.ShouldHideToTrayOnClose = () => !_allowRealClose && _root.MainViewModel.MinimizeToTray;
+
+            mainWindow.Show();
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogCrash("App.OnStartup", ex);
+            var logPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Notum",
+                "crash.log");
+            MessageBox.Show(
+                $"Notum başlatılırken kritik bir hata oluştu:\n{ex.Message}\n\nLütfen veritabanı dosyasını ve günlük kaydını kontrol edin:\n{logPath}",
+                "Notum — Başlatma Hatası",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            Shutdown(-1);
+        }
+    }
+
+    private void OnSessionEnding(object sender, SessionEndingCancelEventArgs e)
+    {
+        try
+        {
+            _root?.MainViewModel.OnClosingAsync().Wait(TimeSpan.FromSeconds(3));
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogError("App.SessionEnding", ex);
+        }
     }
 
     private void StartSingleInstancePipeServer(MainWindow mainWindow, CancellationToken token)

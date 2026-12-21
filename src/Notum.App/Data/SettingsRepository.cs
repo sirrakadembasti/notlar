@@ -1,3 +1,5 @@
+using Microsoft.Data.Sqlite;
+
 namespace Notum.App.Data;
 
 public class SettingsRepository : ISettingsRepository
@@ -30,6 +32,34 @@ public class SettingsRepository : ISettingsRepository
         cmd.Parameters.AddWithValue("$k", key);
         cmd.Parameters.AddWithValue("$v", value);
         await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task SetManyAsync(IReadOnlyDictionary<string, string> values)
+    {
+        if (values.Count == 0)
+        {
+            return;
+        }
+
+        await using var conn = _factory.CreateConnection();
+        await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            INSERT INTO AppSettings (Key, Value) VALUES ($k, $v)
+            ON CONFLICT(Key) DO UPDATE SET Value = excluded.Value;
+            """;
+        var keyParam = cmd.Parameters.Add("$k", SqliteType.Text);
+        var valParam = cmd.Parameters.Add("$v", SqliteType.Text);
+
+        foreach (var kv in values)
+        {
+            keyParam.Value = kv.Key;
+            valParam.Value = kv.Value;
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        await tx.CommitAsync();
     }
 
     public async Task<Dictionary<string, string>> GetAllAsync()

@@ -8,6 +8,8 @@ namespace Notum.App.Services;
 
 public partial class MarkdownImportService : IMarkdownImportService
 {
+    public const long MaxMarkdownFileBytes = 10L * 1024 * 1024;
+
     private readonly INoteRepository _noteRepo;
     private readonly INotebookRepository _notebookRepo;
     private readonly ITagRepository _tagRepo;
@@ -33,86 +35,103 @@ public partial class MarkdownImportService : IMarkdownImportService
 
         foreach (var path in filePaths.Where(File.Exists))
         {
-            var raw = await File.ReadAllTextAsync(path);
-            var (meta, body) = ParseFrontmatter(raw);
-
-            var title = meta.GetValueOrDefault("title");
-            if (string.IsNullOrWhiteSpace(title))
+            try
             {
-                title = Path.GetFileNameWithoutExtension(path);
-            }
-            title = title.Trim();
-
-            var notebookName = meta.GetValueOrDefault("notebook") ?? meta.GetValueOrDefault("folder");
-            if (string.IsNullOrWhiteSpace(notebookName) && !string.IsNullOrWhiteSpace(rootFolderForNotebooks))
-            {
-                var relDir = Path.GetDirectoryName(Path.GetRelativePath(rootFolderForNotebooks, path));
-                if (!string.IsNullOrWhiteSpace(relDir) && relDir != ".")
+                var info = new FileInfo(path);
+                if (info.Length > MaxMarkdownFileBytes)
                 {
-                    notebookName = relDir.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
+                    result.FailedCount++;
+                    result.FailedFiles.Add($"{Path.GetFileName(path)} (boyut limiti 10 MB aşıldı)");
+                    continue;
                 }
-            }
 
-            long? notebookId = null;
-            if (!string.IsNullOrWhiteSpace(notebookName))
-            {
-                var cleanNb = notebookName.Trim();
-                var nb = existingNotebooks.FirstOrDefault(x => x.Name.Equals(cleanNb, StringComparison.OrdinalIgnoreCase));
-                if (nb is null)
+                var raw = await File.ReadAllTextAsync(path);
+                var (meta, body) = ParseFrontmatter(raw);
+
+                var title = meta.GetValueOrDefault("title");
+                if (string.IsNullOrWhiteSpace(title))
                 {
-                    nb = await _notebookRepo.CreateAsync(cleanNb, "#3B82F6");
-                    existingNotebooks.Add(nb);
+                    title = Path.GetFileNameWithoutExtension(path);
                 }
-                notebookId = nb.Id;
-            }
+                title = title.Trim();
 
-            bool isDuplicate = existingNotes.Any(x =>
-                string.Equals(x.Title, title, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(x.Content.Trim(), body.Trim(), StringComparison.Ordinal));
-            if (isDuplicate)
-            {
-                result.SkippedDuplicateCount++;
-                continue;
-            }
-
-            var createdAt = TryParseDate(meta.GetValueOrDefault("created")) ?? File.GetCreationTime(path);
-            var updatedAt = TryParseDate(meta.GetValueOrDefault("updated")) ?? File.GetLastWriteTime(path);
-            bool isPinned = bool.TryParse(meta.GetValueOrDefault("pinned"), out var p) && p;
-            bool isFavorite = bool.TryParse(meta.GetValueOrDefault("favorite"), out var f) && f;
-
-            var imported = await _noteRepo.ImportNoteAsync(new Note
-            {
-                Title = title,
-                Content = body,
-                IsPinned = isPinned,
-                IsFavorite = isFavorite,
-                CreatedAt = createdAt,
-                UpdatedAt = updatedAt
-            }, notebookId);
-
-            var tags = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (meta.TryGetValue("tags", out var tagMeta) && !string.IsNullOrWhiteSpace(tagMeta))
-            {
-                foreach (var t in tagMeta.Trim('[', ']').Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                var notebookName = meta.GetValueOrDefault("notebook") ?? meta.GetValueOrDefault("folder");
+                if (string.IsNullOrWhiteSpace(notebookName) && !string.IsNullOrWhiteSpace(rootFolderForNotebooks))
                 {
-                    var clean = t.Trim('"', '\'', '#', ' ');
-                    if (!string.IsNullOrWhiteSpace(clean)) tags.Add(clean);
+                    var relDir = Path.GetDirectoryName(Path.GetRelativePath(rootFolderForNotebooks, path));
+                    if (!string.IsNullOrWhiteSpace(relDir) && relDir != ".")
+                    {
+                        notebookName = relDir.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
+                    }
                 }
-            }
 
-            foreach (var inlineTag in ExtractInlineTags(body))
+                long? notebookId = null;
+                if (!string.IsNullOrWhiteSpace(notebookName))
+                {
+                    var cleanNb = notebookName.Trim();
+                    var nb = existingNotebooks.FirstOrDefault(x => x.Name.Equals(cleanNb, StringComparison.OrdinalIgnoreCase));
+                    if (nb is null)
+                    {
+                        nb = await _notebookRepo.CreateAsync(cleanNb, "#3B82F6");
+                        existingNotebooks.Add(nb);
+                    }
+                    notebookId = nb.Id;
+                }
+
+                bool isDuplicate = existingNotes.Any(x =>
+                    string.Equals(x.Title, title, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(x.Content.Trim(), body.Trim(), StringComparison.Ordinal));
+                if (isDuplicate)
+                {
+                    result.SkippedDuplicateCount++;
+                    continue;
+                }
+
+                var createdAt = TryParseDate(meta.GetValueOrDefault("created")) ?? File.GetCreationTime(path);
+                var updatedAt = TryParseDate(meta.GetValueOrDefault("updated")) ?? File.GetLastWriteTime(path);
+                bool isPinned = bool.TryParse(meta.GetValueOrDefault("pinned"), out var p) && p;
+                bool isFavorite = bool.TryParse(meta.GetValueOrDefault("favorite"), out var f) && f;
+
+                var imported = await _noteRepo.ImportNoteAsync(new Note
+                {
+                    Title = title,
+                    Content = body,
+                    IsPinned = isPinned,
+                    IsFavorite = isFavorite,
+                    CreatedAt = createdAt,
+                    UpdatedAt = updatedAt
+                }, notebookId);
+
+                var tags = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                if (meta.TryGetValue("tags", out var tagMeta) && !string.IsNullOrWhiteSpace(tagMeta))
+                {
+                    foreach (var t in tagMeta.Trim('[', ']').Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    {
+                        var clean = t.Trim('"', '\'', '#', ' ');
+                        if (!string.IsNullOrWhiteSpace(clean)) tags.Add(clean);
+                    }
+                }
+
+                foreach (var inlineTag in ExtractInlineTags(body))
+                {
+                    tags.Add(inlineTag);
+                }
+
+                if (tags.Count > 0)
+                {
+                    await _tagRepo.SetNoteTagsAsync(imported.Id, tags);
+                }
+
+                existingNotes.Add(imported);
+                result.ImportedCount++;
+                result.ImportedTitles.Add(title);
+            }
+            catch (Exception ex)
             {
-                tags.Add(inlineTag);
+                AppLogger.LogError($"MarkdownImportService.ImportFile({path})", ex);
+                result.FailedCount++;
+                result.FailedFiles.Add(Path.GetFileName(path));
             }
-
-            if (tags.Count > 0)
-            {
-                await _tagRepo.SetNoteTagsAsync(imported.Id, tags);
-            }
-
-            existingNotes.Add(imported);
-            result.ImportedCount++;
-            result.ImportedTitles.Add(title);
         }
 
         return result;

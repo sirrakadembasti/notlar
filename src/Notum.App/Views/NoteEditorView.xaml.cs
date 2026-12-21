@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
@@ -131,7 +132,7 @@ public partial class NoteEditorView : UserControl
         InsertRawIntoEditor(insertion);
     }
 
-    private async void EditorTextBox_OnPreviewKeyDown(object sender, KeyEventArgs e)
+    private void EditorTextBox_OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (_vm is null || !_vm.HasNote) return;
         var mods = Keyboard.Modifiers;
@@ -159,7 +160,7 @@ public partial class NoteEditorView : UserControl
                     e.Handled = true;
                     break;
                 case Key.V:
-                    if (_vm.CanEditActiveContent && await TryPasteClipboardImageAsync())
+                    if (_vm.CanEditActiveContent && TryHandleClipboardImagePasteSync())
                     {
                         e.Handled = true;
                     }
@@ -195,26 +196,58 @@ public partial class NoteEditorView : UserControl
         });
     }
 
-    private async Task<bool> TryPasteClipboardImageAsync()
+    private bool TryHandleClipboardImagePasteSync()
     {
         if (_vm is null || !_vm.CanEditActiveContent) return false;
+        const int maxDimension = 8192;
+        const long maxPixels = 32_000_000L;
+
         try
         {
-            if (!Clipboard.ContainsImage()) return false;
-            var image = Clipboard.GetImage();
+            BitmapSource? image = null;
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                try
+                {
+                    if (!Clipboard.ContainsImage()) return false;
+                    image = Clipboard.GetImage();
+                    break;
+                }
+                catch (COMException) when (attempt < 2)
+                {
+                    Thread.Sleep(30);
+                }
+            }
+
             if (image is null) return false;
+            if (image.PixelWidth > maxDimension
+                || image.PixelHeight > maxDimension
+                || (long)image.PixelWidth * image.PixelHeight > maxPixels)
+            {
+                MessageBox.Show(
+                    $"Panodaki görsel çok büyük ({image.PixelWidth}x{image.PixelHeight}). Maksimum desteklenen boyut {maxDimension}px kenar / 32 megapikseldir.",
+                    "Notum",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return true;
+            }
 
             using var ms = new MemoryStream();
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(image));
             encoder.Save(ms);
 
+            var pngBytes = ms.ToArray();
             var fileName = $"ekran_goruntusu_{DateTime.Now:yyyyMMdd_HHmmss}.png";
-            await _vm.AttachBytesAndInsertImageAsync(fileName, ms.ToArray());
+            _ = AppLogger.RunSafeAsync(
+                () => _vm.AttachBytesAndInsertImageAsync(fileName, pngBytes),
+                "NoteEditorView.PasteClipboardImage",
+                msg => MessageBox.Show($"Görsel yapıştırılamadı: {msg}", "Notum", MessageBoxButton.OK, MessageBoxImage.Warning));
             return true;
         }
         catch (Exception ex)
         {
+            AppLogger.LogError("NoteEditorView.TryHandleClipboardImagePasteSync", ex);
             MessageBox.Show($"Görsel yapıştırılamadı: {ex.Message}", "Notum", MessageBoxButton.OK, MessageBoxImage.Warning);
             return true;
         }

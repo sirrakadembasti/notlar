@@ -52,22 +52,28 @@ public class DatabaseInitializer
 
         if (version < 3)
         {
-            MigrateToV3Faz5Features(conn);
-            SetUserVersion(conn, 3);
+            using var tx = conn.BeginTransaction();
+            MigrateToV3Faz5Features(conn, tx);
+            SetUserVersion(conn, 3, tx);
+            tx.Commit();
             version = 3;
         }
 
         if (version < 4)
         {
-            MigrateToV4DefaultsAndSecurity(conn);
-            SetUserVersion(conn, 4);
+            using var tx = conn.BeginTransaction();
+            MigrateToV4DefaultsAndSecurity(conn, tx);
+            SetUserVersion(conn, 4, tx);
+            tx.Commit();
             version = 4;
         }
 
         if (version < CurrentSchemaVersion)
         {
-            MigrateToV5LockHints(conn);
-            SetUserVersion(conn, CurrentSchemaVersion);
+            using var tx = conn.BeginTransaction();
+            MigrateToV5LockHints(conn, tx);
+            SetUserVersion(conn, CurrentSchemaVersion, tx);
+            tx.Commit();
         }
 
         SeedTemplatesIfEmpty(conn);
@@ -80,9 +86,10 @@ public class DatabaseInitializer
         return Convert.ToInt32(cmd.ExecuteScalar(), CultureInfo.InvariantCulture);
     }
 
-    private static void SetUserVersion(SqliteConnection conn, int version)
+    private static void SetUserVersion(SqliteConnection conn, int version, SqliteTransaction? tx = null)
     {
         using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = $"PRAGMA user_version = {version};";
         cmd.ExecuteNonQuery();
     }
@@ -132,14 +139,15 @@ public class DatabaseInitializer
         tx.Commit();
     }
 
-    private static void MigrateToV3Faz5Features(SqliteConnection conn)
+    private static void MigrateToV3Faz5Features(SqliteConnection conn, SqliteTransaction tx)
     {
-        EnsureColumnExists(conn, "Notes", "IsLocked", "INTEGER NOT NULL DEFAULT 0");
-        EnsureColumnExists(conn, "Notes", "LockSalt", "TEXT NULL");
-        EnsureColumnExists(conn, "Notes", "LockHash", "TEXT NULL");
-        EnsureColumnExists(conn, "Reminders", "Recurrence", "TEXT NOT NULL DEFAULT 'None'");
+        EnsureColumnExists(conn, "Notes", "IsLocked", "INTEGER NOT NULL DEFAULT 0", tx);
+        EnsureColumnExists(conn, "Notes", "LockSalt", "TEXT NULL", tx);
+        EnsureColumnExists(conn, "Notes", "LockHash", "TEXT NULL", tx);
+        EnsureColumnExists(conn, "Reminders", "Recurrence", "TEXT NOT NULL DEFAULT 'None'", tx);
 
         using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = """
             CREATE TABLE IF NOT EXISTS NoteTemplates (
                 Id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -159,9 +167,10 @@ public class DatabaseInitializer
         cmd.ExecuteNonQuery();
     }
 
-    private static void MigrateToV4DefaultsAndSecurity(SqliteConnection conn)
+    private static void MigrateToV4DefaultsAndSecurity(SqliteConnection conn, SqliteTransaction tx)
     {
         using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = """
             INSERT INTO AppSettings (Key, Value) VALUES ('MinimizeToTray', 'true')
             ON CONFLICT(Key) DO UPDATE SET Value = 'true';
@@ -174,19 +183,21 @@ public class DatabaseInitializer
         cmd.ExecuteNonQuery();
     }
 
-    private static void MigrateToV5LockHints(SqliteConnection conn)
+    private static void MigrateToV5LockHints(SqliteConnection conn, SqliteTransaction tx)
     {
-        EnsureColumnExists(conn, "Notes", "LockHint", "TEXT NULL");
+        EnsureColumnExists(conn, "Notes", "LockHint", "TEXT NULL", tx);
         using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = "INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES ('DashboardLockHint', '');";
         cmd.ExecuteNonQuery();
     }
 
-    private static void EnsureColumnExists(SqliteConnection conn, string tableName, string columnName, string columnDef)
+    private static void EnsureColumnExists(SqliteConnection conn, string tableName, string columnName, string columnDef, SqliteTransaction? tx = null)
     {
         var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using (var infoCmd = conn.CreateCommand())
         {
+            infoCmd.Transaction = tx;
             infoCmd.CommandText = $"PRAGMA table_info({tableName});";
             using var reader = infoCmd.ExecuteReader();
             while (reader.Read())
@@ -198,6 +209,7 @@ public class DatabaseInitializer
         if (!existing.Contains(columnName))
         {
             using var alterCmd = conn.CreateCommand();
+            alterCmd.Transaction = tx;
             alterCmd.CommandText = $"ALTER TABLE {tableName} ADD COLUMN {columnName} {columnDef};";
             alterCmd.ExecuteNonQuery();
         }

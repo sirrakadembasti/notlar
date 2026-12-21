@@ -193,7 +193,16 @@ public partial class MainWindow : Window
         if (ShouldHideToTrayOnClose?.Invoke() == true)
         {
             e.Cancel = true;
+            bool isInteractive = Left > -10000 && Top > -10000;
             Hide();
+            _ = AppLogger.RunSafeAsync(async () =>
+            {
+                if (isInteractive)
+                {
+                    await SaveWindowStateAsync();
+                }
+                await _viewModel.OnClosingAsync();
+            }, "MainWindow.HideToTrayFlush");
             return;
         }
 

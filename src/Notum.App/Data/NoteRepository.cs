@@ -526,6 +526,25 @@ public class NoteRepository : INoteRepository
         await cmd.ExecuteNonQueryAsync();
     }
 
+    public async Task BulkMoveToNotebookAsync(IReadOnlyList<long> noteIds, long? notebookId)
+    {
+        if (noteIds.Count == 0) return;
+        await using var conn = _factory.CreateConnection();
+        await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "UPDATE Notes SET NotebookId = $nbId, UpdatedAt = $now WHERE Id = $id;";
+        cmd.Parameters.AddWithValue("$nbId", (object?)notebookId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$now", SqliteTime.ToUtcIso(DateTime.UtcNow));
+        var idParam = cmd.Parameters.Add("$id", SqliteType.Integer);
+        foreach (var id in noteIds)
+        {
+            idParam.Value = id;
+            await cmd.ExecuteNonQueryAsync();
+        }
+        await tx.CommitAsync();
+    }
+
     public async Task<Note> DuplicateAsync(long noteId)
     {
         var source = await GetByIdAsync(noteId)
@@ -692,6 +711,25 @@ public class NoteRepository : INoteRepository
         await cmd.ExecuteNonQueryAsync();
     }
 
+    public async Task BulkSetArchivedAsync(IReadOnlyList<long> noteIds, bool isArchived)
+    {
+        if (noteIds.Count == 0) return;
+        await using var conn = _factory.CreateConnection();
+        await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "UPDATE Notes SET IsArchived = $val, IsPinned = CASE WHEN $val = 1 THEN 0 ELSE IsPinned END, UpdatedAt = $now WHERE Id = $id;";
+        cmd.Parameters.AddWithValue("$val", isArchived ? 1 : 0);
+        cmd.Parameters.AddWithValue("$now", SqliteTime.ToUtcIso(DateTime.UtcNow));
+        var idParam = cmd.Parameters.Add("$id", SqliteType.Integer);
+        foreach (var id in noteIds)
+        {
+            idParam.Value = id;
+            await cmd.ExecuteNonQueryAsync();
+        }
+        await tx.CommitAsync();
+    }
+
     public async Task SoftDeleteAsync(long id)
     {
         await using var conn = _factory.CreateConnection();
@@ -700,6 +738,24 @@ public class NoteRepository : INoteRepository
         cmd.Parameters.AddWithValue("$now", SqliteTime.ToUtcIso(DateTime.UtcNow));
         cmd.Parameters.AddWithValue("$id", id);
         await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task BulkSoftDeleteAsync(IReadOnlyList<long> noteIds)
+    {
+        if (noteIds.Count == 0) return;
+        await using var conn = _factory.CreateConnection();
+        await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "UPDATE Notes SET IsDeleted = 1, IsPinned = 0, DeletedAt = $now WHERE Id = $id;";
+        cmd.Parameters.AddWithValue("$now", SqliteTime.ToUtcIso(DateTime.UtcNow));
+        var idParam = cmd.Parameters.Add("$id", SqliteType.Integer);
+        foreach (var id in noteIds)
+        {
+            idParam.Value = id;
+            await cmd.ExecuteNonQueryAsync();
+        }
+        await tx.CommitAsync();
     }
 
     public async Task RestoreAsync(long id)

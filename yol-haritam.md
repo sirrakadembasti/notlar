@@ -3,7 +3,7 @@
 > **Tarih:** 21 Aralık 2026  
 > **İncelenen Commit:** `4c919cb` (`HEAD -> master`, toplam 9 commit)  
 > **Kapsam:** Git geçmişi, `README.md`, tüm kaynak kod (`src/Notum.App/`), test projesi (`tests/Notum.Tests/`), güvenlik açıkları, buglar, defansif programlama eksiklikleri, mimari/frontend/backend/API değerlendirmesi ve yeni özellik önerileri.  
-> **Durum:** Faz 1 görevleri (`SEC-01`, `SEC-02`, `SEC-03`, `SEC-04`, `SEC-06`, `BUG-01`, `BUG-02`) tamamlandı ve **109 / 109 test** başarıyla geçti (`0 Uyarı, 0 Hata`). Her madde tamamlanıp ilgili testlerle doğrulandığında `[ ]` işareti `[x]` olarak güncellenmelidir.
+> **Durum:** Faz 1 (`SEC-01`, `SEC-02`, `SEC-03`, `SEC-04`, `SEC-06`, `BUG-01`, `BUG-02`) ve Faz 2 (`DEF-01` – `DEF-05`, `BUG-03` – `BUG-06`, `SEC-05`, `SEC-07`) görevleri tamamlandı; **116 / 116 test** başarıyla geçti (`0 Uyarı, 0 Hata`). Her madde tamamlanıp ilgili testlerle doğrulandığında `[ ]` işareti `[x]` olarak güncellenmelidir.
 
 ---
 
@@ -27,8 +27,8 @@
   - `c201520` — Faz 6: Final doğrulama kapısı, bul-değiştir düzeltmesi ve regresyon paketi
   - `4c919cb` — Kompakt üst bar, Dashboard Kilidi, parola ipuçları, 6 sekmeli Ayarlar ve uygulama ikonu (`MarkdownFlowDocumentRenderer.cs` [506 satır] ve eski `YOL_HARITASI.md` bu commit'te kaldırılmış)
 - **Test & Derleme Baz Çizgisi:**
-  - `tests/Notum.Tests/` içinde **109 adet çalışan xUnit test metodu/vakası** mevcut (`Faz1SecurityAndBackupTests.cs` ile 13 yeni güvenlik/yedek vakası eklendi).
-  - `Notum.App` ve `Notum.Tests` derlemesi `0 Uyarı, 0 Hata`; `dotnet test --no-build --no-restore` sonucu: **109 / 109 başarılı (`0` başarısız, `0` atlanan, 36 sn)**.
+  - `tests/Notum.Tests/` içinde **116 adet çalışan xUnit test metodu/vakası** mevcut (`Faz1SecurityAndBackupTests.cs` ile 13 ve `Faz2StabilityAndCryptoTests.cs` ile 7 yeni test vakası eklendi).
+  - `Notum.App` ve `Notum.Tests` derlemesi `0 Uyarı, 0 Hata`; `dotnet test --no-build --no-restore` sonucu: **116 / 116 başarılı (`0` başarısız, `0` atlanan, 45 sn)**.
 - **Katman Sınırları:**
   - **Frontend:** WPF XAML Views (`MainWindow`, `NoteEditorView`, `NoteListView`, `SidebarView`, `CalendarAgendaView`, `StatsHeaderView`, `NoteCard`, `AuroraBackground`, 8 dialog), Styles (`Colors.xaml`, `Controls.xaml`, `Icons.xaml`, `Typography.xaml`), `ValueConverters.cs` ve MVVM ViewModels (`MainViewModel`, `NoteEditorViewModel`, `NoteWorkspaceViewModel`, `SettingsViewModel`, `CommandPaletteViewModel`, `CalendarAgendaViewModel`, `SidebarViewModel`, `StatsHeaderViewModel`).
   - **Backend (Yerel Uygulama & Veri Katmanı):** `AppCompositionRoot`, `SqliteConnectionFactory`, `DatabaseInitializer` (şema `v5`, WAL, FTS5), 8 Repository (`Note`, `Notebook`, `Tag`, `Reminder`, `Attachment`, `Settings`, `Theme`, `Template`) ve 12 Servis (`AutoSaveService`, `NoteEncryptionService`, `BackupService`, `ExportService`, `AttachmentService`, `MarkdownImportService`, `ThemeService`, `TrayNotificationService`, `ReminderNotificationService`, `WikiLinkService`, `MarkdownMetricsService`, `AppLogger`).
@@ -80,7 +80,7 @@
     5. `CreateNewNoteAsync`, `OpenNoteByIdAsync`, `SnoozeReminderAsync`, `BulkDeleteNotesAsync` gibi bazı public/command metotlarında `IsDashboardLocked` muhafızı bulunmuyor.
   - **Önerilen Çözüm:** Ya gerçek veritabanı şifrelemesine (SQLCipher veya parola türevli anahtar zarflama) geçilmeli ya da arayüz metni bunun bir **"Yerel Arayüz Gizlilik Kilidi"** olduğu şeklinde dürüstçe güncellenmelidir. Tek örnek aktivasyonu Named Pipe / özel pencere mesajı üzerinden `RestoreMainWindowFromTray` çağırmalı; `LockDashboard()` önce `FlushAsync` yapıp kasa oturumunu sıfırlamalı; kilitliyken bildirimler genel metin (*"Zamanı gelen bir hatırlatıcınız var"*) göstermeli; tüm mutasyon/okuma komutlarına `IsDashboardLocked` kontrolü eklenmelidir.
 
-- [ ] **`SEC-05` [Yüksek] Kriptografi Güçlendirme İhtiyacı**
+- [x] **`SEC-05` [Yüksek] Kriptografi Güçlendirme İhtiyacı**
   - **Konum:** `src/Notum.App/Services/NoteEncryptionService.cs` (`L8-121`).
   - **Kök Neden:**
     1. PBKDF2 iterasyon sayısı `100_000` (OWASP güncel önerisi PBKDF2-HMAC-SHA256 için ≥ `600_000` veya Argon2id).
@@ -96,7 +96,7 @@
   - **Kök Neden:** `IsLockedAndSealed == true` iken yalnızca ana içerik gizleniyor; başlık `TextBox`'ı (`IsReadOnly="{Binding IsDeleted}"`) düzenlenebiliyor, klasör/pin/favori/etiket/hatırlatıcı değiştirilebiliyor ve **ek dosyaları tamamen görünür, tıklanıp açılabilir ve silinebilir** durumda kalıyor. Ayrıca `ToggleLockAsync` (`L740`), oturumda kilidi açılmış bir notta kullanıcıdan yeniden parola veya onay istemeden `_sessionPassword` ile kalıcı kilidi tek tıkla kaldırabiliyor.
   - **Önerilen Çözüm:** `IsLockedAndSealed` iken başlık, klasör, etiket, hatırlatıcı, ek ekleme/silme/açma kontrollerini gizle veya salt-okunur/devre dışı yap; kalıcı kilit kaldırma işleminde her zaman onay diyaloğu ve/veya yeniden parola doğrulaması iste.
 
-- [ ] **`SEC-07` [Yüksek] Brute-Force Hız Sınırlaması Eksikliği ve Zayıf Parola Politikası**
+- [x] **`SEC-07` [Yüksek] Brute-Force Hız Sınırlaması Eksikliği ve Zayıf Parola Politikası**
   - **Konum:** `src/Notum.App/ViewModels/MainViewModel.cs` (`TryUnlockDashboard`), `src/Notum.App/ViewModels/NoteEditorViewModel.cs` (`UnlockWithPasswordAsync`), `src/Notum.App/ViewModels/SettingsViewModel.cs` (`L566`), `src/Notum.App/Views/Dialogs/PasswordDialog.xaml.cs` (`L47`).
   - **Kök Neden:** Ardışık hatalı parola denemelerinde gecikme (exponential backoff) veya geçici kilitleme mekanizması yok. Minimum parola uzunluğu 4 karakter ve kullanıcıya parola gücü geri bildirilmiyor.
   - **Önerilen Çözüm:** 3–5 hatalı denemeden sonra artan bekleme süresi (örn. 2 sn → 5 sn → 15 sn → 60 sn) ve geri sayım göstergesi ekle; yeni parolalar için önerilen minimum uzunluğu 8 karaktere yükselt (mevcut 4+ karakterli parolaların açılmasını bozmadan) ve parola gücü göstergesi ekle.
@@ -125,22 +125,22 @@
   - **Kök Neden:** `ImportNoteAsync` yalnızca açık not alanlarını yazıyor; `IsLocked`, `LockSalt`, `LockHash` ve `LockHint` sütunları `INSERT` sorgusunda yok. Sonuç olarak yedekten geri yüklenen şifreli notlar `IsLocked = 0` olarak ekleniyor ve `ENCv1:...` ham şifreli metni düz metin olarak görünüyor.
   - **Önerilen Çözüm:** `ImportNoteAsync` içinde `IsLocked`, `LockSalt`, `LockHash`, `LockHint` sütunlarını koru; kilitli notlar için metrik/excerpt değerlerini sıfır/kilitli uyarısıyla yaz.
 
-- [ ] **`BUG-03` [Yüksek] `Ctrl+V` Görsel Yapıştırmada `async void` + `e.Handled` Yarış Hatası**
+- [x] **`BUG-03` [Yüksek] `Ctrl+V` Görsel Yapıştırmada `async void` + `e.Handled` Yarış Hatası**
   - **Konum:** `src/Notum.App/Views/NoteEditorView.xaml.cs` (`L134-166`).
   - **Kök Neden:** `EditorTextBox_OnPreviewKeyDown` içinde `await TryPasteClipboardImageAsync()` çağrıldıktan sonra `e.Handled = true` atanıyor. WPF olay yönlendirmesi ilk `await` noktasında senkron döndüğü için `e.Handled = true` geç kalıyor ve WPF varsayılan yapıştırma davranışını çalıştırabiliyor.
   - **Önerilen Çözüm:** `Clipboard.ContainsImage()` kontrolünü senkron yap; görsel varsa `e.Handled = true` değerini `await` öncesinde ata ve asenkron yapıştırmayı `AppLogger.RunSafeAsync` ile güvenli şekilde başlat.
 
-- [ ] **`BUG-04` [Yüksek] `DialogDragHelper` `PasswordBox`'ı Etkileşimli Kontrol Saymıyor**
+- [x] **`BUG-04` [Yüksek] `DialogDragHelper` `PasswordBox`'ı Etkileşimli Kontrol Saymıyor**
   - **Konum:** `src/Notum.App/Views/Dialogs/DialogDragHelper.cs` (`L39-47`).
   - **Kök Neden:** WPF'de `PasswordBox`, `TextBoxBase` sınıfından türemediği için `IsInteractiveOrigin` içinde kontrol edilmiyor. Parola kutusu içinde fareyle metin seçmeye/tıklamaya çalışmak tüm diyaloğu sürüklüyor.
   - **Önerilen Çözüm:** `or PasswordBox` koşulunu `IsInteractiveOrigin` listesine ekle (benzer şekilde `ComboBoxItem` / `CheckBox` kontrolünü de doğrula).
 
-- [ ] **`BUG-05` [Yüksek] Kapanışta `WpfDispatcherService` Yanlış Thread Hatası**
+- [x] **`BUG-05` [Yüksek] Kapanışta `WpfDispatcherService` Yanlış Thread Hatası**
   - **Konum:** `src/Notum.App/Services/IDispatcherService.cs` (`L23`, `L35`, `L47`).
   - **Kök Neden:** Koşul `disp is { HasShutdownStarted: false, HasShutdownFinished: false } && !disp.CheckAccess()` şeklinde yazıldığı için kapanış başladığında `else` koluna düşüyor ve arka plan thread'inde UI aksiyonu çalıştırılıyor (cross-thread `InvalidOperationException` riski).
   - **Önerilen Çözüm:** Dispatcher kapanmaya başladıysa `else` kolunda arka plan thread'inden çağırmak yerine işlemi sessizce atla (no-op) veya `CheckAccess()` doğruysa doğrudan çalıştır.
 
-- [ ] **`BUG-06` [Yüksek] Tepsiye Gizlenme ve Windows Oturum Kapanışında Veri Kaybı**
+- [x] **`BUG-06` [Yüksek] Tepsiye Gizlenme ve Windows Oturum Kapanışında Veri Kaybı**
   - **Konum:** `src/Notum.App/MainWindow.xaml.cs` (`L193-198`), `src/Notum.App/App.xaml.cs`.
   - **Kök Neden:** `ShouldHideToTrayOnClose` `true` döndüğünde pencere doğrudan `Hide()` ediliyor; bekleyen otomatik kayıt (`FlushAsync`) ve pencere konumu/boyutu kaydı yapılmıyor. Ayrıca `Application.SessionEnding` (Windows kapatma/oturum sonlandırma) yakalanmadığı için son 10 saniyedeki değişiklikler kaybolabilir.
   - **Önerilen Çözüm:** Tepsiye gizlenmeden önce `FlushAsync` (ve gerekirse pencere boyutu kaydı) çalıştır; `App.OnStartup` içinde `SessionEnding` olayını dinleyip senkron/süre sınırlı flush yap.
@@ -194,22 +194,22 @@
 
 ## 5. Defansif Programlama ve Kırılma Koruması Eksiklikleri (`DEF-01` – `DEF-08`)
 
-- [ ] **`DEF-01` [Kritik] Korumasız `async void` Olay İşleyicileri**
+- [x] **`DEF-01` [Kritik] Korumasız `async void` Olay İşleyicileri**
   - **Konum:** `src/Notum.App/Views/Dialogs/TemplatePickerDialog.xaml.cs` (`L19`, `L48`), `src/Notum.App/Views/Dialogs/SettingsDialog.xaml.cs` (`L72`, `L84`, `L98`).
   - **Kök Neden:** `try/catch` içermeyen `async void` metotlarda oluşacak herhangi bir DB/IO istisnası doğrudan uygulamayı çökertebilir.
   - **Önerilen Çözüm:** Tüm `async void` işleyicilerini `try/catch` veya `AppLogger.RunSafeAsync` ile sar ve kullanıcıya anlaşılır hata mesajı göster.
 
-- [ ] **`DEF-02` [Yüksek] Açılış ve Global Çökme Kurtarma Akışı Eksikliği**
+- [x] **`DEF-02` [Yüksek] Açılış ve Global Çökme Kurtarma Akışı Eksikliği**
   - **Konum:** `src/Notum.App/App.xaml.cs` (`L25-88`).
   - **Kök Neden:** `AppCompositionRoot.Create()` veya `_trayService.Initialize()` sırasında DB bozulması/kilitlenmesi gibi bir hata çıkarsa kullanıcı dostu kurtarma ekranı (log yolu, yedekten dönme, salt-okunur deneme) açılmıyor; `DispatcherUnhandledException` yalnızca log yazıp `args.Handled` atamadığı için uygulama sessizce kapanıyor.
   - **Önerilen Çözüm:** Başlangıç akışını `try/catch` içine alıp kurtarma diyaloğu sun; kritik olmayan UI hatalarında `app.log` kaydı ve güvenli kullanıcı bildirimi yap.
 
-- [ ] **`DEF-03` [Yüksek] `AutoSaveService` Eşzamanlılık ve `Dispose` Yarışları**
+- [x] **`DEF-03` [Yüksek] `AutoSaveService` Eşzamanlılık ve `Dispose` Yarışları**
   - **Konum:** `src/Notum.App/Services/AutoSaveService.cs` (`L55-56`, `L150-162`, `L228-269`).
   - **Kök Neden:** `RunClaimedSaveAsync` içindeki `await _saveLock.WaitAsync()` bloğu `try` dışında kalıyor; `FlushAsync` ile `Dispose` eşzamanlı çağrıldığında `SemaphoreSlim` kullanım yarışı veya iptal edilmiş `CancellationTokenSource` üzerinde erken `Dispose()` oluşabilir.
   - **Önerilen Çözüm:** `WaitAsync()` çağrısını `try` bloğuna al, `ObjectDisposedException` durumunu deterministik yönet ve CTS ömrünü görev tamamlandıktan sonra kapat (veya tek uzun ömürlü timer/channel tabanlı kuyruk yapısına geç).
 
-- [ ] **`DEF-04` [Yüksek] Eksik Transaction ve Atomiklik**
+- [x] **`DEF-04` [Yüksek] Eksik Transaction ve Atomiklik**
   - **Konum:**
     - `src/Notum.App/Services/ExportService.cs` (`ImportJsonBackupAsync`)
     - `src/Notum.App/ViewModels/SettingsViewModel.cs` (`EnableDashboardLockAsync`, `ChangeDashboardLockPasswordAsync`, `DisableDashboardLockAsync`)
@@ -219,7 +219,7 @@
   - **Kök Neden:** Çoklu DB yazımlarında ara bir adımda hata olursa (ör. `DashboardLockEnabled='true'` yazılıp `Hash` yazılamazsa veya toplu işlemin yarısı tamamlanırsa) veri tutarsız kalıyor.
   - **Önerilen Çözüm:** İlgili çoklu yazımları tek `SqliteTransaction` içine al; `SettingsRepository`'ye `SetManyAsync` ekle.
 
-- [ ] **`DEF-05` [Yüksek] Kaynak Tüketimi ve Boyut Sınırı Korumasızlığı**
+- [x] **`DEF-05` [Yüksek] Kaynak Tüketimi ve Boyut Sınırı Korumasızlığı**
   - **Konum:** `src/Notum.App/Services/MarkdownImportService.cs`, `src/Notum.App/ViewModels/SettingsViewModel.cs` (`L552`), `src/Notum.App/Services/ExportService.cs` (`L175`), `src/Notum.App/Views/NoteEditorView.xaml.cs` (`L198-221`), `src/Notum.App/Services/AppLogger.cs`.
   - **Kök Neden:**
     1. `MarkdownImportService` dosya boyutu sınırı ve dosya bazlı hata izolasyonu (bir bozuk dosya tüm aktarımı durdurur) içermiyor.
@@ -311,7 +311,7 @@
 | Faz | Kapsam | Öncelik | İlgili Maddeler | Durum |
 | :--- | :--- | :--- | :--- | :---: |
 | **Faz 1** | Güvenlik & Veri Bütünlüğü (Acil) | Kritik | `SEC-01`, `SEC-02`, `SEC-03`, `SEC-04`, `SEC-06`, `BUG-01`, `BUG-02` | `[x]` Tamamlandı |
-| **Faz 2** | Kararlılık, Eşzamanlılık & Defansif Programlama | Yüksek | `DEF-01` – `DEF-05`, `BUG-03` – `BUG-06`, `SEC-05`, `SEC-07` | `[ ]` Onay Bekliyor |
+| **Faz 2** | Kararlılık, Eşzamanlılık & Defansif Programlama | Yüksek | `DEF-01` – `DEF-05`, `BUG-03` – `BUG-06`, `SEC-05`, `SEC-07` | `[x]` Tamamlandı |
 | **Faz 3** | İşlevsel Hatalar, Türkçe Arama & UX Cilası | Orta/Yüksek | `BUG-07` – `BUG-14`, `DEF-06` – `DEF-08`, `SEC-08`, `SEC-09` | `[ ]` Onay Bekliyor |
 | **Faz 4** | Mimari Yeniden Yapılandırma, Performans & Ölü Kod | Orta | `ARC-01` – `ARC-05` | `[ ]` Onay Bekliyor |
 | **Faz 5** | Güvenlik/Stres Testleri, CI/CD & API Hazırlığı | Planlı | `ARC-06`, `ARC-07` | `[ ]` Onay Bekliyor |

@@ -25,6 +25,7 @@ public interface INoteRepository
     Task<Note> ImportNoteAsync(Note source, long? mappedNotebookId);
     Task<Note?> UpdateContentAsync(long id, string title, string content, long? notebookId);
     Task MoveToNotebookAsync(long noteId, long? notebookId);
+    Task BulkMoveToNotebookAsync(IReadOnlyList<long> noteIds, long? notebookId);
     Task<Note> DuplicateAsync(long noteId);
     Task LockNoteAsync(long id, string encryptedPayload, string salt, string hash, string? lockHint = null);
     Task UnlockNotePersistentlyAsync(long id, string plaintext);
@@ -32,7 +33,9 @@ public interface INoteRepository
     Task TogglePinAsync(long id);
     Task ToggleFavoriteAsync(long id);
     Task SetArchivedAsync(long id, bool isArchived);
+    Task BulkSetArchivedAsync(IReadOnlyList<long> noteIds, bool isArchived);
     Task SoftDeleteAsync(long id);
+    Task BulkSoftDeleteAsync(IReadOnlyList<long> noteIds);
     Task RestoreAsync(long id);
     Task PermanentDeleteAsync(long id);
     Task EmptyTrashAsync();
@@ -59,6 +62,7 @@ public interface ITagRepository
     Task<List<Tag>> GetAllWithCountsAsync();
     Task<List<Tag>> GetByNoteIdAsync(long noteId);
     Task<List<Tag>> AddTagToNoteAsync(long noteId, string rawTagName);
+    Task BulkAddTagToNotesAsync(IReadOnlyList<long> noteIds, string rawTagName);
     Task<List<Tag>> RemoveTagFromNoteAsync(long noteId, long tagId);
     Task SetNoteTagsAsync(long noteId, IEnumerable<string> tagNames);
     Task<Tag> CreateAsync(string rawName, string colorHex);
@@ -79,6 +83,7 @@ public interface IReminderRepository
     Task ToggleCompleteAsync(long id);
     Task SnoozeAsync(long id, TimeSpan duration);
     Task MarkNotifiedAsync(long id);
+    Task MarkNotifiedManyAsync(IReadOnlyList<long> ids);
     Task DeleteAsync(long id);
 }
 
@@ -94,6 +99,7 @@ public interface ISettingsRepository
 {
     Task<string> GetAsync(string key, string defaultValue = "");
     Task SetAsync(string key, string value);
+    Task SetManyAsync(IReadOnlyDictionary<string, string> values);
     Task<Dictionary<string, string>> GetAllAsync();
 }
 

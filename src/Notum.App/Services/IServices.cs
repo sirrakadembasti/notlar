@@ -57,7 +57,9 @@ public class MarkdownImportResult
 {
     public int ImportedCount { get; set; }
     public int SkippedDuplicateCount { get; set; }
+    public int FailedCount { get; set; }
     public List<string> ImportedTitles { get; } = [];
+    public List<string> FailedFiles { get; } = [];
 }
 
 public interface IBackupService : IDisposable

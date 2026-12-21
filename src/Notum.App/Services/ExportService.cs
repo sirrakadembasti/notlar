@@ -31,6 +31,8 @@ public class NotumBackupDto
 
 public class ExportService : IExportService
 {
+    public const long MaxImportJsonBytes = 50L * 1024 * 1024;
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -227,8 +229,16 @@ public class ExportService : IExportService
             throw new FileNotFoundException("Yedek dosyası bulunamadı.", filePath);
         }
 
-        var json = await File.ReadAllTextAsync(filePath, Encoding.UTF8);
-        var backup = JsonSerializer.Deserialize<NotumBackupDto>(json, JsonOptions);
+        if (new FileInfo(filePath).Length > MaxImportJsonBytes)
+        {
+            throw new InvalidDataException("JSON yedek dosyası izin verilen maksimum boyutu (50 MB) aşıyor.");
+        }
+
+        NotumBackupDto? backup;
+        await using (var fs = File.OpenRead(filePath))
+        {
+            backup = await JsonSerializer.DeserializeAsync<NotumBackupDto>(fs, JsonOptions);
+        }
         if (backup is null)
         {
             return 0;
@@ -436,24 +446,29 @@ public class ExportService : IExportService
             }
         }
 
+        var settingsToSave = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var kv in backup.Settings)
         {
             if (RestorableSettingKeys.Contains(kv.Key))
             {
-                await _settingsRepo.SetAsync(kv.Key, kv.Value);
+                settingsToSave[kv.Key] = kv.Value;
             }
             else if (kv.Key.Equals("ActiveThemeId", StringComparison.OrdinalIgnoreCase)
                      && long.TryParse(kv.Value, out var oldThemeId))
             {
                 if (themeIdMap.TryGetValue(oldThemeId, out var mappedThemeId))
                 {
-                    await _settingsRepo.SetAsync("ActiveThemeId", mappedThemeId.ToString(CultureInfo.InvariantCulture));
+                    settingsToSave["ActiveThemeId"] = mappedThemeId.ToString(CultureInfo.InvariantCulture);
                 }
                 else if (_themeRepo is not null && await _themeRepo.GetByIdAsync(oldThemeId) is not null)
                 {
-                    await _settingsRepo.SetAsync("ActiveThemeId", kv.Value);
+                    settingsToSave["ActiveThemeId"] = kv.Value;
                 }
             }
+        }
+        if (settingsToSave.Count > 0)
+        {
+            await _settingsRepo.SetManyAsync(settingsToSave);
         }
 
         return importedCount;

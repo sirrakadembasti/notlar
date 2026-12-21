@@ -310,6 +310,8 @@ public partial class SettingsViewModel : ObservableObject
         StatusMessage = msg;
     }
 
+    public void ReportError(string message) => SetError(message);
+
     // --- Tab 1: General Settings ---
     [RelayCommand]
     public async Task SaveGeneralSettingsAsync()
@@ -318,13 +320,16 @@ public partial class SettingsViewModel : ObservableObject
         var clampedSec = Math.Clamp(AutoSaveSeconds, 5, 60);
         var clampedMaxMb = Math.Clamp(MaxAttachmentSizeMb, 1, 100);
 
-        await _settingsRepo.SetAsync("EditorFontSize", clampedSize.ToString("0.#", CultureInfo.InvariantCulture));
-        await _settingsRepo.SetAsync("EditorFontFamily", SelectedFontFamily);
-        await _settingsRepo.SetAsync("AutoSaveDelayMs", (clampedSec * 1000).ToString(CultureInfo.InvariantCulture));
-        await _settingsRepo.SetAsync("MaxAttachmentSizeMb", clampedMaxMb.ToString(CultureInfo.InvariantCulture));
-        await _settingsRepo.SetAsync("DefaultViewMode", SelectedDefaultViewMode.Mode.ToString());
-        await _settingsRepo.SetAsync("DefaultSortOption", SelectedDefaultSort.Option.ToString());
-        await _settingsRepo.SetAsync("MinimizeToTray", MinimizeToTray ? "true" : "false");
+        await _settingsRepo.SetManyAsync(new Dictionary<string, string>
+        {
+            ["EditorFontSize"] = clampedSize.ToString("0.#", CultureInfo.InvariantCulture),
+            ["EditorFontFamily"] = SelectedFontFamily,
+            ["AutoSaveDelayMs"] = (clampedSec * 1000).ToString(CultureInfo.InvariantCulture),
+            ["MaxAttachmentSizeMb"] = clampedMaxMb.ToString(CultureInfo.InvariantCulture),
+            ["DefaultViewMode"] = SelectedDefaultViewMode.Mode.ToString(),
+            ["DefaultSortOption"] = SelectedDefaultSort.Option.ToString(),
+            ["MinimizeToTray"] = MinimizeToTray ? "true" : "false"
+        });
 
         await _onAppDataChanged();
         SetSuccess("Genel, editör ve sistem tepsisi ayarları kaydedildi.");
@@ -374,9 +379,12 @@ public partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     public async Task SaveBackupSettingsAsync()
     {
-        await _settingsRepo.SetAsync("AutoBackupEnabled", AutoBackupEnabled ? "true" : "false");
-        await _settingsRepo.SetAsync("AutoBackupIntervalHours", Math.Clamp(AutoBackupIntervalHours, 1, 720).ToString(CultureInfo.InvariantCulture));
-        await _settingsRepo.SetAsync("AutoBackupFolder", AutoBackupFolder?.Trim() ?? string.Empty);
+        await _settingsRepo.SetManyAsync(new Dictionary<string, string>
+        {
+            ["AutoBackupEnabled"] = AutoBackupEnabled ? "true" : "false",
+            ["AutoBackupIntervalHours"] = Math.Clamp(AutoBackupIntervalHours, 1, 720).ToString(CultureInfo.InvariantCulture),
+            ["AutoBackupFolder"] = AutoBackupFolder?.Trim() ?? string.Empty
+        });
         await _onAppDataChanged();
         SetSuccess("Otomatik yedekleme ayarları kaydedildi.");
     }
@@ -529,7 +537,8 @@ public partial class SettingsViewModel : ObservableObject
             if (files is null || files.Length == 0) return;
             var res = await _markdownImportService.ImportMarkdownFilesAsync(files);
             await _onAppDataChanged();
-            SetSuccess($"{res.ImportedCount} Markdown notu içe aktarıldı ({res.SkippedDuplicateCount} mükerrer atlandı).");
+            var failedSuffix = res.FailedCount > 0 ? $", {res.FailedCount} dosya hatalı/atlandı" : string.Empty;
+            SetSuccess($"{res.ImportedCount} Markdown notu içe aktarıldı ({res.SkippedDuplicateCount} mükerrer atlandı{failedSuffix}).");
         }
         catch (Exception ex)
         {
@@ -549,10 +558,14 @@ public partial class SettingsViewModel : ObservableObject
         {
             var folder = PickOpenFolderAction?.Invoke("Markdown Klasörü Seçin");
             if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder)) return;
-            var files = Directory.GetFiles(folder, "*.md", SearchOption.AllDirectories);
+            var files = await Task.Run(() => Directory.EnumerateFiles(
+                folder,
+                "*.md",
+                new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }).ToArray());
             var res = await _markdownImportService.ImportMarkdownFilesAsync(files, folder);
             await _onAppDataChanged();
-            SetSuccess($"{res.ImportedCount} Markdown notu klasörden içe aktarıldı ({res.SkippedDuplicateCount} mükerrer atlandı).");
+            var failedSuffix = res.FailedCount > 0 ? $", {res.FailedCount} dosya hatalı/atlandı" : string.Empty;
+            SetSuccess($"{res.ImportedCount} Markdown notu klasörden içe aktarıldı ({res.SkippedDuplicateCount} mükerrer atlandı{failedSuffix}).");
         }
         catch (Exception ex)
         {
@@ -563,9 +576,9 @@ public partial class SettingsViewModel : ObservableObject
     // --- Tab 6: Security (Dashboard Lock) ---
     public async Task<bool> EnableDashboardLockAsync(string? newPassword, string? confirmPassword, string? hint = null)
     {
-        if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 4)
+        if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < PasswordSecurityPolicy.MinNewPasswordLength)
         {
-            SetError("Parola en az 4 karakter olmalıdır.");
+            SetError($"Parola en az {PasswordSecurityPolicy.MinNewPasswordLength} karakter olmalıdır.");
             return false;
         }
 
@@ -577,17 +590,22 @@ public partial class SettingsViewModel : ObservableObject
 
         var (salt, hash) = NoteEncryptionService.CreatePasswordHash(newPassword);
         var cleanHint = (hint ?? DashboardLockHint ?? string.Empty).Trim();
+
+        await _settingsRepo.SetManyAsync(new Dictionary<string, string>
+        {
+            ["DashboardLockEnabled"] = "true",
+            ["DashboardLockSalt"] = salt,
+            ["DashboardLockHash"] = hash,
+            ["DashboardLockHint"] = cleanHint,
+            ["DashboardLockOnStartup"] = DashboardLockOnStartup ? "true" : "false",
+            ["DashboardLockOnTrayRestore"] = DashboardLockOnTrayRestore ? "true" : "false"
+        });
+
         _dashboardLockSalt = salt;
         _dashboardLockHash = hash;
         DashboardLockHint = cleanHint;
         IsDashboardLockEnabled = true;
 
-        await _settingsRepo.SetAsync("DashboardLockEnabled", "true");
-        await _settingsRepo.SetAsync("DashboardLockSalt", salt);
-        await _settingsRepo.SetAsync("DashboardLockHash", hash);
-        await _settingsRepo.SetAsync("DashboardLockHint", cleanHint);
-        await _settingsRepo.SetAsync("DashboardLockOnStartup", DashboardLockOnStartup ? "true" : "false");
-        await _settingsRepo.SetAsync("DashboardLockOnTrayRestore", DashboardLockOnTrayRestore ? "true" : "false");
         await _onAppDataChanged();
 
         SetSuccess("Dashboard kilidi başarıyla etkinleştirildi.");
@@ -608,9 +626,9 @@ public partial class SettingsViewModel : ObservableObject
             return false;
         }
 
-        if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 4)
+        if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < PasswordSecurityPolicy.MinNewPasswordLength)
         {
-            SetError("Yeni parola en az 4 karakter olmalıdır.");
+            SetError($"Yeni parola en az {PasswordSecurityPolicy.MinNewPasswordLength} karakter olmalıdır.");
             return false;
         }
 
@@ -622,13 +640,18 @@ public partial class SettingsViewModel : ObservableObject
 
         var (salt, hash) = NoteEncryptionService.CreatePasswordHash(newPassword);
         var cleanHint = (hint ?? DashboardLockHint ?? string.Empty).Trim();
+
+        await _settingsRepo.SetManyAsync(new Dictionary<string, string>
+        {
+            ["DashboardLockSalt"] = salt,
+            ["DashboardLockHash"] = hash,
+            ["DashboardLockHint"] = cleanHint
+        });
+
         _dashboardLockSalt = salt;
         _dashboardLockHash = hash;
         DashboardLockHint = cleanHint;
 
-        await _settingsRepo.SetAsync("DashboardLockSalt", salt);
-        await _settingsRepo.SetAsync("DashboardLockHash", hash);
-        await _settingsRepo.SetAsync("DashboardLockHint", cleanHint);
         await _onAppDataChanged();
 
         SetSuccess("Dashboard kilidi parolası güncellendi.");
@@ -648,15 +671,19 @@ public partial class SettingsViewModel : ObservableObject
             return false;
         }
 
+        await _settingsRepo.SetManyAsync(new Dictionary<string, string>
+        {
+            ["DashboardLockEnabled"] = "false",
+            ["DashboardLockSalt"] = string.Empty,
+            ["DashboardLockHash"] = string.Empty,
+            ["DashboardLockHint"] = string.Empty
+        });
+
         _dashboardLockSalt = string.Empty;
         _dashboardLockHash = string.Empty;
         DashboardLockHint = string.Empty;
         IsDashboardLockEnabled = false;
 
-        await _settingsRepo.SetAsync("DashboardLockEnabled", "false");
-        await _settingsRepo.SetAsync("DashboardLockSalt", string.Empty);
-        await _settingsRepo.SetAsync("DashboardLockHash", string.Empty);
-        await _settingsRepo.SetAsync("DashboardLockHint", string.Empty);
         await _onAppDataChanged();
 
         SetSuccess("Dashboard kilidi kaldırıldı.");
@@ -668,9 +695,12 @@ public partial class SettingsViewModel : ObservableObject
     {
         var cleanHint = DashboardLockHint?.Trim() ?? string.Empty;
         DashboardLockHint = cleanHint;
-        await _settingsRepo.SetAsync("DashboardLockOnStartup", DashboardLockOnStartup ? "true" : "false");
-        await _settingsRepo.SetAsync("DashboardLockOnTrayRestore", DashboardLockOnTrayRestore ? "true" : "false");
-        await _settingsRepo.SetAsync("DashboardLockHint", cleanHint);
+        await _settingsRepo.SetManyAsync(new Dictionary<string, string>
+        {
+            ["DashboardLockOnStartup"] = DashboardLockOnStartup ? "true" : "false",
+            ["DashboardLockOnTrayRestore"] = DashboardLockOnTrayRestore ? "true" : "false",
+            ["DashboardLockHint"] = cleanHint
+        });
         await _onAppDataChanged();
         SetSuccess("Güvenlik tercihleri kaydedildi.");
     }

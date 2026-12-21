@@ -72,6 +72,18 @@ public partial class NoteEditorViewModel : ObservableObject
     [ObservableProperty] private string _noteLockHint = string.Empty;
 
     private string? _sessionPassword;
+    private readonly Dictionary<long, PasswordAttemptThrottle> _noteUnlockThrottles = [];
+    internal Func<DateTimeOffset>? ThrottleUtcNowProvider { get; set; }
+
+    private PasswordAttemptThrottle GetNoteThrottle(long noteId)
+    {
+        if (!_noteUnlockThrottles.TryGetValue(noteId, out var throttle))
+        {
+            throttle = new PasswordAttemptThrottle(ThrottleUtcNowProvider);
+            _noteUnlockThrottles[noteId] = throttle;
+        }
+        return throttle;
+    }
 
     public ObservableCollection<Notebook> AvailableNotebooks { get; } = [NoneNotebook];
     public ObservableCollection<Tag> Tags { get; } = [];
@@ -730,12 +742,23 @@ public partial class NoteEditorViewModel : ObservableObject
     public async Task<bool> UnlockWithPasswordAsync(string password)
     {
         if (CurrentNote is null || !IsNoteLocked) return false;
-        if (!NoteEncryptionService.TryDecrypt(CurrentNote.Content, CurrentNote.LockSalt, CurrentNote.LockHash, password, out var plaintext))
+        var throttle = GetNoteThrottle(CurrentNote.Id);
+        if (throttle.IsLockedOut(out var waitSeconds))
         {
-            ShowWarningMessage?.Invoke("Girilen parola hatalı.");
+            ShowWarningMessage?.Invoke($"Çok fazla hatalı deneme. Lütfen {waitSeconds} saniye bekleyin.");
             return false;
         }
 
+        if (!NoteEncryptionService.TryDecrypt(CurrentNote.Content, CurrentNote.LockSalt, CurrentNote.LockHash, password, out var plaintext))
+        {
+            int cooldown = throttle.RegisterFailure();
+            ShowWarningMessage?.Invoke(cooldown > 0
+                ? $"Girilen parola hatalı. {cooldown} saniye bekleyin."
+                : "Girilen parola hatalı.");
+            return false;
+        }
+
+        throttle.Reset();
         _sessionPassword = password;
         _suppressAutoSave = true;
         try
@@ -824,22 +847,36 @@ public partial class NoteEditorViewModel : ObservableObject
     public async Task<bool> RemoveLockWithPasswordAsync(string password)
     {
         if (CurrentNote is null || !IsNoteLocked) return false;
+        var throttle = GetNoteThrottle(CurrentNote.Id);
+        if (throttle.IsLockedOut(out var waitSeconds))
+        {
+            ShowWarningMessage?.Invoke($"Çok fazla hatalı deneme. Lütfen {waitSeconds} saniye bekleyin.");
+            return false;
+        }
+
         string plaintext;
         if (IsNoteUnlockedInSession)
         {
             if (!NoteEncryptionService.VerifyPassword(CurrentNote.LockSalt, CurrentNote.LockHash, password))
             {
-                ShowWarningMessage?.Invoke("Girilen parola hatalı.");
+                int cooldown = throttle.RegisterFailure();
+                ShowWarningMessage?.Invoke(cooldown > 0
+                    ? $"Girilen parola hatalı. {cooldown} saniye bekleyin."
+                    : "Girilen parola hatalı.");
                 return false;
             }
             plaintext = Content;
         }
         else if (!NoteEncryptionService.TryDecrypt(CurrentNote.Content, CurrentNote.LockSalt, CurrentNote.LockHash, password, out plaintext))
         {
-            ShowWarningMessage?.Invoke("Girilen parola hatalı.");
+            int cooldown = throttle.RegisterFailure();
+            ShowWarningMessage?.Invoke(cooldown > 0
+                ? $"Girilen parola hatalı. {cooldown} saniye bekleyin."
+                : "Girilen parola hatalı.");
             return false;
         }
 
+        throttle.Reset();
         await _autoSaveService.FlushAsync();
         await _noteRepo.UnlockNotePersistentlyAsync(CurrentNote.Id, plaintext);
         var refreshed = await _noteRepo.GetByIdAsync(CurrentNote.Id);

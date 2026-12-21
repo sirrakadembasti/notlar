@@ -10,6 +10,7 @@ public class AutoSaveService : IAutoSaveService
     private Func<Task>? _pendingSaveAction;
     private int _delayMs;
     private int _inFlightSaves;
+    private int _activeLockUsers;
     private bool _disposed;
     private volatile int _remainingSeconds;
 
@@ -44,6 +45,7 @@ public class AutoSaveService : IAutoSaveService
 
     public void ScheduleSave(Func<Task> saveAction)
     {
+        CancellationTokenSource myCts;
         CancellationToken token;
         int delaySnapshot;
         lock (_gate)
@@ -52,11 +54,13 @@ public class AutoSaveService : IAutoSaveService
             {
                 return;
             }
-            _debounceCts?.Cancel();
-            _debounceCts?.Dispose();
-            _debounceCts = new CancellationTokenSource();
+
+            // Cancel previous timer without disposing it early; each background task disposes its own CTS in finally.
+            try { _debounceCts?.Cancel(); } catch { }
+            myCts = new CancellationTokenSource();
+            _debounceCts = myCts;
             _pendingSaveAction = saveAction;
-            token = _debounceCts.Token;
+            token = myCts.Token;
             delaySnapshot = _delayMs;
         }
 
@@ -91,9 +95,13 @@ public class AutoSaveService : IAutoSaveService
                 }
                 catch (OperationCanceledException)
                 {
-                    // Debounced by a newer edit or flushed manually.
+                    // Debounced by a newer edit, flushed manually, or disposed.
                 }
-            }, token);
+                finally
+                {
+                    myCts.Dispose();
+                }
+            }, CancellationToken.None);
         }
         else
         {
@@ -110,9 +118,13 @@ public class AutoSaveService : IAutoSaveService
                 }
                 catch (OperationCanceledException)
                 {
-                    // Debounced by a newer edit or flushed manually.
+                    // Debounced by a newer edit, flushed manually, or disposed.
                 }
-            }, token);
+                finally
+                {
+                    myCts.Dispose();
+                }
+            }, CancellationToken.None);
         }
     }
 
@@ -126,19 +138,24 @@ public class AutoSaveService : IAutoSaveService
             {
                 return;
             }
-            _debounceCts?.Cancel();
-            _debounceCts?.Dispose();
+            try { _debounceCts?.Cancel(); } catch { }
             _debounceCts = null;
             actionToRun = _pendingSaveAction;
             _pendingSaveAction = null;
             if (actionToRun is not null)
             {
                 _inFlightSaves++;
+                _activeLockUsers++;
                 waitForInFlight = false;
+            }
+            else if (_inFlightSaves > 0)
+            {
+                _activeLockUsers++;
+                waitForInFlight = true;
             }
             else
             {
-                waitForInFlight = _inFlightSaves > 0;
+                waitForInFlight = false;
             }
         }
 
@@ -149,15 +166,33 @@ public class AutoSaveService : IAutoSaveService
         }
         else if (waitForInFlight)
         {
-            // Wait for the in-flight SQLite write to finish before returning.
+            bool lockAcquired = false;
             try
             {
                 await _saveLock.WaitAsync();
-                _saveLock.Release();
+                lockAcquired = true;
             }
             catch (ObjectDisposedException)
             {
                 // Disposed concurrently while waiting.
+            }
+            finally
+            {
+                if (lockAcquired)
+                {
+                    try { _saveLock.Release(); } catch (ObjectDisposedException) { }
+                }
+
+                bool disposeLockNow;
+                lock (_gate)
+                {
+                    _activeLockUsers = Math.Max(0, _activeLockUsers - 1);
+                    disposeLockNow = _disposed && _activeLockUsers == 0;
+                }
+                if (disposeLockNow)
+                {
+                    try { _saveLock.Dispose(); } catch (ObjectDisposedException) { }
+                }
             }
         }
     }
@@ -170,11 +205,11 @@ public class AutoSaveService : IAutoSaveService
             {
                 return;
             }
-            _debounceCts?.Cancel();
-            _debounceCts?.Dispose();
+            try { _debounceCts?.Cancel(); } catch { }
             _debounceCts = null;
             _pendingSaveAction = null;
             _inFlightSaves++;
+            _activeLockUsers++;
         }
 
         _remainingSeconds = 0;
@@ -186,8 +221,7 @@ public class AutoSaveService : IAutoSaveService
         bool stillSaving;
         lock (_gate)
         {
-            _debounceCts?.Cancel();
-            _debounceCts?.Dispose();
+            try { _debounceCts?.Cancel(); } catch { }
             _debounceCts = null;
             _pendingSaveAction = null;
             stillSaving = _inFlightSaves > 0;
@@ -211,6 +245,7 @@ public class AutoSaveService : IAutoSaveService
             actionToRun = _pendingSaveAction;
             _pendingSaveAction = null;
             _inFlightSaves++;
+            _activeLockUsers++;
         }
 
         try
@@ -225,9 +260,12 @@ public class AutoSaveService : IAutoSaveService
 
     private async Task RunClaimedSaveAsync(Func<Task> action)
     {
-        await _saveLock.WaitAsync();
+        bool lockAcquired = false;
         try
         {
+            await _saveLock.WaitAsync();
+            lockAcquired = true;
+
             SetState(AutoSaveState.Saving);
             await action();
             LastSavedAt = DateTime.Now;
@@ -248,6 +286,10 @@ public class AutoSaveService : IAutoSaveService
                 SetState(AutoSaveState.Saved);
             }
         }
+        catch (ObjectDisposedException)
+        {
+            // Disposed concurrently before acquiring semaphore.
+        }
         catch
         {
             SetState(AutoSaveState.Error);
@@ -255,16 +297,21 @@ public class AutoSaveService : IAutoSaveService
         }
         finally
         {
+            if (lockAcquired)
+            {
+                try { _saveLock.Release(); } catch (ObjectDisposedException) { }
+            }
+
             bool disposeLockNow;
             lock (_gate)
             {
                 _inFlightSaves = Math.Max(0, _inFlightSaves - 1);
-                disposeLockNow = _disposed && _inFlightSaves == 0;
+                _activeLockUsers = Math.Max(0, _activeLockUsers - 1);
+                disposeLockNow = _disposed && _activeLockUsers == 0;
             }
-            _saveLock.Release();
             if (disposeLockNow)
             {
-                _saveLock.Dispose();
+                try { _saveLock.Dispose(); } catch (ObjectDisposedException) { }
             }
         }
     }
@@ -285,16 +332,15 @@ public class AutoSaveService : IAutoSaveService
                 return;
             }
             _disposed = true;
-            _debounceCts?.Cancel();
-            _debounceCts?.Dispose();
+            try { _debounceCts?.Cancel(); } catch { }
             _debounceCts = null;
             _pendingSaveAction = null;
-            disposeLockNow = _inFlightSaves == 0;
+            disposeLockNow = _activeLockUsers == 0;
         }
 
         if (disposeLockNow)
         {
-            _saveLock.Dispose();
+            try { _saveLock.Dispose(); } catch (ObjectDisposedException) { }
         }
         GC.SuppressFinalize(this);
     }
