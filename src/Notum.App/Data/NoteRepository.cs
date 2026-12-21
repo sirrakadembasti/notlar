@@ -19,7 +19,8 @@ public class NoteRepository : INoteRepository
                n.LastOpenedAt, n.CreatedAt, n.UpdatedAt,
                (SELECT COUNT(*) FROM Attachments a WHERE a.NoteId = n.Id) AS AttachmentCount,
                (SELECT MIN(r.RemindAt) FROM Reminders r WHERE r.NoteId = n.Id AND r.IsCompleted = 0) AS NextReminderAt,
-               n.IsLocked, n.LockSalt, n.LockHash, n.LockHint
+               n.IsLocked, n.LockSalt, n.LockHash, n.LockHint,
+               n.SyncId, n.RowVersion, n.LastModifiedUtc
         """;
 
     public NoteRepository(SqliteConnectionFactory factory, ITagRepository? tagRepo = null)
@@ -428,16 +429,20 @@ public class NoteRepository : INoteRepository
                 IsPinned, IsFavorite, IsArchived, IsDeleted,
                 WordCount, CharCount, ReadingMinutes,
                 ChecklistTotal, ChecklistCompleted,
-                LastOpenedAt, CreatedAt, UpdatedAt
+                LastOpenedAt, CreatedAt, UpdatedAt,
+                SyncId, RowVersion, LastModifiedUtc
             ) VALUES (
                 $nbId, $title, $content, $excerpt, $type,
                 $pinned, $fav, 0, 0,
                 $words, $chars, $readMin,
                 $chkTotal, $chkDone,
-                $opened, $created, $updated
+                $opened, $created, $updated,
+                $syncId, 1, $modUtc
             );
             SELECT last_insert_rowid();
             """;
+        var syncId = Guid.CreateVersion7().ToString("D");
+        var nowUtc = SqliteTime.ToUtcIso(DateTime.UtcNow);
         cmd.Parameters.AddWithValue("$nbId", (object?)notebookId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$title", cleanTitle);
         cmd.Parameters.AddWithValue("$content", content);
@@ -453,6 +458,8 @@ public class NoteRepository : INoteRepository
         cmd.Parameters.AddWithValue("$opened", SqliteTime.ToUtcIso(now));
         cmd.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(now));
         cmd.Parameters.AddWithValue("$updated", SqliteTime.ToUtcIso(now));
+        cmd.Parameters.AddWithValue("$syncId", syncId);
+        cmd.Parameters.AddWithValue("$modUtc", nowUtc);
 
         var id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
         await SyncNoteLinksAsync(conn, tx, id, content, isLocked: false);
@@ -486,14 +493,16 @@ public class NoteRepository : INoteRepository
                 IsLocked, LockSalt, LockHash, LockHint,
                 WordCount, CharCount, ReadingMinutes,
                 ChecklistTotal, ChecklistCompleted,
-                LastOpenedAt, CreatedAt, UpdatedAt
+                LastOpenedAt, CreatedAt, UpdatedAt,
+                SyncId, RowVersion, LastModifiedUtc
             ) VALUES (
                 $nbId, $title, $content, $excerpt, $type,
                 $pinned, $fav, $archived, 0,
                 $locked, $salt, $hash, $hint,
                 $words, $chars, $readMin,
                 $chkTotal, $chkDone,
-                $opened, $created, $updated
+                $opened, $created, $updated,
+                $syncId, 1, $modUtc
             );
             SELECT last_insert_rowid();
             """;
@@ -517,6 +526,8 @@ public class NoteRepository : INoteRepository
         cmd.Parameters.AddWithValue("$opened", lastOpenedAt.HasValue ? SqliteTime.ToUtcIso(lastOpenedAt.Value) : DBNull.Value);
         cmd.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(createdAt));
         cmd.Parameters.AddWithValue("$updated", SqliteTime.ToUtcIso(updatedAt));
+        cmd.Parameters.AddWithValue("$syncId", Guid.CreateVersion7().ToString("D"));
+        cmd.Parameters.AddWithValue("$modUtc", SqliteTime.ToUtcIso(DateTime.UtcNow));
 
         var id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
         await SyncNoteLinksAsync(conn, null, id, content, isLocked);
@@ -567,7 +578,9 @@ public class NoteRepository : INoteRepository
                 ReadingMinutes = $readMin,
                 ChecklistTotal = $chkTotal,
                 ChecklistCompleted = $chkDone,
-                UpdatedAt = $updated
+                UpdatedAt = $updated,
+                RowVersion = RowVersion + 1,
+                LastModifiedUtc = $updated
             WHERE Id = $id AND IsLocked = 0;
             """;
         cmd.Parameters.AddWithValue("$id", id);
@@ -645,14 +658,16 @@ public class NoteRepository : INoteRepository
                     IsLocked, LockSalt, LockHash, LockHint,
                     WordCount, CharCount, ReadingMinutes,
                     ChecklistTotal, ChecklistCompleted,
-                    LastOpenedAt, CreatedAt, UpdatedAt
+                    LastOpenedAt, CreatedAt, UpdatedAt,
+                    SyncId, RowVersion, LastModifiedUtc
                 ) VALUES (
                     $nbId, $title, $content, '🔒 Şifreli not — kilidi açın', 'note',
                     0, $fav, 0, 0,
                     1, $salt, $hash, $hint,
                     0, 0, 1,
                     0, 0,
-                    $now, $now, $now
+                    $now, $now, $now,
+                    $syncId, 1, $now
                 );
                 SELECT last_insert_rowid();
                 """;
@@ -664,6 +679,7 @@ public class NoteRepository : INoteRepository
             cmd.Parameters.AddWithValue("$hash", (object?)source.LockHash ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$hint", string.IsNullOrWhiteSpace(source.LockHint) ? DBNull.Value : source.LockHint.Trim());
             cmd.Parameters.AddWithValue("$now", SqliteTime.ToUtcIso(now));
+            cmd.Parameters.AddWithValue("$syncId", Guid.CreateVersion7().ToString("D"));
             var id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
             if (source.Tags.Count > 0)
             {
@@ -700,7 +716,9 @@ public class NoteRepository : INoteRepository
                 ReadingMinutes = 1,
                 ChecklistTotal = 0,
                 ChecklistCompleted = 0,
-                UpdatedAt = $updated
+                UpdatedAt = $updated,
+                RowVersion = RowVersion + 1,
+                LastModifiedUtc = $updated
             WHERE Id = $id;
             """;
         cmd.Parameters.AddWithValue("$id", id);
@@ -732,7 +750,9 @@ public class NoteRepository : INoteRepository
                 ReadingMinutes = $readMin,
                 ChecklistTotal = $chkTotal,
                 ChecklistCompleted = $chkDone,
-                UpdatedAt = $updated
+                UpdatedAt = $updated,
+                RowVersion = RowVersion + 1,
+                LastModifiedUtc = $updated
             WHERE Id = $id;
             """;
         cmd.Parameters.AddWithValue("$id", id);
@@ -763,7 +783,9 @@ public class NoteRepository : INoteRepository
                 LockHash = $hash,
                 Excerpt = '🔒 Şifreli not — kilidi açın',
                 IsLocked = 1,
-                UpdatedAt = $updated
+                UpdatedAt = $updated,
+                RowVersion = RowVersion + 1,
+                LastModifiedUtc = $updated
             WHERE Id = $id;
             """;
         cmd.Parameters.AddWithValue("$id", id);
@@ -857,32 +879,88 @@ public class NoteRepository : INoteRepository
 
     public async Task PermanentDeleteAsync(long id)
     {
-        await ExecuteFlagSqlAsync("DELETE FROM Notes WHERE Id = $id;", id);
+        await using var conn = _factory.CreateConnection();
+        await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync();
+
+        string? syncId = null;
+        await using (var selectCmd = conn.CreateCommand())
+        {
+            selectCmd.Transaction = tx;
+            selectCmd.CommandText = "SELECT SyncId FROM Notes WHERE Id = $id;";
+            selectCmd.Parameters.AddWithValue("$id", id);
+            syncId = (await selectCmd.ExecuteScalarAsync()) as string;
+        }
+
+        if (!string.IsNullOrWhiteSpace(syncId))
+        {
+            await RecordNoteTombstoneAndOutboxAsync(conn, tx, syncId);
+        }
+
+        await using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = "DELETE FROM Notes WHERE Id = $id;";
+            cmd.Parameters.AddWithValue("$id", id);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        await tx.CommitAsync();
         DeleteAttachmentFolder(id);
     }
 
     public async Task EmptyTrashAsync()
     {
-        var deletedIds = new List<long>();
+        var deletedEntries = new List<(long Id, string SyncId)>();
         await using var conn = _factory.CreateConnection();
+        await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync();
         await using (var selectCmd = conn.CreateCommand())
         {
-            selectCmd.CommandText = "SELECT Id FROM Notes WHERE IsDeleted = 1;";
+            selectCmd.Transaction = tx;
+            selectCmd.CommandText = "SELECT Id, SyncId FROM Notes WHERE IsDeleted = 1;";
             await using var reader = await selectCmd.ExecuteReaderAsync();
             while (await reader.ReadAsync())
             {
-                deletedIds.Add(reader.GetInt64(0));
+                var syncId = reader.IsDBNull(1) ? string.Empty : reader.GetString(1);
+                deletedEntries.Add((reader.GetInt64(0), syncId));
             }
         }
+
+        foreach (var (_, syncId) in deletedEntries)
+        {
+            if (!string.IsNullOrWhiteSpace(syncId))
+            {
+                await RecordNoteTombstoneAndOutboxAsync(conn, tx, syncId);
+            }
+        }
+
         await using (var cmd = conn.CreateCommand())
         {
+            cmd.Transaction = tx;
             cmd.CommandText = "DELETE FROM Notes WHERE IsDeleted = 1;";
             await cmd.ExecuteNonQueryAsync();
         }
-        foreach (var id in deletedIds)
+
+        await tx.CommitAsync();
+        foreach (var (id, _) in deletedEntries)
         {
             DeleteAttachmentFolder(id);
         }
+    }
+
+    private static async Task RecordNoteTombstoneAndOutboxAsync(SqliteConnection conn, SqliteTransaction tx, string syncId)
+    {
+        var nowUtc = SqliteTime.ToUtcIso(DateTime.UtcNow);
+        await using var tombCmd = conn.CreateCommand();
+        tombCmd.Transaction = tx;
+        tombCmd.CommandText = """
+            INSERT INTO SyncTombstones (EntityType, EntitySyncId, DeletedAtUtc, IsSynced)
+            VALUES ('Note', $syncId, $now, 0);
+            INSERT INTO SyncOutbox (EntityType, EntitySyncId, Operation, PayloadJson, RowVersion, CreatedAtUtc, AttemptCount)
+            VALUES ('Note', $syncId, 'Delete', '{}', 1, $now, 0);
+            """;
+        tombCmd.Parameters.AddWithValue("$syncId", syncId);
+        tombCmd.Parameters.AddWithValue("$now", nowUtc);
+        await tombCmd.ExecuteNonQueryAsync();
     }
 
     private void DeleteAttachmentFolder(long noteId)
@@ -924,7 +1002,8 @@ public class NoteRepository : INoteRepository
                    n.LastOpenedAt, n.CreatedAt, n.UpdatedAt,
                    0 AS AttachmentCount,
                    NULL AS NextReminderAt,
-                   n.IsLocked, n.LockSalt, n.LockHash, n.LockHint
+                   n.IsLocked, n.LockSalt, n.LockHash, n.LockHint,
+               n.SyncId, n.RowVersion, n.LastModifiedUtc
             FROM Notes n
             LEFT JOIN Notebooks nb ON nb.Id = n.NotebookId
             WHERE n.IsDeleted = 0 AND n.IsArchived = 0
@@ -1351,7 +1430,12 @@ public class NoteRepository : INoteRepository
                 IsLocked = reader.FieldCount > 23 && !reader.IsDBNull(23) && reader.GetInt32(23) == 1,
                 LockSalt = reader.FieldCount > 24 && !reader.IsDBNull(24) ? reader.GetString(24) : null,
                 LockHash = reader.FieldCount > 25 && !reader.IsDBNull(25) ? reader.GetString(25) : null,
-                LockHint = reader.FieldCount > 26 && !reader.IsDBNull(26) ? reader.GetString(26) : null
+                LockHint = reader.FieldCount > 26 && !reader.IsDBNull(26) ? reader.GetString(26) : null,
+                SyncId = reader.FieldCount > 27 && !reader.IsDBNull(27) ? reader.GetString(27) : string.Empty,
+                RowVersion = reader.FieldCount > 28 && !reader.IsDBNull(28) ? reader.GetInt64(28) : 1,
+                LastModifiedUtc = reader.FieldCount > 29 && !reader.IsDBNull(29) && !string.IsNullOrWhiteSpace(reader.GetString(29))
+                    ? SqliteTime.ParseToLocal(reader.GetString(29)).ToUniversalTime()
+                    : DateTime.UtcNow
             });
         }
         return list;

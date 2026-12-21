@@ -36,6 +36,9 @@ public class Note
     public DateTime? LastOpenedAt { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+    public string SyncId { get; set; } = string.Empty;
+    public long RowVersion { get; set; } = 1;
+    public DateTime LastModifiedUtc { get; set; }
 
     public bool HasChecklist => ChecklistTotal > 0;
     public bool HasAttachments => AttachmentCount > 0;

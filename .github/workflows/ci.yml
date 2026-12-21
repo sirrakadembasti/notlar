@@ -1,0 +1,29 @@
+name: Notum CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore tests/Notum.Tests/Notum.Tests.csproj
+
+      - name: Build (Release, Warnings as Errors)
+        run: dotnet build tests/Notum.Tests/Notum.Tests.csproj --no-restore -c Release -warnaserror
+
+      - name: Run unit and STA WPF tests
+        run: dotnet test tests/Notum.Tests/Notum.Tests.csproj --no-build -c Release --verbosity normal

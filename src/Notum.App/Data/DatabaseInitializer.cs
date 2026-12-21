@@ -7,7 +7,7 @@ namespace Notum.App.Data;
 
 public class DatabaseInitializer
 {
-    public const int CurrentSchemaVersion = 6;
+    public const int CurrentSchemaVersion = 7;
 
     private readonly SqliteConnectionFactory _factory;
 
@@ -77,10 +77,19 @@ public class DatabaseInitializer
             version = 5;
         }
 
-        if (version < CurrentSchemaVersion)
+        if (version < 6)
         {
             using var tx = conn.BeginTransaction();
             MigrateToV6NoteLinksAndFtsTriggers(conn, tx);
+            SetUserVersion(conn, 6, tx);
+            tx.Commit();
+            version = 6;
+        }
+
+        if (version < CurrentSchemaVersion)
+        {
+            using var tx = conn.BeginTransaction();
+            MigrateToV7SyncFoundation(conn, tx);
             SetUserVersion(conn, CurrentSchemaVersion, tx);
             tx.Commit();
         }
@@ -275,6 +284,82 @@ public class DatabaseInitializer
                 insCmd.ExecuteNonQuery();
             }
         }
+    }
+
+    internal static void MigrateToV7SyncFoundation(SqliteConnection conn, SqliteTransaction tx)
+    {
+        string[] syncTables = ["Notes", "Notebooks", "Tags", "Reminders"];
+        foreach (var table in syncTables)
+        {
+            EnsureColumnExists(conn, table, "SyncId", "TEXT NOT NULL DEFAULT ''", tx);
+            EnsureColumnExists(conn, table, "RowVersion", "INTEGER NOT NULL DEFAULT 1", tx);
+            EnsureColumnExists(conn, table, "LastModifiedUtc", "TEXT NOT NULL DEFAULT ''", tx);
+
+            var idsToBackfill = new List<long>();
+            using (var selectCmd = conn.CreateCommand())
+            {
+                selectCmd.Transaction = tx;
+                selectCmd.CommandText = $"SELECT Id FROM {table} WHERE SyncId = '' OR LastModifiedUtc = '';";
+                using var reader = selectCmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    idsToBackfill.Add(reader.GetInt64(0));
+                }
+            }
+
+            if (idsToBackfill.Count > 0)
+            {
+                var nowUtc = SqliteTime.ToUtcIso(DateTime.UtcNow);
+                using var updCmd = conn.CreateCommand();
+                updCmd.Transaction = tx;
+                updCmd.CommandText = $"""
+                    UPDATE {table}
+                    SET SyncId = CASE WHEN SyncId = '' THEN $syncId ELSE SyncId END,
+                        LastModifiedUtc = CASE WHEN LastModifiedUtc = '' THEN $modUtc ELSE LastModifiedUtc END
+                    WHERE Id = $id;
+                    """;
+                var syncParam = updCmd.Parameters.Add("$syncId", SqliteType.Text);
+                updCmd.Parameters.AddWithValue("$modUtc", nowUtc);
+                var idParam = updCmd.Parameters.Add("$id", SqliteType.Integer);
+
+                foreach (var id in idsToBackfill)
+                {
+                    syncParam.Value = Guid.CreateVersion7().ToString("D");
+                    idParam.Value = id;
+                    updCmd.ExecuteNonQuery();
+                }
+            }
+        }
+
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            CREATE UNIQUE INDEX IF NOT EXISTS UX_Notes_SyncId ON Notes(SyncId) WHERE SyncId != '';
+
+            CREATE TABLE IF NOT EXISTS SyncTombstones (
+                Id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                EntityType   TEXT NOT NULL,
+                EntitySyncId TEXT NOT NULL,
+                DeletedAtUtc TEXT NOT NULL,
+                IsSynced     INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS IX_SyncTombstones_Pending ON SyncTombstones(IsSynced, DeletedAtUtc);
+
+            CREATE TABLE IF NOT EXISTS SyncOutbox (
+                Id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                EntityType     TEXT NOT NULL,
+                EntitySyncId   TEXT NOT NULL,
+                Operation      TEXT NOT NULL,
+                PayloadJson    TEXT NOT NULL DEFAULT '{}',
+                RowVersion     INTEGER NOT NULL DEFAULT 1,
+                CreatedAtUtc   TEXT NOT NULL,
+                AttemptCount   INTEGER NOT NULL DEFAULT 0,
+                LastError      TEXT NULL,
+                ProcessedAtUtc TEXT NULL
+            );
+            CREATE INDEX IF NOT EXISTS IX_SyncOutbox_Pending ON SyncOutbox(ProcessedAtUtc, Id);
+            """;
+        cmd.ExecuteNonQuery();
     }
 
     private static void EnsureColumnExists(SqliteConnection conn, string tableName, string columnName, string columnDef, SqliteTransaction? tx = null)
@@ -720,6 +805,29 @@ public class DatabaseInitializer
                 INSERT INTO NotesFts(rowid, Title, Content)
                 VALUES (new.Id, new.Title, CASE WHEN new.IsLocked = 0 THEN new.Content ELSE '' END);
             END;
+
+            CREATE TABLE IF NOT EXISTS SyncTombstones (
+                Id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                EntityType   TEXT NOT NULL,
+                EntitySyncId TEXT NOT NULL,
+                DeletedAtUtc TEXT NOT NULL,
+                IsSynced     INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS IX_SyncTombstones_Pending ON SyncTombstones(IsSynced, DeletedAtUtc);
+
+            CREATE TABLE IF NOT EXISTS SyncOutbox (
+                Id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                EntityType     TEXT NOT NULL,
+                EntitySyncId   TEXT NOT NULL,
+                Operation      TEXT NOT NULL,
+                PayloadJson    TEXT NOT NULL DEFAULT '{}',
+                RowVersion     INTEGER NOT NULL DEFAULT 1,
+                CreatedAtUtc   TEXT NOT NULL,
+                AttemptCount   INTEGER NOT NULL DEFAULT 0,
+                LastError      TEXT NULL,
+                ProcessedAtUtc TEXT NULL
+            );
+            CREATE INDEX IF NOT EXISTS IX_SyncOutbox_Pending ON SyncOutbox(ProcessedAtUtc, Id);
             """;
         cmd.ExecuteNonQuery();
     }

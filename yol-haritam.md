@@ -3,7 +3,7 @@
 > **Tarih:** 21 Aralık 2026  
 > **İncelenen Commit:** `4c919cb` (`HEAD -> master`, toplam 9 commit)  
 > **Kapsam:** Git geçmişi, `README.md`, tüm kaynak kod (`src/Notum.App/`), test projesi (`tests/Notum.Tests/`), güvenlik açıkları, buglar, defansif programlama eksiklikleri, mimari/frontend/backend/API değerlendirmesi ve yeni özellik önerileri.  
-> **Durum:** Faz 1 (`SEC-01`, `SEC-02`, `SEC-03`, `SEC-04`, `SEC-06`, `BUG-01`, `BUG-02`), Faz 2 (`DEF-01` – `DEF-05`, `BUG-03` – `BUG-06`, `SEC-05`, `SEC-07`), Faz 3 (`BUG-07` – `BUG-14`, `DEF-06` – `DEF-08`, `SEC-08`, `SEC-09`) ve Faz 4 (`ARC-01` – `ARC-05`) görevleri tamamlandı; **128 / 128 test** başarıyla geçti (`0 Uyarı, 0 Hata`). Her madde tamamlanıp ilgili testlerle doğrulandığında `[ ]` işareti `[x]` olarak güncellenmelidir.
+> **Durum:** **Tüm 5 Faz (`SEC-01`–`SEC-09`, `BUG-01`–`BUG-14`, `DEF-01`–`DEF-08`, `ARC-01`–`ARC-07` — toplam 38/38 bulgu) tamamlandı!** Güncel test sonucu: **136 / 136 test** başarıyla geçti (`0 Uyarı, 0 Hata`).
 
 ---
 
@@ -27,8 +27,8 @@
   - `c201520` — Faz 6: Final doğrulama kapısı, bul-değiştir düzeltmesi ve regresyon paketi
   - `4c919cb` — Kompakt üst bar, Dashboard Kilidi, parola ipuçları, 6 sekmeli Ayarlar ve uygulama ikonu (`MarkdownFlowDocumentRenderer.cs` [506 satır] ve eski `YOL_HARITASI.md` bu commit'te kaldırılmış)
 - **Test & Derleme Baz Çizgisi:**
-  - `tests/Notum.Tests/` içinde **128 adet çalışan xUnit test metodu/vakası** mevcut (`Faz1SecurityAndBackupTests.cs` ile 13, `Faz2StabilityAndCryptoTests.cs` ile 7, `Faz3BugFixesAndUxTests.cs` ile 8 ve `Faz4ArchitectureAndPerformanceTests.cs` ile 4 yeni test vakası eklendi).
-  - `Notum.App` ve `Notum.Tests` derlemesi `0 Uyarı, 0 Hata`; `dotnet test --no-build --no-restore` sonucu: **128 / 128 başarılı (`0` başarısız, `0` atlanan, 65 sn)**.
+  - `tests/Notum.Tests/` içinde **136 adet çalışan xUnit test metodu/vakası** mevcut (`Faz1SecurityAndBackupTests.cs` ile 13, `Faz2StabilityAndCryptoTests.cs` ile 7, `Faz3BugFixesAndUxTests.cs` ile 8, `Faz4ArchitectureAndPerformanceTests.cs` ile 4, `Faz5SyncAndResilienceTests.cs` ile 5 ve `ConcurrencyAndStressTests.cs` ile 3 yeni test vakası eklendi).
+  - `Notum.App` ve `Notum.Tests` derlemesi `0 Uyarı, 0 Hata`; `dotnet test --no-build --no-restore` sonucu: **136 / 136 başarılı (`0` başarısız, `0` atlanan, 48 sn)**.
 - **Katman Sınırları:**
   - **Frontend:** WPF XAML Views (`MainWindow`, `NoteEditorView`, `NoteListView`, `SidebarView`, `CalendarAgendaView`, `StatsHeaderView`, `NoteCard`, `AuroraBackground`, 8 dialog), Styles (`Colors.xaml`, `Controls.xaml`, `Icons.xaml`, `Typography.xaml`), `ValueConverters.cs` ve MVVM ViewModels (`MainViewModel`, `NoteEditorViewModel`, `NoteWorkspaceViewModel`, `SettingsViewModel`, `CommandPaletteViewModel`, `CalendarAgendaViewModel`, `SidebarViewModel`, `StatsHeaderViewModel`).
   - **Backend (Yerel Uygulama & Veri Katmanı):** `AppCompositionRoot`, `SqliteConnectionFactory`, `DatabaseInitializer` (şema `v5`, WAL, FTS5), 8 Repository (`Note`, `Notebook`, `Tag`, `Reminder`, `Attachment`, `Settings`, `Theme`, `Template`) ve 12 Servis (`AutoSaveService`, `NoteEncryptionService`, `BackupService`, `ExportService`, `AttachmentService`, `MarkdownImportService`, `ThemeService`, `TrayNotificationService`, `ReminderNotificationService`, `WikiLinkService`, `MarkdownMetricsService`, `AppLogger`).
@@ -249,18 +249,13 @@
   - **Konum:** `DatabaseInitializer.cs` (şema `v6`), `NoteRepository.cs`, `DatabaseMaintenanceService.cs`, `SettingsViewModel.Maintenance.cs`, `SettingsDialog.xaml`.
   - **Çözüm:** `SearchAdvancedAsync` operatörlü aramalara FTS5 CTE + `bm25` sıralaması eklendi; `NotesFts` standart FTS5 + `CASE WHEN new.IsLocked = 0 THEN new.Content ELSE '' END` tetikleyicileriyle kilitli not şifreli metninden arındırıldı; Ayarlar > Yedekle / Dışa Aktar altına `Bütünlük Denetimi`, `Arama İndeksini Yenile (FTS5)` ve `Veritabanını Sıkıştır (VACUUM)` araçları eklendi; `NoteRepository` içinde `ITagRepository` constructor DI ile enjekte edildi.
 
-- [ ] **`ARC-06` [Orta] Uzak API ve Bulut Senkronizasyon Hazırlığı (İleriye Dönük Mimari)**
-  - **Mevcut Durum:** Uygulamada henüz bir HTTP/REST API istemcisi veya arka uç servisi bulunmuyor; tüm veri yerel SQLite dosyasında yaşıyor.
-  - **Gelecekteki API Entegrasyonu İçin Gereken Defansif Yapı Taşları:**
-    - Her tablo için küresel benzersiz `SyncId` (GUID / UUIDv7), `RowVersion` / `ETag` ve UTC `LastModifiedUtc`.
-    - Kalıcı silmeleri cihazlar arasında yaymak için **tombstone** (silme kaydı) tablosu.
-    - Çevrimdışı değişiklikler için yerel **Outbox kuyruğu** ve çakışma çözümleme (conflict copy / LWW) stratejisi.
-    - `IHttpClientFactory` + timeout + jitter'lı yeniden deneme (retry) + devre kesici (circuit breaker / `Polly`) ve token/gizli anahtarlar için **Windows DPAPI / Credential Manager** saklama.
+- [x] **`ARC-06` [Orta] Uzak API ve Bulut Senkronizasyon Hazırlığı (İleriye Dönük Mimari)**
+  - **Konum:** `DatabaseInitializer.cs` (şema `v7`), `Note.cs`, `NoteRepository.cs`, `Services/Sync/SyncContracts.cs`, `SyncOutboxRepository.cs`, `SyncConflictResolver.cs`, `ResilientSyncHttpClient.cs`, `DpapiSecretStore.cs`.
+  - **Çözüm:** Şema `v7` ile `Notes`, `Notebooks`, `Tags` ve `Reminders` tablolarına `SyncId` (UUIDv7), `RowVersion` ve UTC `LastModifiedUtc` sütunları + `SyncTombstones` ve `SyncOutbox` tabloları eklendi (`PermanentDeleteAsync`/`EmptyTrashAsync` otomatik tombstone ve `Delete` outbox kaydı üretiyor). `SyncConflictResolver` (`LastWriteWins` & `CreateConflictCopy`), timeout + üstel geri çekilme/jitter retry + thread-safe Circuit Breaker içeren `ResilientSyncHttpClient` ve Windows yerel `crypt32.dll` DPAPI tabanlı `DpapiSecretStore` oluşturuldu.
 
-- [ ] **`ARC-07` [Düşük] Test Kapsamı ve CI/CD Eksiklikleri**
-  - **Konum:** `tests/Notum.Tests/`, proje kök dizini.
-  - **Sorun:** Path Traversal, Zip Slip, Zip Bomb, fail-closed ek açma, sealed-note erişim kısıtları, Türkçe karakterli arama/değiştirme, `ImportJsonBackupAsync` kilitli not testi, `AutoSaveService` dispose yarışı ve 5.000+ notluk stres testi eksik. Depoda `.github/workflows/` CI hattı ve merkezi paket yönetimi (`Directory.Packages.props`) bulunmuyor.
-  - **Önerilen Çözüm:** Güvenlik ve regresyon test sınıfları (`SecurityAndPathTests`, `BackupIntegrityTests`, `TurkishSearchTests`, `ConcurrencyStressTests`) ekle; Windows runner'lı GitHub Actions CI (`dotnet build` + `dotnet test`) ve `Directory.Packages.props` kur.
+- [x] **`ARC-07` [Düşük] Test Kapsamı ve CI/CD Eksiklikleri**
+  - **Konum:** `Directory.Packages.props`, `.github/workflows/ci.yml`, `tests/Notum.Tests/Faz5SyncAndResilienceTests.cs`, `tests/Notum.Tests/ConcurrencyAndStressTests.cs`.
+  - **Çözüm:** Merkezi paket yönetimi (`Directory.Packages.props`) ve `windows-latest` runner'lı GitHub Actions CI hattı (`restore` + `Release -warnaserror build` + `test`) kuruldu. Önceki fazlarda eklenen güvenlik/yedek/Türkçe arama/kriptografi testlerine ek olarak senkronizasyon, DPAPI, Circuit Breaker, `AutoSaveService` yüksek eşzamanlılık, SQLite WAL paralel okuma/yazma ve **5.000 notluk stres testi** eklendi.
 
 ---
 
@@ -272,7 +267,7 @@
 | **Faz 2** | Kararlılık, Eşzamanlılık & Defansif Programlama | Yüksek | `DEF-01` – `DEF-05`, `BUG-03` – `BUG-06`, `SEC-05`, `SEC-07` | `[x]` Tamamlandı |
 | **Faz 3** | İşlevsel Hatalar, Türkçe Arama & UX Cilası | Orta/Yüksek | `BUG-07` – `BUG-14`, `DEF-06` – `DEF-08`, `SEC-08`, `SEC-09` | `[x]` Tamamlandı |
 | **Faz 4** | Mimari Yeniden Yapılandırma, Performans & Ölü Kod | Orta | `ARC-01` – `ARC-05` | `[x]` Tamamlandı |
-| **Faz 5** | Güvenlik/Stres Testleri, CI/CD & API Hazırlığı | Planlı | `ARC-06`, `ARC-07` | `[ ]` Onay Bekliyor |
+| **Faz 5** | Güvenlik/Stres Testleri, CI/CD & API Hazırlığı | Planlı | `ARC-06`, `ARC-07` | `[x]` Tamamlandı |
 
 ---
 
