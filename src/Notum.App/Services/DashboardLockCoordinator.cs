@@ -1,0 +1,105 @@
+using Notum.App.Data;
+
+namespace Notum.App.Services;
+
+public interface IDashboardLockCoordinator
+{
+    bool IsEnabled { get; }
+    bool IsLocked { get; }
+    bool LockOnStartup { get; }
+    bool LockOnTrayRestore { get; }
+    string Hint { get; }
+    Task ReloadSettingsAsync(bool applyStartupLock = false);
+    bool LockNow();
+    bool ApplyTrayRestorePolicy();
+    bool TryUnlock(string? password, out string errorMessage);
+}
+
+public sealed class DashboardLockCoordinator : IDashboardLockCoordinator
+{
+    private readonly ISettingsRepository _settingsRepo;
+    private PasswordAttemptThrottle _throttle = new();
+    internal PasswordAttemptThrottle Throttle
+    {
+        get => _throttle;
+        set => _throttle = value ?? new PasswordAttemptThrottle();
+    }
+    private string _salt = string.Empty;
+    private string _hash = string.Empty;
+
+    public bool IsEnabled { get; private set; }
+    public bool IsLocked { get; private set; }
+    public bool LockOnStartup { get; private set; } = true;
+    public bool LockOnTrayRestore { get; private set; } = true;
+    public string Hint { get; private set; } = string.Empty;
+
+    public DashboardLockCoordinator(ISettingsRepository settingsRepo)
+    {
+        _settingsRepo = settingsRepo;
+    }
+
+    public async Task ReloadSettingsAsync(bool applyStartupLock = false)
+    {
+        var all = await _settingsRepo.GetAllAsync();
+        bool enabledFlag = bool.TryParse(all.GetValueOrDefault("DashboardLockEnabled", "false"), out var en) && en;
+        _salt = all.GetValueOrDefault("DashboardLockSalt", string.Empty);
+        _hash = all.GetValueOrDefault("DashboardLockHash", string.Empty);
+        LockOnStartup = !bool.TryParse(all.GetValueOrDefault("DashboardLockOnStartup", "true"), out var onStart) || onStart;
+        LockOnTrayRestore = !bool.TryParse(all.GetValueOrDefault("DashboardLockOnTrayRestore", "true"), out var onRestore) || onRestore;
+
+        IsEnabled = enabledFlag && !string.IsNullOrWhiteSpace(_salt) && !string.IsNullOrWhiteSpace(_hash);
+        Hint = IsEnabled ? all.GetValueOrDefault("DashboardLockHint", string.Empty).Trim() : string.Empty;
+
+        if (!IsEnabled)
+        {
+            IsLocked = false;
+            _throttle.Reset();
+        }
+        else if (applyStartupLock && LockOnStartup)
+        {
+            IsLocked = true;
+        }
+    }
+
+    public bool LockNow()
+    {
+        if (!IsEnabled) return false;
+        IsLocked = true;
+        return true;
+    }
+
+    public bool ApplyTrayRestorePolicy()
+    {
+        if (IsEnabled && LockOnTrayRestore)
+        {
+            IsLocked = true;
+            return true;
+        }
+        return false;
+    }
+
+    public bool TryUnlock(string? password, out string errorMessage)
+    {
+        errorMessage = string.Empty;
+        if (!IsLocked) return true;
+
+        if (_throttle.IsLockedOut(out var waitSeconds))
+        {
+            errorMessage = $"Çok fazla hatalı deneme. Lütfen {waitSeconds} saniye bekleyin.";
+            return false;
+        }
+
+        if (NoteEncryptionService.VerifyPassword(_salt, _hash, password))
+        {
+            _throttle.Reset();
+            IsLocked = false;
+            return true;
+        }
+
+        int cooldown = _throttle.RegisterFailure();
+        errorMessage = cooldown > 0
+            ? $"Girilen parola hatalı. {cooldown} saniye bekleyin."
+            : "Girilen parola hatalı.";
+        return false;
+    }
+}

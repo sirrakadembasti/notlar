@@ -480,11 +480,6 @@ public class Faz5WpfUiTests : IDisposable
             pwdDlg.Arrange(new Rect(0, 0, 400, 320));
             pwdDlg.UpdateLayout();
 
-            var expDlg = new ExportDialog(expService, vm.Workspace.SelectedNote, () => Task.CompletedTask, backupService, mdImport);
-            expDlg.Measure(new Size(460, 460));
-            expDlg.Arrange(new Rect(0, 0, 460, 460));
-            expDlg.UpdateLayout();
-
             var remDlg = new ReminderDialog(vm.Workspace.SelectedNote!);
             remDlg.Measure(new Size(490, 560));
             remDlg.Arrange(new Rect(0, 0, 490, 560));

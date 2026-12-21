@@ -133,11 +133,21 @@
                   Grid.Column="0"
                   Visibility="{Binding ShowListPane, Converter={StaticResource BoolToVisibilityConverter}}">
 
-                <!-- 1) 2-Column Responsive Card Grid (ViewMode == Card && ShowListOnly) -->
-                <ScrollViewer VerticalScrollBarVisibility="Auto"
-                              HorizontalScrollBarVisibility="Disabled">
-                    <ScrollViewer.Style>
-                        <Style TargetType="ScrollViewer">
+                <!-- 1) Virtualized Row-Grouped Responsive Card Grid (ARC-02) -->
+                <ListBox x:Name="CardGridListBox"
+                         ItemsSource="{Binding CardRows, RelativeSource={RelativeSource AncestorType={x:Type views:NoteListView}}}"
+                         VirtualizingPanel.IsVirtualizing="True"
+                         VirtualizingPanel.VirtualizationMode="Recycling"
+                         ScrollViewer.CanContentScroll="True"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         Padding="0"
+                         Margin="-5,0,-5,0"
+                         FocusVisualStyle="{x:Null}">
+                    <ListBox.Style>
+                        <Style TargetType="ListBox">
                             <Setter Property="Visibility" Value="Collapsed"/>
                             <Style.Triggers>
                                 <MultiDataTrigger>
@@ -150,39 +160,60 @@
                                 </MultiDataTrigger>
                             </Style.Triggers>
                         </Style>
-                    </ScrollViewer.Style>
-                    <ItemsControl x:Name="CardGridItemsControl" ItemsSource="{Binding Notes}" Margin="-5,0,-5,0">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <UniformGrid Columns="{Binding CardGridColumns, RelativeSource={RelativeSource AncestorType={x:Type views:NoteListView}}}" VerticalAlignment="Top"/>
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <controls:NoteCard IsGridCard="True"
-                                                   IsCompact="False"
-                                                   IsMultiSelectMode="{Binding DataContext.IsMultiSelectMode, RelativeSource={RelativeSource AncestorType={x:Type views:NoteListView}}}"
-                                                   ToggleBulkSelectCommand="{Binding DataContext.ToggleNoteBulkSelectionCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteListView}}}"
-                                                   OpenCommand="{Binding DataContext.OpenNoteCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteListView}}}"
-                                                   TogglePinCommand="{Binding DataContext.TogglePinCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteListView}}}">
-                                    <controls:NoteCard.IsBulkSelected>
-                                        <MultiBinding Converter="{StaticResource NoteBulkSelectedMultiConverter}">
-                                            <Binding/>
-                                            <Binding Path="DataContext.SelectedNoteIds" RelativeSource="{RelativeSource AncestorType={x:Type views:NoteListView}}"/>
-                                            <Binding Path="DataContext.BulkSelectedCount" RelativeSource="{RelativeSource AncestorType={x:Type views:NoteListView}}"/>
-                                        </MultiBinding>
-                                    </controls:NoteCard.IsBulkSelected>
-                                    <controls:NoteCard.IsSelected>
-                                        <MultiBinding Converter="{StaticResource NoteSelectedMultiConverter}">
-                                            <Binding/>
-                                            <Binding Path="DataContext.SelectedNote" RelativeSource="{RelativeSource AncestorType={x:Type views:NoteListView}}"/>
-                                        </MultiBinding>
-                                    </controls:NoteCard.IsSelected>
-                                </controls:NoteCard>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </ScrollViewer>
+                    </ListBox.Style>
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Padding" Value="0"/>
+                            <Setter Property="Margin" Value="0"/>
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            <Setter Property="Background" Value="Transparent"/>
+                            <Setter Property="BorderThickness" Value="0"/>
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <ContentPresenter/>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <ItemsControl ItemsSource="{Binding}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Rows="1" Columns="{Binding CardGridColumns, RelativeSource={RelativeSource AncestorType={x:Type views:NoteListView}}}"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <controls:NoteCard IsGridCard="True"
+                                                           IsCompact="False"
+                                                           IsMultiSelectMode="{Binding DataContext.IsMultiSelectMode, RelativeSource={RelativeSource AncestorType={x:Type views:NoteListView}}}"
+                                                           ToggleBulkSelectCommand="{Binding DataContext.ToggleNoteBulkSelectionCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteListView}}}"
+                                                           OpenCommand="{Binding DataContext.OpenNoteCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteListView}}}"
+                                                           TogglePinCommand="{Binding DataContext.TogglePinCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteListView}}}">
+                                            <controls:NoteCard.IsBulkSelected>
+                                                <MultiBinding Converter="{StaticResource NoteBulkSelectedMultiConverter}">
+                                                    <Binding/>
+                                                    <Binding Path="DataContext.SelectedNoteIds" RelativeSource="{RelativeSource AncestorType={x:Type views:NoteListView}}"/>
+                                                    <Binding Path="DataContext.BulkSelectedCount" RelativeSource="{RelativeSource AncestorType={x:Type views:NoteListView}}"/>
+                                                </MultiBinding>
+                                            </controls:NoteCard.IsBulkSelected>
+                                            <controls:NoteCard.IsSelected>
+                                                <MultiBinding Converter="{StaticResource NoteSelectedMultiConverter}">
+                                                    <Binding/>
+                                                    <Binding Path="DataContext.SelectedNote" RelativeSource="{RelativeSource AncestorType={x:Type views:NoteListView}}"/>
+                                                </MultiBinding>
+                                            </controls:NoteCard.IsSelected>
+                                        </controls:NoteCard>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
 
                 <!-- 2) Split Left Compact List (Virtualized ListBox, MaxWidth responsive/user-resizable) -->
                 <ListBox x:Name="SplitListBox"
@@ -327,6 +358,7 @@
                                Visibility="{Binding QuickAddText, Converter={StaticResource NullOrEmptyToVisibilityConverter}, ConverterParameter=Invert}"/>
                     <TextBox x:Name="QuickAddBox"
                              Text="{Binding QuickAddText, UpdateSourceTrigger=PropertyChanged}"
+                             AutomationProperties.Name="Hızlı not ekle"
                              Background="Transparent"
                              BorderThickness="0"
                              Foreground="{DynamicResource TextPrimaryBrush}"

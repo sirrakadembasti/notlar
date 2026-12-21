@@ -8,6 +8,7 @@ namespace Notum.App.Data;
 public class NoteRepository : INoteRepository
 {
     private readonly SqliteConnectionFactory _factory;
+    private readonly ITagRepository _tagRepo;
 
     private const string NoteSelectColumns = """
         SELECT n.Id, n.NotebookId, nb.Name, nb.ColorHex,
@@ -21,9 +22,10 @@ public class NoteRepository : INoteRepository
                n.IsLocked, n.LockSalt, n.LockHash, n.LockHint
         """;
 
-    public NoteRepository(SqliteConnectionFactory factory)
+    public NoteRepository(SqliteConnectionFactory factory, ITagRepository? tagRepo = null)
     {
         _factory = factory;
+        _tagRepo = tagRepo ?? new TagRepository(factory);
     }
 
     public async Task<List<Note>> QueryNotesAsync(
@@ -310,6 +312,57 @@ public class NoteRepository : INoteRepository
 
         if (hasText)
         {
+            var ftsQuery = BuildFtsQuery(trimmed);
+            if (!string.IsNullOrWhiteSpace(ftsQuery))
+            {
+                try
+                {
+                    await using var ftsCmd = conn.CreateCommand();
+                    foreach (SqliteParameter p in cmd.Parameters)
+                    {
+                        ftsCmd.Parameters.AddWithValue(p.ParameterName, p.Value);
+                    }
+                    var ftsWhere = new List<string>(where)
+                    {
+                        """
+                        (
+                            TR_CONTAINS(n.Title, $rawQuery) = 1
+                            OR TR_CONTAINS(COALESCE(nb.Name, ''), $rawQuery) = 1
+                            OR (n.IsLocked = 0 AND (fh.NoteId IS NOT NULL OR TR_CONTAINS(n.Content, $rawQuery) = 1))
+                        )
+                        """
+                    };
+                    ftsCmd.CommandText = $"""
+                        WITH fts_hits AS (
+                            SELECT rowid AS NoteId, bm25(NotesFts, 5.0, 1.0) AS RankScore
+                            FROM NotesFts
+                            WHERE NotesFts MATCH $fts
+                        )
+                        {NoteSelectColumns}
+                        FROM Notes n
+                        LEFT JOIN Notebooks nb ON nb.Id = n.NotebookId
+                        LEFT JOIN fts_hits fh ON fh.NoteId = n.Id
+                        WHERE {string.Join(" AND ", ftsWhere)}
+                        ORDER BY CASE WHEN TR_CONTAINS(n.Title, $rawQuery) = 1 THEN 0 ELSE 1 END,
+                                 COALESCE(fh.RankScore, 1000000.0) ASC,
+                                 n.IsPinned DESC,
+                                 n.UpdatedAt DESC
+                        LIMIT $limit;
+                        """;
+                    ftsCmd.Parameters.AddWithValue("$fts", ftsQuery);
+                    ftsCmd.Parameters.AddWithValue("$rawQuery", trimmed);
+                    ftsCmd.Parameters.AddWithValue("$limit", limit);
+
+                    var ftsNotes = await ReadNotesAsync(ftsCmd);
+                    await HydrateTagsAsync(conn, ftsNotes);
+                    return ftsNotes;
+                }
+                catch (SqliteException)
+                {
+                    // Fall back cleanly to TR_CONTAINS search if FTS query syntax cannot match
+                }
+            }
+
             where.Add("""
                 (
                     TR_CONTAINS(n.Title, $rawQuery) = 1
@@ -402,6 +455,7 @@ public class NoteRepository : INoteRepository
         cmd.Parameters.AddWithValue("$updated", SqliteTime.ToUtcIso(now));
 
         var id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
+        await SyncNoteLinksAsync(conn, tx, id, content, isLocked: false);
         await UpsertTodayActivityAsync(conn, tx, Math.Max(0, metrics.WordCount), 1);
         await tx.CommitAsync();
 
@@ -465,6 +519,7 @@ public class NoteRepository : INoteRepository
         cmd.Parameters.AddWithValue("$updated", SqliteTime.ToUtcIso(updatedAt));
 
         var id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
+        await SyncNoteLinksAsync(conn, null, id, content, isLocked);
         return (await GetByIdAsync(id))!;
     }
 
@@ -534,6 +589,7 @@ public class NoteRepository : INoteRepository
             return null;
         }
 
+        await SyncNoteLinksAsync(conn, tx, id, content, isLocked: false);
         var wordDelta = Math.Max(0, metrics.WordCount - prevWordCount);
         await UpsertTodayActivityAsync(conn, tx, wordDelta, 0);
         await tx.CommitAsync();
@@ -611,8 +667,7 @@ public class NoteRepository : INoteRepository
             var id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
             if (source.Tags.Count > 0)
             {
-                var tagRepo = new TagRepository(_factory);
-                await tagRepo.SetNoteTagsAsync(id, source.Tags.Select(t => t.Name));
+                await _tagRepo.SetNoteTagsAsync(id, source.Tags.Select(t => t.Name));
             }
             return (await GetByIdAsync(id))!;
         }
@@ -620,8 +675,7 @@ public class NoteRepository : INoteRepository
         var duplicated = await CreateAsync(copyTitle, source.Content, source.NotebookId, isPinned: false, isFavorite: source.IsFavorite);
         if (source.Tags.Count > 0)
         {
-            var tagRepo = new TagRepository(_factory);
-            await tagRepo.SetNoteTagsAsync(duplicated.Id, source.Tags.Select(t => t.Name));
+            await _tagRepo.SetNoteTagsAsync(duplicated.Id, source.Tags.Select(t => t.Name));
             duplicated = (await GetByIdAsync(duplicated.Id))!;
         }
         return duplicated;
@@ -656,6 +710,7 @@ public class NoteRepository : INoteRepository
         cmd.Parameters.AddWithValue("$hint", (object?)cleanHint ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$updated", SqliteTime.ToUtcIso(DateTime.UtcNow));
         await cmd.ExecuteNonQueryAsync();
+        await SyncNoteLinksAsync(conn, null, id, null, isLocked: true);
     }
 
     public async Task UnlockNotePersistentlyAsync(long id, string plaintext)
@@ -691,6 +746,7 @@ public class NoteRepository : INoteRepository
         cmd.Parameters.AddWithValue("$chkDone", metrics.ChecklistCompleted);
         cmd.Parameters.AddWithValue("$updated", SqliteTime.ToUtcIso(DateTime.UtcNow));
         await cmd.ExecuteNonQueryAsync();
+        await SyncNoteLinksAsync(conn, null, id, plaintext, isLocked: false);
     }
 
     public async Task<Note?> UpdateLockedContentAsync(long id, string title, string encryptedPayload, string salt, string hash, long? notebookId)
@@ -1017,6 +1073,98 @@ public class NoteRepository : INoteRepository
         return notes;
     }
 
+    public async Task<List<Note>> GetBacklinksAsync(long targetNoteId, string targetTitle)
+    {
+        var cleanTitle = targetTitle?.Trim();
+        if (string.IsNullOrWhiteSpace(cleanTitle))
+        {
+            return [];
+        }
+
+        await using var conn = await _factory.CreateConnectionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"""
+            {NoteSelectColumns}
+            FROM Notes n
+            LEFT JOIN Notebooks nb ON nb.Id = n.NotebookId
+            INNER JOIN NoteLinks nl ON nl.SourceNoteId = n.Id
+            WHERE n.IsDeleted = 0
+              AND n.IsLocked = 0
+              AND n.Id != $id
+              AND nl.TargetTitle = $title COLLATE TR_NOCASE
+            ORDER BY n.UpdatedAt DESC;
+            """;
+        cmd.Parameters.AddWithValue("$id", targetNoteId);
+        cmd.Parameters.AddWithValue("$title", cleanTitle);
+
+        var notes = await ReadNotesAsync(cmd);
+        await HydrateTagsAsync(conn, notes);
+        return notes;
+    }
+
+    public async Task<Note?> FindByTitleAsync(string title)
+    {
+        var cleanTitle = title?.Trim();
+        if (string.IsNullOrWhiteSpace(cleanTitle))
+        {
+            return null;
+        }
+
+        await using var conn = await _factory.CreateConnectionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"""
+            {NoteSelectColumns}
+            FROM Notes n
+            LEFT JOIN Notebooks nb ON nb.Id = n.NotebookId
+            WHERE n.IsDeleted = 0
+              AND n.Title = $title COLLATE TR_NOCASE
+            ORDER BY n.UpdatedAt DESC
+            LIMIT 1;
+            """;
+        cmd.Parameters.AddWithValue("$title", cleanTitle);
+
+        var notes = await ReadNotesAsync(cmd);
+        if (notes.Count == 0)
+        {
+            return null;
+        }
+        await HydrateTagsAsync(conn, notes);
+        return notes[0];
+    }
+
+    private static async Task SyncNoteLinksAsync(SqliteConnection conn, SqliteTransaction? tx, long noteId, string? content, bool isLocked)
+    {
+        await using (var delCmd = conn.CreateCommand())
+        {
+            delCmd.Transaction = tx;
+            delCmd.CommandText = "DELETE FROM NoteLinks WHERE SourceNoteId = $id;";
+            delCmd.Parameters.AddWithValue("$id", noteId);
+            await delCmd.ExecuteNonQueryAsync();
+        }
+
+        if (isLocked || string.IsNullOrWhiteSpace(content))
+        {
+            return;
+        }
+
+        var links = WikiLinkService.ExtractWikiLinks(content);
+        if (links.Count == 0)
+        {
+            return;
+        }
+
+        await using var insCmd = conn.CreateCommand();
+        insCmd.Transaction = tx;
+        insCmd.CommandText = "INSERT OR IGNORE INTO NoteLinks (SourceNoteId, TargetTitle) VALUES ($src, $target);";
+        insCmd.Parameters.AddWithValue("$src", noteId);
+        var targetParam = insCmd.Parameters.Add("$target", SqliteType.Text);
+        foreach (var target in links)
+        {
+            targetParam.Value = target;
+            await insCmd.ExecuteNonQueryAsync();
+        }
+    }
+
     public async Task<Dictionary<string, (int NoteCount, int ReminderCount)>> GetCalendarMonthCountsAsync(int year, int month)
     {
         var startDate = new DateTime(year, month, 1);
@@ -1148,6 +1296,11 @@ public class NoteRepository : INoteRepository
 
     private static async Task UpsertTodayActivityAsync(SqliteConnection conn, SqliteTransaction tx, int wordsDelta, int notesDelta)
     {
+        if (wordsDelta <= 0 && notesDelta <= 0)
+        {
+            return;
+        }
+
         var today = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         await using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;

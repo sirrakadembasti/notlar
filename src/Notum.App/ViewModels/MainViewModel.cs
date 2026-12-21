@@ -22,18 +22,17 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly ITemplateRepository? _templateRepo;
     private readonly IBackupService? _backupService;
     private readonly IMarkdownImportService? _markdownImportService;
+    private readonly IBulkNoteOperationsService _bulkOps;
+    private readonly DashboardLockCoordinator _lockCoordinator;
     private readonly IDispatcherService _dispatcher;
 
     private bool _initialSettingsApplied;
     private int _notesQueryVersion;
     private bool _disposed;
-    private string _dashboardLockSalt = string.Empty;
-    private string _dashboardLockHash = string.Empty;
-    private PasswordAttemptThrottle _dashboardUnlockThrottle = new();
     internal PasswordAttemptThrottle DashboardUnlockThrottle
     {
-        get => _dashboardUnlockThrottle;
-        set => _dashboardUnlockThrottle = value ?? new PasswordAttemptThrottle();
+        get => _lockCoordinator.Throttle;
+        set => _lockCoordinator.Throttle = value;
     }
 
     [ObservableProperty] private bool _isCommandPaletteOpen;
@@ -93,10 +92,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    // UI Dialog Hooks (set by MainWindow)
+    // UI Dialog Hooks (DI service + legacy test hooks)
+    public IDialogService? DialogService { get; set; }
+    public IFileDialogService? FileDialogService { get; set; }
     public Func<Notebook?, IReadOnlyList<string>, Task<(bool Confirmed, string Name, string ColorHex)>>? ShowNotebookDialog { get; set; }
     public Func<Note, Task<(bool Confirmed, string Title, DateTime RemindAt, string Recurrence)>>? ShowReminderDialog { get; set; }
-    public Func<Task>? ShowExportDialog { get; set; }
     public Func<Task>? ShowSettingsDialog { get; set; }
     public Func<int, Task>? ShowSettingsDialogWithTab { get; set; }
     public Func<Task<NoteTemplate?>>? ShowTemplatePickerDialog { get; set; }
@@ -131,6 +131,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _templateRepo = templateRepo;
         _backupService = backupService;
         _markdownImportService = markdownImportService;
+        _bulkOps = new BulkNoteOperationsService(noteRepo, tagRepo, exportService);
+        _lockCoordinator = new DashboardLockCoordinator(settingsRepo);
         _dispatcher = dispatcher ?? new WpfDispatcherService();
 
         Sidebar = new SidebarViewModel();
@@ -215,12 +217,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
             await SyncSplitEditorAfterFilterChangeAsync();
         }, "Sidebar.TagFilterClicked");
         Sidebar.OpenCalendarDateRequested += (_, date) => RunEventAsync(() => OpenCalendarDateAsync(date), "Sidebar.OpenCalendarDateRequested");
-        Sidebar.ExportRequested += (_, _) => RunEventAsync(async () =>
-        {
-            await _autoSaveService.FlushAsync();
-            if (ShowSettingsDialogWithTab is not null) await ShowSettingsDialogWithTab(4);
-            else if (ShowExportDialog is not null) await ShowExportDialog();
-        }, "Sidebar.ExportRequested");
         Sidebar.OpenSettingsRequested += (_, _) => RunEventAsync(async () =>
         {
             if (ShowSettingsDialogWithTab is not null) await ShowSettingsDialogWithTab(0);
@@ -400,7 +396,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public void LockDashboard()
     {
-        if (!IsDashboardLockEnabled) return;
+        if (!_lockCoordinator.LockNow()) return;
         IsCommandPaletteOpen = false;
         IsNotificationsOpen = false;
         DashboardUnlockError = string.Empty;
@@ -414,38 +410,26 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public bool TryUnlockDashboard(string? password)
     {
-        if (!IsDashboardLockEnabled)
+        if (!IsDashboardLocked)
         {
-            _dashboardUnlockThrottle.Reset();
+            DashboardUnlockError = string.Empty;
+            return true;
+        }
+
+        if (_lockCoordinator.TryUnlock(password, out var error))
+        {
             DashboardUnlockError = string.Empty;
             IsDashboardLocked = false;
             return true;
         }
 
-        if (_dashboardUnlockThrottle.IsLockedOut(out var waitSeconds))
-        {
-            DashboardUnlockError = $"Çok fazla hatalı deneme. Lütfen {waitSeconds} saniye bekleyin.";
-            return false;
-        }
-
-        if (NoteEncryptionService.VerifyPassword(_dashboardLockSalt, _dashboardLockHash, password))
-        {
-            _dashboardUnlockThrottle.Reset();
-            DashboardUnlockError = string.Empty;
-            IsDashboardLocked = false;
-            return true;
-        }
-
-        int cooldown = _dashboardUnlockThrottle.RegisterFailure();
-        DashboardUnlockError = cooldown > 0
-            ? $"Parola hatalı. Çok fazla deneme nedeniyle {cooldown} saniye bekleyin."
-            : "Parola hatalı. Lütfen tekrar deneyin.";
+        DashboardUnlockError = error;
         return false;
     }
 
     public void OnRestoredFromTray()
     {
-        if (IsDashboardLockEnabled && DashboardLockOnTrayRestore)
+        if (_lockCoordinator.ApplyTrayRestorePolicy())
         {
             LockDashboard();
         }
@@ -489,16 +473,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         MinimizeToTray = string.Equals(all.GetValueOrDefault("MinimizeToTray", "true"), "true", StringComparison.OrdinalIgnoreCase);
 
-        _dashboardLockSalt = all.GetValueOrDefault("DashboardLockSalt", string.Empty);
-        _dashboardLockHash = all.GetValueOrDefault("DashboardLockHash", string.Empty);
-        IsDashboardLockEnabled = string.Equals(all.GetValueOrDefault("DashboardLockEnabled", "false"), "true", StringComparison.OrdinalIgnoreCase)
-                                 && !string.IsNullOrWhiteSpace(_dashboardLockSalt)
-                                 && !string.IsNullOrWhiteSpace(_dashboardLockHash);
-        DashboardLockOnStartup = string.Equals(all.GetValueOrDefault("DashboardLockOnStartup", "true"), "true", StringComparison.OrdinalIgnoreCase);
-        DashboardLockOnTrayRestore = string.Equals(all.GetValueOrDefault("DashboardLockOnTrayRestore", "true"), "true", StringComparison.OrdinalIgnoreCase);
-        DashboardLockHint = IsDashboardLockEnabled
-            ? all.GetValueOrDefault("DashboardLockHint", string.Empty).Trim()
-            : string.Empty;
+        await _lockCoordinator.ReloadSettingsAsync(applyStartupLock: false);
+        IsDashboardLockEnabled = _lockCoordinator.IsEnabled;
+        DashboardLockOnStartup = _lockCoordinator.LockOnStartup;
+        DashboardLockOnTrayRestore = _lockCoordinator.LockOnTrayRestore;
+        DashboardLockHint = _lockCoordinator.Hint;
 
         if (!IsDashboardLockEnabled)
         {
@@ -1004,8 +983,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         var clean = targetTitle.Trim();
         if (string.IsNullOrWhiteSpace(clean)) return;
 
-        var all = await _noteRepo.GetAllForExportAsync();
-        var match = all.FirstOrDefault(n => string.Equals(n.Title.Trim(), clean, StringComparison.OrdinalIgnoreCase));
+        var match = await _noteRepo.FindByTitleAsync(clean);
         if (match is not null)
         {
             await OpenNoteByIdAsync(match.Id);
@@ -1022,7 +1000,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         if (IsDashboardLocked || noteIds.Count == 0) return;
         await _autoSaveService.FlushAsync();
-        await _noteRepo.BulkMoveToNotebookAsync(noteIds, notebookId);
+        await _bulkOps.MoveNotesAsync(noteIds, notebookId);
         Workspace.ExitMultiSelectMode();
         await RefreshAllAsync(reloadEditor: false);
     }
@@ -1031,7 +1009,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         if (IsDashboardLocked || noteIds.Count == 0 || string.IsNullOrWhiteSpace(rawTag)) return;
         await _autoSaveService.FlushAsync();
-        await _tagRepo.BulkAddTagToNotesAsync(noteIds, rawTag);
+        await _bulkOps.AddTagToNotesAsync(noteIds, rawTag);
         Workspace.ExitMultiSelectMode();
         await RefreshAllAsync(reloadEditor: false);
     }
@@ -1040,7 +1018,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         if (IsDashboardLocked || noteIds.Count == 0) return;
         await _autoSaveService.FlushAsync();
-        await _noteRepo.BulkSetArchivedAsync(noteIds, true);
+        await _bulkOps.ArchiveNotesAsync(noteIds);
         Workspace.ExitMultiSelectMode();
         await RefreshAllAsync(reloadEditor: false);
         await SyncSplitEditorAfterFilterChangeAsync();
@@ -1050,14 +1028,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         if (IsDashboardLocked || noteIds.Count == 0 || string.IsNullOrWhiteSpace(filePath)) return;
         await _autoSaveService.FlushAsync();
-        var notes = new List<Note>(noteIds.Count);
-        foreach (var id in noteIds)
-        {
-            var n = await _noteRepo.GetByIdAsync(id);
-            if (n is not null) notes.Add(n);
-        }
-        if (notes.Count == 0) return;
-        await ExportService.ExportMarkdownNotesAsync(filePath, notes);
+        var exported = await _bulkOps.ExportNotesToMarkdownAsync(noteIds, filePath);
+        if (exported == 0) return;
         Workspace.ExitMultiSelectMode();
     }
 
@@ -1071,7 +1043,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
         await _autoSaveService.FlushAsync();
-        await _noteRepo.BulkSoftDeleteAsync(noteIds);
+        await _bulkOps.SoftDeleteNotesAsync(noteIds);
         Workspace.ExitMultiSelectMode();
         await RefreshAllAsync(reloadEditor: false);
         await SyncSplitEditorAfterFilterChangeAsync();
@@ -1094,7 +1066,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 break;
             case "open-export":
                 if (ShowSettingsDialogWithTab is not null) await ShowSettingsDialogWithTab(4);
-                else if (ShowExportDialog is not null) await ShowExportDialog();
+                else if (DialogService is not null) await DialogService.ShowSettingsDialogAsync(4);
                 break;
             case "backup-zip":
                 if (_backupService is not null)
@@ -1138,6 +1110,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (_disposed) return;
         _disposed = true;
         CommandPalette.Dispose();
+        Workspace.Editor.Dispose();
         GC.SuppressFinalize(this);
     }
 }

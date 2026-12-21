@@ -52,6 +52,7 @@
                             Style="{StaticResource GlassIconButtonStyle}"
                             Command="{Binding CloseEditorCommand}"
                             ToolTip="Listeye Dön"
+                            AutomationProperties.Name="Not Listesine Dön"
                             Padding="6,5"
                             Margin="0,0,6,0">
                         <StackPanel Orientation="Horizontal">
@@ -74,7 +75,8 @@
                               MinWidth="86"
                               MaxWidth="156"
                               HorizontalAlignment="Left"
-                              ToolTip="Klasör Seç"/>
+                              ToolTip="Klasör Seç"
+                              AutomationProperties.Name="Not Klasörü Seç"/>
                 </Grid>
 
                 <!-- Right Action Buttons (Always single horizontal row) -->
@@ -84,6 +86,7 @@
                             Command="{Binding TogglePinCommand}"
                             IsEnabled="{Binding CanEditActiveContent}"
                             ToolTip="Sabitle"
+                            AutomationProperties.Name="Notu Sabitle"
                             Padding="6"
                             Margin="1,2">
                         <Path Data="{StaticResource IconPin}" Width="14" Height="14" Stretch="Uniform">
@@ -105,6 +108,7 @@
                             Command="{Binding ToggleFavoriteCommand}"
                             IsEnabled="{Binding CanEditActiveContent}"
                             ToolTip="Favorilere Ekle"
+                            AutomationProperties.Name="Favorilere Ekle"
                             Padding="6"
                             Margin="1,2">
                         <Path Data="{StaticResource IconStar}" Width="14" Height="14" Stretch="Uniform" StrokeThickness="1.6">
@@ -128,6 +132,7 @@
                             Command="{Binding RequestAddReminderCommand}"
                             IsEnabled="{Binding CanEditActiveContent}"
                             ToolTip="Hatırlatıcı / Alarm Ekle"
+                            AutomationProperties.Name="Hatırlatıcı Ekle"
                             Padding="6"
                             Margin="1,2">
                         <Path Data="{StaticResource IconBell}"
@@ -141,6 +146,7 @@
                             Click="AttachFileButton_OnClick"
                             IsEnabled="{Binding CanEditActiveContent}"
                             ToolTip="Dosya Ekle"
+                            AutomationProperties.Name="Dosya Ekle"
                             Padding="6"
                             Margin="1,2">
                         <Path Data="{StaticResource IconPaperclip}"
@@ -154,6 +160,7 @@
                             Command="{Binding ToggleArchiveCommand}"
                             IsEnabled="{Binding CanEditActiveContent}"
                             ToolTip="Arşivle / Arşivden Çıkar"
+                            AutomationProperties.Name="Arşivle"
                             Padding="6"
                             Margin="1,2">
                         <Path Data="{StaticResource IconArchive}"
@@ -166,6 +173,7 @@
                     <Button Style="{StaticResource GlassIconButtonStyle}"
                             Command="{Binding MoveToTrashCommand}"
                             ToolTip="Çöp Kutusuna Taşı"
+                            AutomationProperties.Name="Çöp Kutusuna Taşı"
                             Visibility="{Binding IsDeleted, Converter={StaticResource InverseBoolToVisibilityConverter}}"
                             Padding="6"
                             Margin="1,2,4,2">
@@ -185,6 +193,7 @@
                     <Button Style="{StaticResource GlassIconButtonStyle}"
                             Command="{Binding PermanentDeleteCommand}"
                             ToolTip="Kalıcı Olarak Sil"
+                            AutomationProperties.Name="Kalıcı Olarak Sil"
                             Visibility="{Binding IsDeleted, Converter={StaticResource BoolToVisibilityConverter}}"
                             Margin="2,2,6,2">
                         <Path Data="{StaticResource IconClose}"
@@ -602,10 +611,13 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Attachments -->
-                <ItemsControl ItemsSource="{Binding Attachments}"
+                <!-- Attachments (ARC-02 MaxHeight + ScrollViewer) -->
+                <ScrollViewer MaxHeight="96"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled"
                               Visibility="{Binding ShowNoteAttachments, Converter={StaticResource BoolToVisibilityConverter}}"
                               Margin="0,0,0,4">
+                <ItemsControl ItemsSource="{Binding Attachments}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <WrapPanel Orientation="Horizontal"/>
@@ -622,6 +634,7 @@
                                 <StackPanel Orientation="Horizontal">
                                     <Button Command="{Binding DataContext.OpenAttachmentCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
                                             CommandParameter="{Binding}"
+                                            AutomationProperties.Name="{Binding FileName, StringFormat='Eki Aç: {0}'}"
                                             Background="Transparent" BorderThickness="0" Cursor="Hand"
                                             Foreground="{DynamicResource AccentBlueLightBrush}">
                                         <StackPanel Orientation="Horizontal">
@@ -637,6 +650,7 @@
                                     </Button>
                                     <Button Command="{Binding DataContext.RemoveAttachmentCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
                                             CommandParameter="{Binding}"
+                                            AutomationProperties.Name="{Binding FileName, StringFormat='Eki Kaldır: {0}'}"
                                             Visibility="{Binding DataContext.IsEditable, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}, Converter={StaticResource BoolToVisibilityConverter}}"
                                             Background="Transparent" BorderThickness="0" Cursor="Hand"
                                             Foreground="{DynamicResource TextMutedBrush}" Margin="6,0,0,0">
@@ -647,10 +661,14 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                </ScrollViewer>
 
-                <!-- Note Reminders -->
-                <ItemsControl ItemsSource="{Binding Reminders}"
+                <!-- Note Reminders (ARC-02 MaxHeight + ScrollViewer) -->
+                <ScrollViewer MaxHeight="96"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled"
                               Visibility="{Binding ShowNoteReminders, Converter={StaticResource BoolToVisibilityConverter}}">
+                <ItemsControl ItemsSource="{Binding Reminders}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <WrapPanel Orientation="Horizontal"/>
@@ -669,12 +687,14 @@
                                               IsEnabled="{Binding DataContext.IsEditable, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
                                               Command="{Binding DataContext.ToggleReminderCompleteCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
                                               CommandParameter="{Binding}"
+                                              AutomationProperties.Name="{Binding Title, StringFormat='Hatırlatıcıyı Tamamla: {0}'}"
                                               Margin="0,0,5,0"
                                               VerticalAlignment="Center"/>
                                     <TextBlock Text="{Binding Title}" FontSize="11.5" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                     <TextBlock Text="{Binding TimeBadgeText, StringFormat=' • {0}'}" FontSize="11" Foreground="{DynamicResource AccentOrangeLightBrush}" VerticalAlignment="Center"/>
                                     <Button Command="{Binding DataContext.DeleteReminderCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
                                             CommandParameter="{Binding}"
+                                            AutomationProperties.Name="{Binding Title, StringFormat='Hatırlatıcıyı Sil: {0}'}"
                                             Visibility="{Binding DataContext.IsEditable, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}, Converter={StaticResource BoolToVisibilityConverter}}"
                                             Background="Transparent" BorderThickness="0" Cursor="Hand"
                                             Foreground="{DynamicResource TextMutedBrush}" Margin="6,0,0,0">
@@ -685,6 +705,7 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                </ScrollViewer>
 
                 <!-- WikiLinks & Backlinks Strip (F7) -->
                 <Border Background="{DynamicResource GlassFillBrush}"

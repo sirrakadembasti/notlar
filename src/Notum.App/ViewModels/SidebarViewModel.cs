@@ -34,7 +34,6 @@ public partial class SidebarViewModel : ObservableObject
     public event EventHandler<Notebook>? EditNotebookRequested;
     public event EventHandler<Notebook>? DeleteNotebookRequested;
     public event EventHandler<string>? TagFilterClicked;
-    public event EventHandler? ExportRequested;
     public event EventHandler? OpenSettingsRequested;
     public event EventHandler<DateTime>? OpenCalendarDateRequested;
     public event EventHandler<(long NoteId, Notebook Target)>? NoteDroppedOnNotebookRequested;
@@ -128,9 +127,6 @@ public partial class SidebarViewModel : ObservableObject
 
     [RelayCommand]
     private void OpenCalendar() => OpenCalendarDateRequested?.Invoke(this, DateTime.Today);
-
-    [RelayCommand]
-    private void RequestExport() => ExportRequested?.Invoke(this, EventArgs.Empty);
 
     [RelayCommand]
     private void OpenSettings() => OpenSettingsRequested?.Invoke(this, EventArgs.Empty);

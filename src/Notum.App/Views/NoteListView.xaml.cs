@@ -1,8 +1,11 @@
+using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using Notum.App.Models;
 using Notum.App.ViewModels;
 
 namespace Notum.App.Views;
@@ -14,11 +17,21 @@ public partial class NoteListView : UserControl
             nameof(CardGridColumns),
             typeof(int),
             typeof(NoteListView),
-            new PropertyMetadata(2));
+            new PropertyMetadata(2, OnCardGridColumnsChanged));
+
+    private static void OnCardGridColumnsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is NoteListView view)
+        {
+            view.RebuildCardRows();
+        }
+    }
 
     private NoteWorkspaceViewModel? _vm;
     private double? _userSplitListWidth;
     private bool _eventsSubscribed;
+
+    public ObservableCollection<IReadOnlyList<Note>> CardRows { get; } = [];
 
     public int CardGridColumns
     {
@@ -63,12 +76,16 @@ public partial class NoteListView : UserControl
         {
             _vm = vm;
             _vm.PropertyChanged += OnVmPropertyChanged;
+            _vm.Notes.CollectionChanged += OnNotesCollectionChanged;
         }
         else if (_vm is not null)
         {
             _vm.PropertyChanged -= OnVmPropertyChanged;
+            _vm.Notes.CollectionChanged -= OnNotesCollectionChanged;
             _vm.PropertyChanged += OnVmPropertyChanged;
+            _vm.Notes.CollectionChanged += OnNotesCollectionChanged;
         }
+        RebuildCardRows();
         ApplyPaneLayout();
     }
 
@@ -78,6 +95,28 @@ public partial class NoteListView : UserControl
         if (_vm is not null)
         {
             _vm.PropertyChanged -= OnVmPropertyChanged;
+            _vm.Notes.CollectionChanged -= OnNotesCollectionChanged;
+        }
+    }
+
+    private void OnNotesCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) => RebuildCardRows();
+
+    private void RebuildCardRows()
+    {
+        CardRows.Clear();
+        if (_vm is null || _vm.Notes.Count == 0) return;
+
+        int cols = Math.Max(1, CardGridColumns);
+        var notes = _vm.Notes;
+        for (int i = 0; i < notes.Count; i += cols)
+        {
+            int count = Math.Min(cols, notes.Count - i);
+            var row = new List<Note>(count);
+            for (int j = 0; j < count; j++)
+            {
+                row.Add(notes[i + j]);
+            }
+            CardRows.Add(row);
         }
     }
 
@@ -108,13 +147,20 @@ public partial class NoteListView : UserControl
         if (_vm is not null)
         {
             _vm.PropertyChanged -= OnVmPropertyChanged;
+            _vm.Notes.CollectionChanged -= OnNotesCollectionChanged;
         }
 
         _vm = DataContext as NoteWorkspaceViewModel;
         if (_vm is not null)
         {
             _vm.PropertyChanged += OnVmPropertyChanged;
+            _vm.Notes.CollectionChanged += OnNotesCollectionChanged;
+            RebuildCardRows();
             ApplyPaneLayout();
+        }
+        else
+        {
+            CardRows.Clear();
         }
     }
 

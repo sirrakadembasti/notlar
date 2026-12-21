@@ -25,6 +25,7 @@ public partial class SettingsViewModel : ObservableObject
     private readonly IBackupService? _backupService;
     private readonly IExportService? _exportService;
     private readonly IMarkdownImportService? _markdownImportService;
+    private readonly IDatabaseMaintenanceService? _maintenanceService;
     private readonly Note? _selectedNoteForExport;
     private readonly Action? _onDashboardLockNowRequested;
     private readonly Func<Task> _onAppDataChanged;
@@ -145,7 +146,8 @@ public partial class SettingsViewModel : ObservableObject
         IExportService? exportService = null,
         IMarkdownImportService? markdownImportService = null,
         Note? selectedNoteForExport = null,
-        Action? onDashboardLockNowRequested = null)
+        Action? onDashboardLockNowRequested = null,
+        IDatabaseMaintenanceService? maintenanceService = null)
     {
         _settingsRepo = settingsRepo;
         _themeRepo = themeRepo;
@@ -156,6 +158,7 @@ public partial class SettingsViewModel : ObservableObject
         _backupService = backupService;
         _exportService = exportService;
         _markdownImportService = markdownImportService;
+        _maintenanceService = maintenanceService;
         _selectedNoteForExport = selectedNoteForExport;
         _onDashboardLockNowRequested = onDashboardLockNowRequested;
 

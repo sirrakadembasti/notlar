@@ -42,25 +42,8 @@ public static partial class WikiLinkService
             return [];
         }
 
-        var allNotes = await noteRepo.GetAllForExportAsync();
         var title = targetNote.Title.Trim();
-        var backlinks = new List<Note>();
-
-        foreach (var candidate in allNotes)
-        {
-            if (candidate.Id == targetNote.Id || candidate.IsLocked)
-            {
-                continue;
-            }
-
-            var links = ExtractWikiLinks(candidate.Content);
-            if (links.Any(l => string.Equals(l, title, StringComparison.OrdinalIgnoreCase)))
-            {
-                backlinks.Add(candidate);
-            }
-        }
-
-        return backlinks;
+        return await noteRepo.GetBacklinksAsync(targetNote.Id, title);
     }
 
     private static string StripFencedCodeBlocks(string text)

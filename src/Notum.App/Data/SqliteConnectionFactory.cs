@@ -9,6 +9,7 @@ public class SqliteConnectionFactory
     private static readonly CompareInfo TurkishCompareInfo = CultureInfo.GetCultureInfo("tr-TR").CompareInfo;
     public string DatabasePath { get; }
     public string AttachmentsRoot { get; }
+    public string ConnectionString { get; }
 
     public SqliteConnectionFactory(string? databasePath = null)
     {
@@ -25,11 +26,13 @@ public class SqliteConnectionFactory
 
         AttachmentsRoot = Path.Combine(dbDir, "attachments");
         Directory.CreateDirectory(AttachmentsRoot);
+
+        ConnectionString = $"Data Source={DatabasePath};Pooling=True";
     }
 
     public void ConfigureWalMode()
     {
-        using var connection = new SqliteConnection($"Data Source={DatabasePath}");
+        using var connection = new SqliteConnection(ConnectionString);
         connection.Open();
 
         using var pragma = connection.CreateCommand();
@@ -96,13 +99,33 @@ public class SqliteConnectionFactory
 
     public SqliteConnection CreateConnection()
     {
-        var connection = new SqliteConnection($"Data Source={DatabasePath}");
+        var connection = new SqliteConnection(ConnectionString);
         connection.Open();
+        ConfigureConnection(connection);
+        return connection;
+    }
 
+    public async Task<SqliteConnection> CreateConnectionAsync(CancellationToken cancellationToken = default)
+    {
+        var connection = new SqliteConnection(ConnectionString);
+        await connection.OpenAsync(cancellationToken);
+        using var pragma = connection.CreateCommand();
+        pragma.CommandText = "PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;";
+        await pragma.ExecuteNonQueryAsync(cancellationToken);
+        RegisterTurkishExtensions(connection);
+        return connection;
+    }
+
+    private static void ConfigureConnection(SqliteConnection connection)
+    {
         using var pragma = connection.CreateCommand();
         pragma.CommandText = "PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;";
         pragma.ExecuteNonQuery();
+        RegisterTurkishExtensions(connection);
+    }
 
+    private static void RegisterTurkishExtensions(SqliteConnection connection)
+    {
         connection.CreateCollation("TR_NOCASE", static (x, y) =>
             TurkishCompareInfo.Compare(x ?? string.Empty, y ?? string.Empty, CompareOptions.IgnoreCase));
         connection.CreateFunction<string?, string?, int>("TR_CONTAINS", static (haystack, needle) =>
@@ -111,7 +134,5 @@ public class SqliteConnectionFactory
             && TurkishCompareInfo.IndexOf(haystack, needle, CompareOptions.IgnoreCase) >= 0
                 ? 1
                 : 0);
-
-        return connection;
     }
 }

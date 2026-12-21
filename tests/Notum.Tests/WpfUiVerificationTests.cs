@@ -84,7 +84,8 @@ internal static class WpfTestHost
             "/Notum;component/Styles/Colors.xaml",
             "/Notum;component/Styles/Typography.xaml",
             "/Notum;component/Styles/Icons.xaml",
-            "/Notum;component/Styles/Controls.xaml"
+            "/Notum;component/Styles/Controls.xaml",
+            "/Notum;component/Styles/Strings.tr-TR.xaml"
         ];
 
         foreach (var uriPath in dictPaths)
@@ -517,6 +518,7 @@ public class WpfUiVerificationTests : IDisposable
 
             // Long checklist must sit inside ChecklistScrollViewer with vertical scrolling
             vm.Workspace.Editor.Content = string.Join("\n", Enumerable.Range(1, 10).Select(i => $"- [ ] Görev {i}"));
+            vm.Workspace.Editor.FlushContentAnalysisNow();
             editorView.UpdateLayout();
             var scroll = Assert.IsType<ScrollViewer>(editorView.FindName("ChecklistScrollViewer"));
             Assert.True(scroll.MaxHeight <= 100);
@@ -676,12 +678,7 @@ public class WpfUiVerificationTests : IDisposable
             listView.UpdateLayout();
             Assert.Equal(1, listView.CardGridColumns);
 
-            // Verify ExportDialog & NotebookDialog render cleanly with zero binding errors
-            var exportDlg = new ExportDialog(vm.ExportService, vm.Workspace.SelectedNote, () => Task.CompletedTask);
-            exportDlg.Measure(new Size(460, 420));
-            exportDlg.Arrange(new Rect(0, 0, 460, 420));
-            exportDlg.UpdateLayout();
-
+            // Verify NotebookDialog renders cleanly with zero binding errors (ExportDialog removed in ARC-03)
             var nbDlg = new NotebookDialog(null, ["Genel"]);
             nbDlg.Measure(new Size(400, 320));
             nbDlg.Arrange(new Rect(0, 0, 400, 320));
@@ -915,7 +912,6 @@ public class WpfUiVerificationTests : IDisposable
 
                 var dialogs = new Window[]
                 {
-                    new ExportDialog(expService, vm.Workspace.Notes.FirstOrDefault(), () => Task.CompletedTask, backupService, mdImport),
                     new NotebookDialog(null, ["İş"]),
                     new ReminderDialog(vm.Workspace.Notes[0]),
                     new ConfirmDialog("Test", "Onay mesajı"),

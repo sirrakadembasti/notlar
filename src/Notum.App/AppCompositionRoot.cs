@@ -13,6 +13,7 @@ public sealed class AppCompositionRoot : IDisposable
     public IReminderNotificationService NotificationService { get; }
     public IBackupService BackupService { get; }
     public IMarkdownImportService MarkdownImportService { get; }
+    public IDatabaseMaintenanceService MaintenanceService { get; }
     public MainViewModel MainViewModel { get; }
 
     private AppCompositionRoot(
@@ -23,6 +24,7 @@ public sealed class AppCompositionRoot : IDisposable
         IReminderNotificationService notificationService,
         IBackupService backupService,
         IMarkdownImportService markdownImportService,
+        IDatabaseMaintenanceService maintenanceService,
         MainViewModel mainViewModel)
     {
         ConnectionFactory = connectionFactory;
@@ -32,6 +34,7 @@ public sealed class AppCompositionRoot : IDisposable
         NotificationService = notificationService;
         BackupService = backupService;
         MarkdownImportService = markdownImportService;
+        MaintenanceService = maintenanceService;
         MainViewModel = mainViewModel;
     }
 
@@ -41,14 +44,15 @@ public sealed class AppCompositionRoot : IDisposable
         var initializer = new DatabaseInitializer(factory);
         initializer.Initialize(seedIfEmpty: seedIfEmpty);
 
-        INoteRepository noteRepo = new NoteRepository(factory);
-        INotebookRepository notebookRepo = new NotebookRepository(factory);
         ITagRepository tagRepo = new TagRepository(factory);
+        INoteRepository noteRepo = new NoteRepository(factory, tagRepo);
+        INotebookRepository notebookRepo = new NotebookRepository(factory);
         IReminderRepository reminderRepo = new ReminderRepository(factory);
         IAttachmentRepository attachmentRepo = new AttachmentRepository(factory);
         ISettingsRepository settingsRepo = new SettingsRepository(factory);
         IThemeRepository themeRepo = new ThemeRepository(factory);
         ITemplateRepository templateRepo = new TemplateRepository(factory);
+        IDatabaseMaintenanceService maintenanceService = new DatabaseMaintenanceService(factory);
 
         IAutoSaveService autoSaveService = new AutoSaveService(10_000);
         IAttachmentService attachmentService = new AttachmentService(factory, attachmentRepo);
@@ -94,11 +98,12 @@ public sealed class AppCompositionRoot : IDisposable
             notificationService,
             backupService,
             markdownImportService,
+            maintenanceService,
             mainVm);
     }
 
     public MainWindow CreateMainWindow() =>
-        new(MainViewModel, SettingsRepository, ConnectionFactory.DatabasePath);
+        new(MainViewModel, SettingsRepository, ConnectionFactory.DatabasePath, MaintenanceService);
 
     public void Dispose()
     {

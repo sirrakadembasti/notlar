@@ -7,7 +7,7 @@ namespace Notum.App.Data;
 
 public class DatabaseInitializer
 {
-    public const int CurrentSchemaVersion = 5;
+    public const int CurrentSchemaVersion = 6;
 
     private readonly SqliteConnectionFactory _factory;
 
@@ -68,10 +68,19 @@ public class DatabaseInitializer
             version = 4;
         }
 
-        if (version < CurrentSchemaVersion)
+        if (version < 5)
         {
             using var tx = conn.BeginTransaction();
             MigrateToV5LockHints(conn, tx);
+            SetUserVersion(conn, 5, tx);
+            tx.Commit();
+            version = 5;
+        }
+
+        if (version < CurrentSchemaVersion)
+        {
+            using var tx = conn.BeginTransaction();
+            MigrateToV6NoteLinksAndFtsTriggers(conn, tx);
             SetUserVersion(conn, CurrentSchemaVersion, tx);
             tx.Commit();
         }
@@ -189,6 +198,83 @@ public class DatabaseInitializer
         cmd.Transaction = tx;
         cmd.CommandText = "INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES ('DashboardLockHint', '');";
         cmd.ExecuteNonQuery();
+    }
+
+    internal static void MigrateToV6NoteLinksAndFtsTriggers(SqliteConnection conn, SqliteTransaction tx)
+    {
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                DROP TRIGGER IF EXISTS Notes_AI;
+                DROP TRIGGER IF EXISTS Notes_AD;
+                DROP TRIGGER IF EXISTS Notes_AU;
+                DROP TABLE IF EXISTS NotesFts;
+
+                CREATE TABLE IF NOT EXISTS NoteLinks (
+                    SourceNoteId INTEGER NOT NULL REFERENCES Notes(Id) ON DELETE CASCADE,
+                    TargetTitle  TEXT NOT NULL,
+                    PRIMARY KEY (SourceNoteId, TargetTitle)
+                );
+                CREATE INDEX IF NOT EXISTS IX_NoteLinks_TargetTitle ON NoteLinks(TargetTitle);
+
+                CREATE VIRTUAL TABLE NotesFts USING fts5(
+                    Title,
+                    Content
+                );
+
+                CREATE TRIGGER Notes_AI AFTER INSERT ON Notes BEGIN
+                    INSERT INTO NotesFts(rowid, Title, Content)
+                    VALUES (new.Id, new.Title, CASE WHEN new.IsLocked = 0 THEN new.Content ELSE '' END);
+                END;
+
+                CREATE TRIGGER Notes_AD AFTER DELETE ON Notes BEGIN
+                    DELETE FROM NotesFts WHERE rowid = old.Id;
+                END;
+
+                CREATE TRIGGER Notes_AU AFTER UPDATE OF Title, Content, IsLocked ON Notes BEGIN
+                    DELETE FROM NotesFts WHERE rowid = old.Id;
+                    INSERT INTO NotesFts(rowid, Title, Content)
+                    VALUES (new.Id, new.Title, CASE WHEN new.IsLocked = 0 THEN new.Content ELSE '' END);
+                END;
+
+                INSERT INTO NotesFts(rowid, Title, Content)
+                SELECT Id, Title, CASE WHEN IsLocked = 0 THEN Content ELSE '' END FROM Notes;
+
+                DELETE FROM NoteLinks;
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        // Populate NoteLinks for all existing unlocked notes
+        var unlocked = new List<(long Id, string Content)>();
+        using (var readCmd = conn.CreateCommand())
+        {
+            readCmd.Transaction = tx;
+            readCmd.CommandText = "SELECT Id, Content FROM Notes WHERE IsLocked = 0;";
+            using var reader = readCmd.ExecuteReader();
+            while (reader.Read())
+            {
+                unlocked.Add((reader.GetInt64(0), reader.IsDBNull(1) ? string.Empty : reader.GetString(1)));
+            }
+        }
+
+        using var insCmd = conn.CreateCommand();
+        insCmd.Transaction = tx;
+        insCmd.CommandText = "INSERT OR IGNORE INTO NoteLinks (SourceNoteId, TargetTitle) VALUES ($src, $target);";
+        var srcParam = insCmd.Parameters.Add("$src", SqliteType.Integer);
+        var targetParam = insCmd.Parameters.Add("$target", SqliteType.Text);
+        foreach (var (id, content) in unlocked)
+        {
+            var links = WikiLinkService.ExtractWikiLinks(content);
+            if (links.Count == 0) continue;
+            srcParam.Value = id;
+            foreach (var target in links)
+            {
+                targetParam.Value = target;
+                insCmd.ExecuteNonQuery();
+            }
+        }
     }
 
     private static void EnsureColumnExists(SqliteConnection conn, string tableName, string columnName, string columnDef, SqliteTransaction? tx = null)
@@ -608,24 +694,31 @@ public class DatabaseInitializer
             CREATE INDEX IF NOT EXISTS IX_Notes_Flags ON Notes(IsDeleted, IsArchived, IsPinned, IsFavorite);
             CREATE INDEX IF NOT EXISTS IX_Reminders_RemindAt ON Reminders(IsCompleted, RemindAt);
 
+            CREATE TABLE IF NOT EXISTS NoteLinks (
+                SourceNoteId INTEGER NOT NULL REFERENCES Notes(Id) ON DELETE CASCADE,
+                TargetTitle  TEXT NOT NULL,
+                PRIMARY KEY (SourceNoteId, TargetTitle)
+            );
+            CREATE INDEX IF NOT EXISTS IX_NoteLinks_TargetTitle ON NoteLinks(TargetTitle);
+
             CREATE VIRTUAL TABLE IF NOT EXISTS NotesFts USING fts5(
                 Title,
-                Content,
-                content='Notes',
-                content_rowid='Id'
+                Content
             );
 
             CREATE TRIGGER IF NOT EXISTS Notes_AI AFTER INSERT ON Notes BEGIN
-                INSERT INTO NotesFts(rowid, Title, Content) VALUES (new.Id, new.Title, new.Content);
+                INSERT INTO NotesFts(rowid, Title, Content)
+                VALUES (new.Id, new.Title, CASE WHEN new.IsLocked = 0 THEN new.Content ELSE '' END);
             END;
 
             CREATE TRIGGER IF NOT EXISTS Notes_AD AFTER DELETE ON Notes BEGIN
-                INSERT INTO NotesFts(NotesFts, rowid, Title, Content) VALUES ('delete', old.Id, old.Title, old.Content);
+                DELETE FROM NotesFts WHERE rowid = old.Id;
             END;
 
-            CREATE TRIGGER IF NOT EXISTS Notes_AU AFTER UPDATE OF Title, Content ON Notes BEGIN
-                INSERT INTO NotesFts(NotesFts, rowid, Title, Content) VALUES ('delete', old.Id, old.Title, old.Content);
-                INSERT INTO NotesFts(rowid, Title, Content) VALUES (new.Id, new.Title, new.Content);
+            CREATE TRIGGER IF NOT EXISTS Notes_AU AFTER UPDATE OF Title, Content, IsLocked ON Notes BEGIN
+                DELETE FROM NotesFts WHERE rowid = old.Id;
+                INSERT INTO NotesFts(rowid, Title, Content)
+                VALUES (new.Id, new.Title, CASE WHEN new.IsLocked = 0 THEN new.Content ELSE '' END);
             END;
             """;
         cmd.ExecuteNonQuery();

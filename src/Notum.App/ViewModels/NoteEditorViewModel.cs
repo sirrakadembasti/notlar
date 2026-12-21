@@ -8,7 +8,7 @@ using Notum.App.Services;
 
 namespace Notum.App.ViewModels;
 
-public partial class NoteEditorViewModel : ObservableObject
+public partial class NoteEditorViewModel : ObservableObject, IDisposable
 {
     public const string DefaultNewNoteTitle = "Yeni Not Başlığı";
 
@@ -33,6 +33,10 @@ public partial class NoteEditorViewModel : ObservableObject
     private readonly IDispatcherService _dispatcher;
 
     private bool _suppressAutoSave;
+    private CancellationTokenSource? _analysisCts;
+    private bool _disposed;
+
+    public int ContentAnalysisDebounceMs { get; set; } = 180;
     private int _loadVersion;
 
     [ObservableProperty] private Note? _currentNote;
@@ -383,9 +387,74 @@ public partial class NoteEditorViewModel : ObservableObject
 
     partial void OnContentChanged(string value)
     {
-        RecalculateLiveMetrics(value);
-        RefreshOutgoingWikiLinks(value);
+        ScheduleContentAnalysis(value);
         TriggerDebouncedSave();
+    }
+
+    private void ScheduleContentAnalysis(string value)
+    {
+        if (_suppressAutoSave)
+        {
+            RecalculateLiveMetrics(value);
+            RefreshOutgoingWikiLinks(value);
+            return;
+        }
+
+        _analysisCts?.Cancel();
+        _analysisCts?.Dispose();
+        if (_disposed) return;
+
+        int debounceMs = Math.Max(0, ContentAnalysisDebounceMs);
+        if (debounceMs == 0)
+        {
+            RecalculateLiveMetrics(value);
+            RefreshOutgoingWikiLinks(value);
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _analysisCts = cts;
+        var token = cts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(debounceMs, token);
+                if (token.IsCancellationRequested || _disposed) return;
+                _dispatcher.Post(() =>
+                {
+                    if (token.IsCancellationRequested || _disposed) return;
+                    var snapshot = Content;
+                    RecalculateLiveMetrics(snapshot);
+                    RefreshOutgoingWikiLinks(snapshot);
+                });
+            }
+            catch (OperationCanceledException)
+            {
+                // Superseded by newer keystroke
+            }
+        }, token);
+    }
+
+    public void FlushContentAnalysisNow()
+    {
+        _analysisCts?.Cancel();
+        _analysisCts?.Dispose();
+        _analysisCts = null;
+        var snapshot = Content;
+        RecalculateLiveMetrics(snapshot);
+        RefreshOutgoingWikiLinks(snapshot);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _analysisCts?.Cancel();
+        _analysisCts?.Dispose();
+        _analysisCts = null;
+        GC.SuppressFinalize(this);
     }
 
     partial void OnSelectedNotebookChanged(Notebook? value) => TriggerDebouncedSave();
@@ -476,6 +545,7 @@ public partial class NoteEditorViewModel : ObservableObject
     public async Task SaveNowAsync()
     {
         if (CurrentNote is null || !CanEditActiveContent) return;
+        FlushContentAnalysisNow();
 
         var noteId = CurrentNote.Id;
         var titleSnapshot = string.IsNullOrWhiteSpace(Title) ? DefaultNewNoteTitle : Title.Trim();
@@ -565,6 +635,7 @@ public partial class NoteEditorViewModel : ObservableObject
         if (!string.Equals(updatedMarkdown, Content, StringComparison.Ordinal))
         {
             Content = updatedMarkdown;
+            FlushContentAnalysisNow();
         }
     }
 
@@ -983,16 +1054,6 @@ public partial class NoteEditorViewModel : ObservableObject
             RawSnippetInsertRequested?.Invoke(this, $"\n![{att.FileName}](attachment:{att.FileName})\n");
         }
         NoteSaved?.Invoke(this, EventArgs.Empty);
-    }
-
-    public string? ResolveAttachmentPath(string fileNameOrStoredPath)
-    {
-        var match = Attachments.FirstOrDefault(a =>
-            string.Equals(a.FileName, fileNameOrStoredPath, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(a.StoredPath, fileNameOrStoredPath, StringComparison.OrdinalIgnoreCase));
-        if (match is null) return null;
-        var full = _attachmentService.ResolveAttachmentPath(match.StoredPath);
-        return System.IO.File.Exists(full) ? full : null;
     }
 
     [RelayCommand]

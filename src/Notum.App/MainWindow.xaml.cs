@@ -26,6 +26,7 @@ public partial class MainWindow : Window
     private readonly MainViewModel _viewModel;
     private readonly ISettingsRepository _settingsRepo;
     private readonly string _dbPath;
+    private readonly IDatabaseMaintenanceService? _maintenanceService;
     private bool _closeFlushCompleted;
     private IntPtr _lastMonitorHandle;
     private HwndSource? _hwndSource;
@@ -33,13 +34,18 @@ public partial class MainWindow : Window
 
     public Func<bool>? ShouldHideToTrayOnClose { get; set; }
 
-    public MainWindow(MainViewModel viewModel, ISettingsRepository settingsRepo, string dbPath)
+    public MainWindow(
+        MainViewModel viewModel,
+        ISettingsRepository settingsRepo,
+        string dbPath,
+        IDatabaseMaintenanceService? maintenanceService = null)
     {
         InitializeComponent();
         TryLoadWindowIcon();
         _viewModel = viewModel;
         _settingsRepo = settingsRepo;
         _dbPath = dbPath;
+        _maintenanceService = maintenanceService;
         DataContext = _viewModel;
 
         WireDialogHooks();
@@ -105,79 +111,52 @@ public partial class MainWindow : Window
 
     private void WireDialogHooks()
     {
+        var dialogService = new WpfDialogService(
+            this,
+            _viewModel.TemplateRepository,
+            tabIndex =>
+            {
+                var settingsVm = new SettingsViewModel(
+                    _settingsRepo,
+                    _viewModel.ThemeRepository,
+                    _viewModel.NotebookRepository,
+                    _viewModel.TagRepository,
+                    _dbPath,
+                    async () =>
+                    {
+                        await _viewModel.LoadSettingsAsync();
+                        await _viewModel.RefreshAllAsync(reloadEditor: false);
+                    },
+                    _viewModel.BackupService,
+                    _viewModel.ExportService,
+                    _viewModel.MarkdownImportService,
+                    _viewModel.Workspace.Editor.CurrentNote ?? _viewModel.Workspace.SelectedNote,
+                    () => _viewModel.LockDashboard(),
+                    _maintenanceService)
+                {
+                    SelectedTabIndex = tabIndex
+                };
+                return new SettingsDialog(settingsVm);
+            });
+
+        _viewModel.DialogService = dialogService;
+        _viewModel.FileDialogService = dialogService;
         _viewModel.FocusEditorTitleRequested = () => WorkspaceView.FocusEditorTitle();
-        _viewModel.ShowWarningMessage = msg => MessageBox.Show(this, msg, "Notum", MessageBoxButton.OK, MessageBoxImage.Warning);
-        _viewModel.ConfirmAction = (title, msg) =>
-        {
-            var dlg = new ConfirmDialog(title, msg) { Owner = this };
-            return dlg.ShowDialog() == true;
-        };
-
-        _viewModel.ShowNotebookDialog = (existing, existingNames) =>
-        {
-            var dlg = new NotebookDialog(existing, existingNames) { Owner = this };
-            var ok = dlg.ShowDialog() == true;
-            return Task.FromResult((ok, dlg.NotebookName, dlg.SelectedColorHex));
-        };
-
-        _viewModel.ShowReminderDialog = note =>
-        {
-            var dlg = new ReminderDialog(note) { Owner = this };
-            var ok = dlg.ShowDialog() == true;
-            return Task.FromResult((ok, dlg.ReminderTitle, dlg.RemindAt, dlg.Recurrence));
-        };
-
+        _viewModel.ShowWarningMessage = dialogService.ShowWarning;
+        _viewModel.ConfirmAction = dialogService.Confirm;
+        _viewModel.ShowNotebookDialog = dialogService.ShowNotebookDialogAsync;
+        _viewModel.ShowReminderDialog = dialogService.ShowReminderDialogAsync;
         _viewModel.ShowSettingsDialogWithTab = async tabIndex =>
         {
-            var settingsVm = new SettingsViewModel(
-                _settingsRepo,
-                _viewModel.ThemeRepository,
-                _viewModel.NotebookRepository,
-                _viewModel.TagRepository,
-                _dbPath,
-                async () =>
-                {
-                    await _viewModel.LoadSettingsAsync();
-                    await _viewModel.RefreshAllAsync(reloadEditor: false);
-                },
-                _viewModel.BackupService,
-                _viewModel.ExportService,
-                _viewModel.MarkdownImportService,
-                _viewModel.Workspace.Editor.CurrentNote ?? _viewModel.Workspace.SelectedNote,
-                () => _viewModel.LockDashboard())
-            {
-                SelectedTabIndex = tabIndex
-            };
-            var dlg = new SettingsDialog(settingsVm) { Owner = this };
-            dlg.ShowDialog();
+            await dialogService.ShowSettingsDialogAsync(tabIndex);
             await _viewModel.LoadSettingsAsync();
             await _viewModel.RefreshAllAsync(reloadEditor: false);
         };
-
-        _viewModel.ShowExportDialog = () => _viewModel.ShowSettingsDialogWithTab(4);
         _viewModel.ShowSettingsDialog = () => _viewModel.ShowSettingsDialogWithTab(0);
-
-        _viewModel.ShowTemplatePickerDialog = () =>
-        {
-            if (_viewModel.TemplateRepository is null)
-            {
-                return Task.FromResult<Models.NoteTemplate?>(null);
-            }
-            var dlg = new TemplatePickerDialog(_viewModel.TemplateRepository) { Owner = this };
-            return Task.FromResult(dlg.ShowDialog() == true ? dlg.SelectedTemplate : null);
-        };
-
+        _viewModel.ShowTemplatePickerDialog = dialogService.ShowTemplatePickerDialogAsync;
         _viewModel.Workspace.Editor.RequestPasswordInput = (title, confirm) =>
-        {
-            var dlg = new PasswordDialog(title, confirm) { Owner = this };
-            return dlg.ShowDialog() == true ? dlg.EnteredPassword : null;
-        };
-
-        _viewModel.Workspace.Editor.RequestPasswordWithHintInput = (title, confirm, existingHint) =>
-        {
-            var dlg = new PasswordDialog(title, confirm, existingHint) { Owner = this };
-            return dlg.ShowDialog() == true ? (dlg.EnteredPassword, dlg.EnteredHint) : null;
-        };
+            dialogService.ShowPasswordDialog(title, confirm)?.Password;
+        _viewModel.Workspace.Editor.RequestPasswordWithHintInput = dialogService.ShowPasswordDialog;
 
         _viewModel.ShowBulkExportSavePath = () =>
         {

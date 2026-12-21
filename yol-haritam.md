@@ -3,7 +3,7 @@
 > **Tarih:** 21 Aralık 2026  
 > **İncelenen Commit:** `4c919cb` (`HEAD -> master`, toplam 9 commit)  
 > **Kapsam:** Git geçmişi, `README.md`, tüm kaynak kod (`src/Notum.App/`), test projesi (`tests/Notum.Tests/`), güvenlik açıkları, buglar, defansif programlama eksiklikleri, mimari/frontend/backend/API değerlendirmesi ve yeni özellik önerileri.  
-> **Durum:** Faz 1 (`SEC-01`, `SEC-02`, `SEC-03`, `SEC-04`, `SEC-06`, `BUG-01`, `BUG-02`), Faz 2 (`DEF-01` – `DEF-05`, `BUG-03` – `BUG-06`, `SEC-05`, `SEC-07`) ve Faz 3 (`BUG-07` – `BUG-14`, `DEF-06` – `DEF-08`, `SEC-08`, `SEC-09`) görevleri tamamlandı; **124 / 124 test** başarıyla geçti (`0 Uyarı, 0 Hata`). Her madde tamamlanıp ilgili testlerle doğrulandığında `[ ]` işareti `[x]` olarak güncellenmelidir.
+> **Durum:** Faz 1 (`SEC-01`, `SEC-02`, `SEC-03`, `SEC-04`, `SEC-06`, `BUG-01`, `BUG-02`), Faz 2 (`DEF-01` – `DEF-05`, `BUG-03` – `BUG-06`, `SEC-05`, `SEC-07`), Faz 3 (`BUG-07` – `BUG-14`, `DEF-06` – `DEF-08`, `SEC-08`, `SEC-09`) ve Faz 4 (`ARC-01` – `ARC-05`) görevleri tamamlandı; **128 / 128 test** başarıyla geçti (`0 Uyarı, 0 Hata`). Her madde tamamlanıp ilgili testlerle doğrulandığında `[ ]` işareti `[x]` olarak güncellenmelidir.
 
 ---
 
@@ -27,8 +27,8 @@
   - `c201520` — Faz 6: Final doğrulama kapısı, bul-değiştir düzeltmesi ve regresyon paketi
   - `4c919cb` — Kompakt üst bar, Dashboard Kilidi, parola ipuçları, 6 sekmeli Ayarlar ve uygulama ikonu (`MarkdownFlowDocumentRenderer.cs` [506 satır] ve eski `YOL_HARITASI.md` bu commit'te kaldırılmış)
 - **Test & Derleme Baz Çizgisi:**
-  - `tests/Notum.Tests/` içinde **124 adet çalışan xUnit test metodu/vakası** mevcut (`Faz1SecurityAndBackupTests.cs` ile 13, `Faz2StabilityAndCryptoTests.cs` ile 7 ve `Faz3BugFixesAndUxTests.cs` ile 8 yeni test vakası eklendi).
-  - `Notum.App` ve `Notum.Tests` derlemesi `0 Uyarı, 0 Hata`; `dotnet test --no-build --no-restore` sonucu: **124 / 124 başarılı (`0` başarısız, `0` atlanan, 64 sn)**.
+  - `tests/Notum.Tests/` içinde **128 adet çalışan xUnit test metodu/vakası** mevcut (`Faz1SecurityAndBackupTests.cs` ile 13, `Faz2StabilityAndCryptoTests.cs` ile 7, `Faz3BugFixesAndUxTests.cs` ile 8 ve `Faz4ArchitectureAndPerformanceTests.cs` ile 4 yeni test vakası eklendi).
+  - `Notum.App` ve `Notum.Tests` derlemesi `0 Uyarı, 0 Hata`; `dotnet test --no-build --no-restore` sonucu: **128 / 128 başarılı (`0` başarısız, `0` atlanan, 65 sn)**.
 - **Katman Sınırları:**
   - **Frontend:** WPF XAML Views (`MainWindow`, `NoteEditorView`, `NoteListView`, `SidebarView`, `CalendarAgendaView`, `StatsHeaderView`, `NoteCard`, `AuroraBackground`, 8 dialog), Styles (`Colors.xaml`, `Controls.xaml`, `Icons.xaml`, `Typography.xaml`), `ValueConverters.cs` ve MVVM ViewModels (`MainViewModel`, `NoteEditorViewModel`, `NoteWorkspaceViewModel`, `SettingsViewModel`, `CommandPaletteViewModel`, `CalendarAgendaViewModel`, `SidebarViewModel`, `StatsHeaderViewModel`).
   - **Backend (Yerel Uygulama & Veri Katmanı):** `AppCompositionRoot`, `SqliteConnectionFactory`, `DatabaseInitializer` (şema `v5`, WAL, FTS5), 8 Repository (`Note`, `Notebook`, `Tag`, `Reminder`, `Attachment`, `Settings`, `Theme`, `Template`) ve 12 Servis (`AutoSaveService`, `NoteEncryptionService`, `BackupService`, `ExportService`, `AttachmentService`, `MarkdownImportService`, `ThemeService`, `TrayNotificationService`, `ReminderNotificationService`, `WikiLinkService`, `MarkdownMetricsService`, `AppLogger`).
@@ -229,43 +229,25 @@
 
 ## 6. Yapısal, Mimari, Frontend, Backend ve API/Entegrasyon Değerlendirmesi (`ARC-01` – `ARC-07`)
 
-- [ ] **`ARC-01` [Yüksek] God ViewModel Ayrıştırması ve Diyalog Soyutlaması**
-  - **Konum:** `MainViewModel.cs` (**1.126 satır**), `SettingsViewModel.cs` (**1.011 satır**), `NoteEditorViewModel.cs` (**909 satır**), `MainWindow.xaml.cs` (`L88-173`).
-  - **Sorun:** Ana iş akışları, toplu işlemler, şablon/wikilink yönetimi, güvenlik kilidi ve diyalog yönlendirmesi üç büyük ViewModel'de toplanmış. `MainWindow`, 10+ `Func<>`/`Action<>` hook'u ile ViewModel'lere bağlanıyor ve `ExportDialog` / `SettingsDialog` içinde servis çağrıları tekrarlanıyor.
-  - **Önerilen Çözüm:** `IDialogService` ve `IFileDialogService` arayüzleri tanımla; `MainViewModel` içindeki toplu işlemleri `BulkNoteOperationsService`, kilit/güvenlik durumunu `DashboardLockCoordinator`, `SettingsViewModel` sekmelerini ise odaklanmış alt ViewModel'lere (`GeneralSettingsVm`, `ThemeSettingsVm`, `FolderSettingsVm`, `TagSettingsVm`, `BackupSettingsVm`, `SecuritySettingsVm`) böl.
+- [x] **`ARC-01` [Yüksek] God ViewModel Ayrıştırması ve Diyalog Soyutlaması**
+  - **Konum:** `IDialogService.cs`, `WpfDialogService.cs`, `BulkNoteOperationsService.cs`, `DashboardLockCoordinator.cs`, `SettingsViewModel.Maintenance.cs`, `MainViewModel.cs`, `MainWindow.xaml.cs`.
+  - **Çözüm:** `IDialogService`/`IFileDialogService` soyutlaması ve `WpfDialogService` implementasyonu eklendi; toplu işlemler `BulkNoteOperationsService`, dashboard kilidi/throttle yönetimi `DashboardLockCoordinator` servisine devredildi; veritabanı bakım komutları `SettingsViewModel.Maintenance.cs` partial dosyasına ayrıldı.
 
-- [ ] **`ARC-02` [Yüksek] Performans ve Ölçeklenebilirlik İyileştirmeleri**
-  - **Konum:** `WikiLinkService.cs` (`L45`), `MainViewModel.cs` (`L979`), `NoteEditorViewModel.cs` (`L305-310`), `NoteListView.xaml` (`L154-159`), `NoteEditorView.xaml` (`L606-688`), `SqliteConnectionFactory.cs` (`L59-69`).
-  - **Sorunlar:**
-    1. `WikiLinkService.FindBacklinksAsync` ve `OpenOrCreateWikiLinkAsync` her çağrıda `GetAllForExportAsync()` ile **tüm veritabanındaki not içeriklerini** belleğe çekiyor (büyük arşivlerde ciddi yavaşlama ve bellek kullanımı).
-    2. `NoteEditorViewModel.OnContentChanged` her tuş vuruşunda senkron olarak metrik, kontrol listesi ve `[[WikiLink]]` regex taraması yapıyor.
-    3. `NoteListView.xaml` Kart Görünümü (`ScrollViewer` + `ItemsControl` + `UniformGrid`) sanallaştırmasız; binlerce notta UI donması yaşanabilir.
-    4. `NoteEditorView.xaml` içinde Ekler ve Hatırlatıcılar listelerinde `MaxHeight` + `ScrollViewer` yok; çok sayıda ek/hatırlatıcı ana editör alanını sıkıştırabilir.
-    5. `SqliteConnectionFactory.CreateConnection()` senkron `Open()` yapıyor ve her sorguda `PRAGMA` çalıştırıyor.
-  - **Önerilen Çözüm:** `NoteLinks(SourceNoteId, TargetTitle)` tablosunu not kaydında güncelleyerek geri bağlantıları indeksli SQL ile getir; `OnContentChanged` analizine 150–250 ms debounce uygula; kart görünümünde sanallaştırılmış wrap/grid panel kullan; ekler/hatırlatıcılar şeritlerine `MaxHeight` + `ScrollViewer` ekle; `Microsoft.Data.Sqlite` havuzlu bağlantı ve asenkron açılış kullan.
+- [x] **`ARC-02` [Yüksek] Performans ve Ölçeklenebilirlik İyileştirmeleri**
+  - **Konum:** `DatabaseInitializer.cs`, `NoteRepository.cs`, `WikiLinkService.cs`, `NoteEditorViewModel.cs`, `NoteListView.xaml(.cs)`, `NoteEditorView.xaml`, `SqliteConnectionFactory.cs`.
+  - **Çözüm:** İndeksli `NoteLinks` tablosu ile `GetBacklinksAsync` ve `FindByTitleAsync` eklendi (`GetAllForExportAsync` taraması kaldırıldı); `NoteEditorViewModel.OnContentChanged` analizine 180 ms debounce + `FlushContentAnalysisNow` + `IDisposable` eklendi; Kart Görünümü satır-gruplu sanallaştırılmış `ListBox` (`CardGridListBox` + `CardRows`) yapısına taşındı; Ekler ve Hatırlatıcılar listelerine `MaxHeight="96"` + `ScrollViewer` eklendi; `SqliteConnectionFactory` bağlantı havuzlama (`Pooling=True`) ve `CreateConnectionAsync` desteği kazandı.
 
-- [ ] **`ARC-03` [Orta] Ölü Kod, Yarım Kalmış Akış ve Dokümantasyon Tutarsızlıkları**
-  - **Konum:** `Views/Dialogs/ExportDialog.xaml(.cs)`, `MainViewModel.ShowExportDialog`, `SidebarViewModel.RequestExportCommand`, `NoteEditorViewModel.ResolveAttachmentPath`, `DatabaseInitializer.cs` (`WritingActivity`), `README.md` (`L11`, `L14`, `L51`).
-  - **Sorunlar:**
-    - `4c919cb` commit'iyle `MarkdownFlowDocumentRenderer.cs` silinmiş; buna rağmen `README.md` ve kod tabanı `attachment:` görsellerini hâlâ eklemeye devam ediyor ancak görüntüleyecek bir önizleyici yok.
-    - `ExportDialog.xaml(.cs)`, `MainViewModel.ShowExportDialog` ve `SidebarViewModel.RequestExportCommand` artık kullanılmıyor (Ayarlar > Yedekle/Dışa Aktar sekmesine taşındı).
-    - `NoteEditorViewModel.ResolveAttachmentPath` hiçbir UI bileşeni tarafından çağrılmıyor.
-    - `WritingActivity` tablosu ve `GetDashboardStatsAsync` / `GetWeeklyActivityAsync` metotları UI'da kullanılmadığı halde her not kaydında ek DB yazma maliyeti üretiyor.
-  - **Önerilen Çözüm:** Kullanılmayan diyalog ve komutları temizle; `README.md` dosyasını gerçek özellik durumuyla senkronize et; `WritingActivity` ya bir istatistik paneliyle kullanılsın ya da sadeleştirilsin.
+- [x] **`ARC-03` [Orta] Ölü Kod, Yarım Kalmış Akış ve Dokümantasyon Tutarsızlıkları**
+  - **Konum:** `ExportDialog.xaml(.cs)` (silindi), `MainViewModel.cs`, `SidebarViewModel.cs`, `NoteEditorViewModel.cs`, `NoteRepository.cs`, `README.md`.
+  - **Çözüm:** Kullanılmayan `ExportDialog.xaml(.cs)`, `MainViewModel.ShowExportDialog`, `SidebarViewModel.ExportRequested`/`RequestExportCommand` ve `NoteEditorViewModel.ResolveAttachmentPath` temizlendi; `UpsertTodayActivityAsync` no-op yazmalarını atlayacak şekilde sadeleştirildi; `README.md` gerçek özellik durumuyla senkronize edildi.
 
-- [ ] **`ARC-04` [Orta] Frontend (WPF) Erişilebilirlik, Klavye Navigasyonu ve Yerelleştirme**
-  - **Konum:** `src/Notum.App/Views/*.xaml`, `src/Notum.App/Views/Dialogs/*.xaml`, `src/Notum.App/Controls/NoteCard.xaml`.
-  - **Sorun:** İkon butonlarında ve özel şablonlu kontrollerde `AutomationProperties.Name` / `HelpText` tanımları eksik; ekran okuyucu desteği, tutarlı `FocusVisualStyle` ve `TabIndex` düzeni yok. Tüm UI metinleri doğrudan XAML/C# içine gömülü.
-  - **Önerilen Çözüm:** Tüm etkileşimli kontrollere `AutomationProperties.Name` ve görünür klavye odak halkası ekle; metinleri `.resx` veya `ResourceDictionary` tabanlı çoklu dil (TR/EN) altyapısına taşımak için temel hazırla.
+- [x] **`ARC-04` [Orta] Frontend (WPF) Erişilebilirlik, Klavye Navigasyonu ve Yerelleştirme**
+  - **Konum:** `Styles/Controls.xaml`, `MainWindow.xaml`, `NoteEditorView.xaml`, `NoteListView.xaml`, `SettingsDialog.xaml`, `Styles/Strings.tr-TR.xaml`, `Styles/Strings.en-US.xaml`, `LocalizationService.cs`.
+  - **Çözüm:** `NotumFocusVisualStyle` odak halkası eklendi ve ana buton stillerine bağlandı; ana pencere, editör, ek/hatırlatıcı ve bakım butonlarına `AutomationProperties.Name` atandı; `ResourceDictionary` tabanlı TR/EN sözlük altyapısı ve `LocalizationService` oluşturuldu.
 
-- [ ] **`ARC-05` [Orta] Backend (SQLite / FTS5) İyileştirmeleri**
-  - **Konum:** `src/Notum.App/Data/NoteRepository.cs` (`L238-321`, `L561`), `src/Notum.App/Data/DatabaseInitializer.cs` (`L600-618`).
-  - **Sorunlar:**
-    1. `SearchAdvancedAsync` operatörlü aramalarda (`tag:... metin`) FTS5 yerine yalnızca `LIKE` kullanıyor.
-    2. `NotesFts` tetikleyicileri kilitli notların `ENCv1:...` base64 şifreli içeriklerini indeksleyerek FTS indeksini gereksiz şişiriyor.
-    3. Veritabanı için `PRAGMA integrity_check`, `VACUUM` veya `NotesFts` `rebuild` bakım aracı yok.
-    4. `NoteRepository.DuplicateAsync` içinde `new TagRepository(_factory)` doğrudan oluşturuluyor (DI / sorumluluk sınırı ihlali).
-  - **Önerilen Çözüm:** `SearchAdvancedAsync`'e FTS5 CTE desteği ekle; `Notes_AI`/`Notes_AU` tetikleyicilerinde `WHEN new.IsLocked = 0` filtresi uygula ve kilitlendiğinde FTS'ten sil; Ayarlar'a veritabanı bakım/sağlık kontrolü ekle; `DuplicateAsync` için `ITagRepository` enjekte et.
+- [x] **`ARC-05` [Orta] Backend (SQLite / FTS5) İyileştirmeleri**
+  - **Konum:** `DatabaseInitializer.cs` (şema `v6`), `NoteRepository.cs`, `DatabaseMaintenanceService.cs`, `SettingsViewModel.Maintenance.cs`, `SettingsDialog.xaml`.
+  - **Çözüm:** `SearchAdvancedAsync` operatörlü aramalara FTS5 CTE + `bm25` sıralaması eklendi; `NotesFts` standart FTS5 + `CASE WHEN new.IsLocked = 0 THEN new.Content ELSE '' END` tetikleyicileriyle kilitli not şifreli metninden arındırıldı; Ayarlar > Yedekle / Dışa Aktar altına `Bütünlük Denetimi`, `Arama İndeksini Yenile (FTS5)` ve `Veritabanını Sıkıştır (VACUUM)` araçları eklendi; `NoteRepository` içinde `ITagRepository` constructor DI ile enjekte edildi.
 
 - [ ] **`ARC-06` [Orta] Uzak API ve Bulut Senkronizasyon Hazırlığı (İleriye Dönük Mimari)**
   - **Mevcut Durum:** Uygulamada henüz bir HTTP/REST API istemcisi veya arka uç servisi bulunmuyor; tüm veri yerel SQLite dosyasında yaşıyor.
@@ -289,7 +271,7 @@
 | **Faz 1** | Güvenlik & Veri Bütünlüğü (Acil) | Kritik | `SEC-01`, `SEC-02`, `SEC-03`, `SEC-04`, `SEC-06`, `BUG-01`, `BUG-02` | `[x]` Tamamlandı |
 | **Faz 2** | Kararlılık, Eşzamanlılık & Defansif Programlama | Yüksek | `DEF-01` – `DEF-05`, `BUG-03` – `BUG-06`, `SEC-05`, `SEC-07` | `[x]` Tamamlandı |
 | **Faz 3** | İşlevsel Hatalar, Türkçe Arama & UX Cilası | Orta/Yüksek | `BUG-07` – `BUG-14`, `DEF-06` – `DEF-08`, `SEC-08`, `SEC-09` | `[x]` Tamamlandı |
-| **Faz 4** | Mimari Yeniden Yapılandırma, Performans & Ölü Kod | Orta | `ARC-01` – `ARC-05` | `[ ]` Onay Bekliyor |
+| **Faz 4** | Mimari Yeniden Yapılandırma, Performans & Ölü Kod | Orta | `ARC-01` – `ARC-05` | `[x]` Tamamlandı |
 | **Faz 5** | Güvenlik/Stres Testleri, CI/CD & API Hazırlığı | Planlı | `ARC-06`, `ARC-07` | `[ ]` Onay Bekliyor |
 
 ---

@@ -1,0 +1,19 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <sys:String x:Key="Str_AppTitle">Notum</sys:String>
+    <sys:String x:Key="Str_AppSlogan">Write. Organize. Remember.</sys:String>
+    <sys:String x:Key="Str_NewNote">New Note</sys:String>
+    <sys:String x:Key="Str_AllNotes">All Notes</sys:String>
+    <sys:String x:Key="Str_Pinned">Pinned</sys:String>
+    <sys:String x:Key="Str_Favorites">Favorites</sys:String>
+    <sys:String x:Key="Str_Reminders">Reminders</sys:String>
+    <sys:String x:Key="Str_Calendar">Calendar &amp; Agenda</sys:String>
+    <sys:String x:Key="Str_ArchiveTrash">Archive &amp; Trash</sys:String>
+    <sys:String x:Key="Str_Settings">Settings</sys:String>
+    <sys:String x:Key="Str_Save">Save</sys:String>
+    <sys:String x:Key="Str_Cancel">Cancel</sys:String>
+    <sys:String x:Key="Str_Delete">Delete</sys:String>
+    <sys:String x:Key="Str_QuickAddPlaceholder">Quick note or title...</sys:String>
+    <sys:String x:Key="Str_SearchTooltip">Quick Search (Ctrl + K)</sys:String>
+</ResourceDictionary>

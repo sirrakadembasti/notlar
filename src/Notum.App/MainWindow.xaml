@@ -100,6 +100,7 @@
                                     Style="{StaticResource GlassIconButtonStyle}"
                                     Command="{Binding LockDashboardCommand}"
                                     ToolTip="Dashboard'ı Kilitle"
+                                    AutomationProperties.Name="Dashboard'ı Kilitle"
                                     Visibility="{Binding CanShowQuickLockButton, Converter={StaticResource BoolToVisibilityConverter}}"
                                     Margin="0,0,4,0">
                                 <Path Data="{StaticResource IconLock}"
@@ -112,6 +113,7 @@
                             <Button Style="{StaticResource GlassIconButtonStyle}"
                                     Command="{Binding ToggleCommandPaletteCommand}"
                                     ToolTip="Hızlı Arama (Ctrl + K)"
+                                    AutomationProperties.Name="Hızlı Arama"
                                     Visibility="{Binding IsDashboardLocked, Converter={StaticResource InverseBoolToVisibilityConverter}}"
                                     Margin="0,0,4,0">
                                 <Path Data="{StaticResource IconSearch}"
@@ -126,7 +128,8 @@
                                 <Button x:Name="BellButton"
                                         Style="{StaticResource GlassIconButtonStyle}"
                                         Command="{Binding ToggleNotificationsCommand}"
-                                        ToolTip="Hatırlatıcı Bildirimleri">
+                                        ToolTip="Hatırlatıcı Bildirimleri"
+                                        AutomationProperties.Name="Hatırlatıcı Bildirimleri">
                                     <Path Data="{StaticResource IconBell}"
                                           Stroke="{DynamicResource TextSecondaryBrush}"
                                           StrokeThickness="1.7"
@@ -146,6 +149,7 @@
                             <Button Style="{StaticResource GlassIconButtonStyle}"
                                     Click="Minimize_OnClick"
                                     ToolTip="Küçült"
+                                    AutomationProperties.Name="Pencereyi Küçült"
                                     Padding="9,7">
                                 <Path Data="{StaticResource IconMinimize}"
                                       Stroke="{DynamicResource TextSecondaryBrush}"
@@ -155,6 +159,7 @@
                             <Button Style="{StaticResource GlassIconButtonStyle}"
                                     Click="Maximize_OnClick"
                                     ToolTip="Ekranı Kapla"
+                                    AutomationProperties.Name="Ekranı Kapla"
                                     Padding="9,7">
                                 <Path Data="{StaticResource IconMaximize}"
                                       Stroke="{DynamicResource TextSecondaryBrush}"
@@ -164,6 +169,7 @@
                             <Button Style="{StaticResource GlassIconButtonStyle}"
                                     Click="Close_OnClick"
                                     ToolTip="Kapat"
+                                    AutomationProperties.Name="Pencereyi Kapat"
                                     Padding="9,7">
                                 <Path Data="{StaticResource IconClose}"
                                       Stroke="{DynamicResource TextSecondaryBrush}"
