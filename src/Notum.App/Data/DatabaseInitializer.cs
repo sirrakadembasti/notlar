@@ -172,8 +172,7 @@ public class DatabaseInitializer
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
-            INSERT INTO AppSettings (Key, Value) VALUES ('MinimizeToTray', 'true')
-            ON CONFLICT(Key) DO UPDATE SET Value = 'true';
+            INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES ('MinimizeToTray', 'true');
             INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES ('DashboardLockEnabled', 'false');
             INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES ('DashboardLockSalt', '');
             INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES ('DashboardLockHash', '');
@@ -634,6 +633,16 @@ public class DatabaseInitializer
 
     private void SeedIfEmpty(SqliteConnection conn)
     {
+        using (var seededCmd = conn.CreateCommand())
+        {
+            seededCmd.CommandText = "SELECT Value FROM AppSettings WHERE Key = 'InitialSeedCompleted' LIMIT 1;";
+            var flag = seededCmd.ExecuteScalar() as string;
+            if (flag == "1")
+            {
+                return;
+            }
+        }
+
         using var checkCmd = conn.CreateCommand();
         checkCmd.CommandText = "SELECT COUNT(*) FROM Notes;";
         var noteCount = Convert.ToInt64(checkCmd.ExecuteScalar());
@@ -644,6 +653,9 @@ public class DatabaseInitializer
 
         if (noteCount > 0 || nbCount > 0)
         {
+            using var markCmd = conn.CreateCommand();
+            markCmd.CommandText = "INSERT OR REPLACE INTO AppSettings (Key, Value) VALUES ('InitialSeedCompleted', '1');";
+            markCmd.ExecuteNonQuery();
             return;
         }
 
@@ -811,8 +823,8 @@ public class DatabaseInitializer
         LinkTag(conn, tx, note6, tagOkuma);
 
         // 6. Seed 2 realistic attachments on Note 2 (matching "2 dosya" in reference)
-        InsertAttachment(conn, tx, note2, "api-sozlesmesi-v2.json", 18_420, now);
-        InsertAttachment(conn, tx, note2, "entegrasyon-semasi.md", 6_140, now);
+        InsertAttachment(conn, tx, note2, "api-sozlesmesi-v2.json", now);
+        InsertAttachment(conn, tx, note2, "entegrasyon-semasi.md", now);
 
         // 7. Seed Upcoming Reminders
         InsertReminder(conn, tx, note1, "Sunum Provası", now.AddHours(1), now);
@@ -830,6 +842,13 @@ public class DatabaseInitializer
             var words = isToday ? 750 : (320 + i * 110);
             var notesTouched = isToday ? 3 : 2;
             InsertActivity(conn, tx, day, words, notesTouched);
+        }
+
+        using (var markCmd = conn.CreateCommand())
+        {
+            markCmd.Transaction = tx;
+            markCmd.CommandText = "INSERT OR REPLACE INTO AppSettings (Key, Value) VALUES ('InitialSeedCompleted', '1');";
+            markCmd.ExecuteNonQuery();
         }
 
         tx.Commit();
@@ -926,7 +945,7 @@ public class DatabaseInitializer
         cmd.ExecuteNonQuery();
     }
 
-    private void InsertAttachment(SqliteConnection conn, SqliteTransaction tx, long noteId, string fileName, long size, DateTime now)
+    private void InsertAttachment(SqliteConnection conn, SqliteTransaction tx, long noteId, string fileName, DateTime now)
     {
         var noteDir = Path.Combine(_factory.AttachmentsRoot, noteId.ToString(CultureInfo.InvariantCulture));
         Directory.CreateDirectory(noteDir);
@@ -937,6 +956,7 @@ public class DatabaseInitializer
         }
 
         var storedRel = _factory.ToRelativeAttachmentPath(path);
+        var actualSize = new FileInfo(path).Length;
 
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
@@ -947,7 +967,7 @@ public class DatabaseInitializer
         cmd.Parameters.AddWithValue("$n", noteId);
         cmd.Parameters.AddWithValue("$name", fileName);
         cmd.Parameters.AddWithValue("$path", storedRel);
-        cmd.Parameters.AddWithValue("$size", size);
+        cmd.Parameters.AddWithValue("$size", actualSize);
         cmd.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(now));
         cmd.ExecuteNonQuery();
     }

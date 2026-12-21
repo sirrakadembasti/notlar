@@ -14,8 +14,20 @@ public partial class MarkdownImportService : IMarkdownImportService
     private readonly INotebookRepository _notebookRepo;
     private readonly ITagRepository _tagRepo;
 
-    [GeneratedRegex(@"(?<!\w)#([A-Za-z0-9_\-çğıöşüÇĞİÖŞÜ]{2,32})", RegexOptions.Compiled)]
+    [GeneratedRegex(@"(?<![\w/])#([A-Za-z0-9_\-çğıöşüÇĞİÖŞÜ]{2,32})", RegexOptions.Compiled)]
     private static partial Regex InlineTagRegex();
+
+    [GeneratedRegex(@"^[0-9A-Fa-f]{3,8}$", RegexOptions.Compiled)]
+    private static partial Regex HexColorRegex();
+
+    [GeneratedRegex(@"^[0-9]+$", RegexOptions.Compiled)]
+    private static partial Regex PureDigitsRegex();
+
+    [GeneratedRegex(@"https?://\S+", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
+    private static partial Regex UrlRegex();
+
+    [GeneratedRegex(@"`[^`]*`", RegexOptions.Compiled)]
+    private static partial Regex InlineCodeRegex();
 
     public MarkdownImportService(
         INoteRepository noteRepo,
@@ -159,18 +171,59 @@ public partial class MarkdownImportService : IMarkdownImportService
         }
 
         var yamlBlock = normalized[4..endIdx];
-        foreach (var line in yamlBlock.Split('\n'))
+        string? activeListKey = null;
+        var listItems = new List<string>();
+
+        void FlushListIfAny()
         {
-            int colon = line.IndexOf(':');
+            if (activeListKey is not null && listItems.Count > 0)
+            {
+                meta[activeListKey] = string.Join(", ", listItems);
+            }
+            activeListKey = null;
+            listItems.Clear();
+        }
+
+        foreach (var rawLine in yamlBlock.Split('\n'))
+        {
+            var trimmedLine = rawLine.Trim();
+            if (string.IsNullOrEmpty(trimmedLine))
+            {
+                continue;
+            }
+
+            if (activeListKey is not null && (rawLine.StartsWith(' ') || rawLine.StartsWith('\t') || trimmedLine.StartsWith("- ", StringComparison.Ordinal)) && trimmedLine.StartsWith("-", StringComparison.Ordinal))
+            {
+                var item = trimmedLine[1..].Trim();
+                if (item.Length >= 2 && ((item.StartsWith('"') && item.EndsWith('"')) || (item.StartsWith('\'') && item.EndsWith('\''))))
+                {
+                    item = item[1..^1].Replace("\\\"", "\"").Replace("\\\\", "\\");
+                }
+                if (!string.IsNullOrWhiteSpace(item))
+                {
+                    listItems.Add(item);
+                }
+                continue;
+            }
+
+            int colon = rawLine.IndexOf(':');
             if (colon <= 0) continue;
-            var key = line[..colon].Trim();
-            var val = line[(colon + 1)..].Trim();
+            FlushListIfAny();
+
+            var key = rawLine[..colon].Trim();
+            var val = rawLine[(colon + 1)..].Trim();
+            if (string.IsNullOrEmpty(val))
+            {
+                activeListKey = key;
+                continue;
+            }
             if (val.Length >= 2 && ((val.StartsWith('"') && val.EndsWith('"')) || (val.StartsWith('\'') && val.EndsWith('\''))))
             {
                 val = val[1..^1].Replace("\\\"", "\"").Replace("\\\\", "\\");
             }
             meta[key] = val;
         }
+        FlushListIfAny();
 
         var body = normalized[(endIdx + advance)..].TrimStart('\n');
         return (meta, body);
@@ -189,9 +242,16 @@ public partial class MarkdownImportService : IMarkdownImportService
             if (inFence) continue;
             if (line.TrimStart().StartsWith('#')) continue; // Skip Markdown headings
 
-            foreach (Match m in InlineTagRegex().Matches(line))
+            var sanitizedLine = InlineCodeRegex().Replace(line, " ");
+            sanitizedLine = UrlRegex().Replace(sanitizedLine, " ");
+
+            foreach (Match m in InlineTagRegex().Matches(sanitizedLine))
             {
-                yield return m.Groups[1].Value;
+                var candidate = m.Groups[1].Value;
+                if (PureDigitsRegex().IsMatch(candidate)) continue;
+                if (candidate.Length is 3 or 4 or 6 or 8 && HexColorRegex().IsMatch(candidate)) continue;
+                if (!candidate.Any(char.IsLetter)) continue;
+                yield return candidate;
             }
         }
     }

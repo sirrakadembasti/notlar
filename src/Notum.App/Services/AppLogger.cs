@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO;
+using Microsoft.Data.Sqlite;
 
 namespace Notum.App.Services;
 
@@ -24,6 +25,18 @@ public static class AppLogger
         WriteEntry("app.log", context, exception.ToString());
     }
 
+    public static string FormatUserFriendlyError(Exception ex) => ex switch
+    {
+        UnauthorizedAccessException => "Erişim izni yetersiz. Lütfen dosya veya klasör izinlerini kontrol edin.",
+        FileNotFoundException => "İstenen dosya bulunamadı.",
+        DirectoryNotFoundException => "Belirtilen klasör bulunamadı.",
+        SqliteException => "Veritabanı işlemi sırasında bir hata oluştu. Lütfen tekrar deneyin.",
+        IOException => "Dosya okuma/yazma işlemi tamamlanamadı. Dosya başka bir uygulama tarafından kullanılıyor olabilir.",
+        InvalidDataException ide when !string.IsNullOrWhiteSpace(ide.Message) => ide.Message,
+        InvalidOperationException ioe when !string.IsNullOrWhiteSpace(ioe.Message) => ioe.Message,
+        _ => "Beklenmeyen bir hata oluştu. Ayrıntılar uygulama günlüğüne kaydedildi."
+    };
+
     public static async Task RunSafeAsync(Func<Task> action, string context, Action<string>? onUserError = null)
     {
         try
@@ -37,7 +50,7 @@ public static class AppLogger
         catch (Exception ex)
         {
             LogError(context, ex);
-            onUserError?.Invoke(ex.Message);
+            onUserError?.Invoke(FormatUserFriendlyError(ex));
         }
     }
 

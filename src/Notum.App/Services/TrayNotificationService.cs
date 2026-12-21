@@ -1,4 +1,5 @@
 using System.Media;
+using System.Runtime.InteropServices;
 using Drawing = System.Drawing;
 using WinForms = System.Windows.Forms;
 
@@ -6,7 +7,12 @@ namespace Notum.App.Services;
 
 public sealed class TrayNotificationService : ITrayNotificationService
 {
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool DestroyIcon(IntPtr hIcon);
+
     private WinForms.NotifyIcon? _notifyIcon;
+    private WinForms.ContextMenuStrip? _contextMenu;
+    private Drawing.Icon? _trayIcon;
     private long _lastReminderNoteId;
     private bool _disposed;
 
@@ -19,17 +25,18 @@ public sealed class TrayNotificationService : ITrayNotificationService
     {
         if (_notifyIcon is not null || _disposed) return;
 
-        var menu = new WinForms.ContextMenuStrip();
-        menu.Items.Add("Notum'u Aç", null, (_, _) => OpenRequested?.Invoke(this, EventArgs.Empty));
-        menu.Items.Add("Yeni Not", null, (_, _) => NewNoteRequested?.Invoke(this, EventArgs.Empty));
-        menu.Items.Add(new WinForms.ToolStripSeparator());
-        menu.Items.Add("Çıkış", null, (_, _) => ExitRequested?.Invoke(this, EventArgs.Empty));
+        _contextMenu = new WinForms.ContextMenuStrip();
+        _contextMenu.Items.Add("Notum'u Aç", null, (_, _) => OpenRequested?.Invoke(this, EventArgs.Empty));
+        _contextMenu.Items.Add("Yeni Not", null, (_, _) => NewNoteRequested?.Invoke(this, EventArgs.Empty));
+        _contextMenu.Items.Add(new WinForms.ToolStripSeparator());
+        _contextMenu.Items.Add("Çıkış", null, (_, _) => ExitRequested?.Invoke(this, EventArgs.Empty));
 
+        _trayIcon = CreateAppTrayIcon();
         _notifyIcon = new WinForms.NotifyIcon
         {
             Text = "Notum — Yaz. Düzenle. Hatırla.",
-            Icon = CreateAppTrayIcon(),
-            ContextMenuStrip = menu,
+            Icon = _trayIcon,
+            ContextMenuStrip = _contextMenu,
             Visible = true
         };
         _notifyIcon.DoubleClick += (_, _) => OpenRequested?.Invoke(this, EventArgs.Empty);
@@ -87,7 +94,17 @@ public sealed class TrayNotificationService : ITrayNotificationService
             g.DrawLine(pen, 10, 10, 22, 22);
             g.DrawLine(pen, 22, 22, 22, 10);
         }
-        return Drawing.Icon.FromHandle(bmp.GetHicon());
+
+        IntPtr hIcon = bmp.GetHicon();
+        try
+        {
+            using var temp = Drawing.Icon.FromHandle(hIcon);
+            return (Drawing.Icon)temp.Clone();
+        }
+        finally
+        {
+            DestroyIcon(hIcon);
+        }
     }
 
     public void Dispose()
@@ -97,8 +114,14 @@ public sealed class TrayNotificationService : ITrayNotificationService
         if (_notifyIcon is not null)
         {
             _notifyIcon.Visible = false;
+            _notifyIcon.ContextMenuStrip = null;
+            _notifyIcon.Icon = null;
             _notifyIcon.Dispose();
             _notifyIcon = null;
         }
+        _contextMenu?.Dispose();
+        _contextMenu = null;
+        _trayIcon?.Dispose();
+        _trayIcon = null;
     }
 }

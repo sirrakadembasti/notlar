@@ -57,8 +57,8 @@ public class AttachmentService : IAttachmentService
             throw new FileNotFoundException("Eklenecek dosya bulunamadı.", sourceFilePath);
         }
 
-        var info = new FileInfo(sourceFilePath);
         var fileName = Path.GetFileName(sourceFilePath);
+        var info = new FileInfo(sourceFilePath);
         if (info.Length > MaxFileSizeBytes)
         {
             double fileMb = info.Length / (1024.0 * 1024.0);
@@ -69,9 +69,51 @@ public class AttachmentService : IAttachmentService
         var noteDir = Path.Combine(_factory.AttachmentsRoot, noteId.ToString(CultureInfo.InvariantCulture));
         Directory.CreateDirectory(noteDir);
 
-        var destPath = BuildUniqueDestPath(noteDir, fileName);
-        File.Copy(sourceFilePath, destPath, overwrite: false);
-        return await PersistCopiedFileAsync(noteId, fileName, destPath, info.Length);
+        var (destPath, destStream) = OpenUniqueDestinationStream(noteDir, fileName);
+        long totalBytes = 0;
+        bool copySucceeded = false;
+        try
+        {
+            await using (destStream)
+            await using (var srcStream = new FileStream(
+                sourceFilePath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read,
+                bufferSize: 81920,
+                useAsync: true))
+            {
+                var buffer = new byte[81920];
+                int read;
+                while ((read = await srcStream.ReadAsync(buffer)) > 0)
+                {
+                    totalBytes += read;
+                    if (totalBytes > MaxFileSizeBytes)
+                    {
+                        double fileMb = totalBytes / (1024.0 * 1024.0);
+                        throw new InvalidOperationException(
+                            $"\"{fileName}\" dosyası ({fileMb:0.##} MB), izin verilen maksimum dosya boyutu limitini ({MaxFileSizeMb:0.##} MB) aşıyor. Bu limiti Ayarlar > Genel & Editör bölümünden değiştirebilirsiniz.");
+                    }
+                    await destStream.WriteAsync(buffer.AsMemory(0, read));
+                }
+            }
+            copySucceeded = true;
+            return await PersistCopiedFileAsync(noteId, fileName, destPath, totalBytes);
+        }
+        finally
+        {
+            if (!copySucceeded)
+            {
+                try
+                {
+                    if (File.Exists(destPath)) File.Delete(destPath);
+                }
+                catch
+                {
+                    // Ignore cleanup errors for partial copy.
+                }
+            }
+        }
     }
 
     public async Task<Attachment> AttachBytesAsync(long noteId, string fileName, byte[] data)
@@ -88,23 +130,52 @@ public class AttachmentService : IAttachmentService
         var noteDir = Path.Combine(_factory.AttachmentsRoot, noteId.ToString(CultureInfo.InvariantCulture));
         Directory.CreateDirectory(noteDir);
 
-        var destPath = BuildUniqueDestPath(noteDir, safeFileName);
-        await File.WriteAllBytesAsync(destPath, data);
+        var (destPath, destStream) = OpenUniqueDestinationStream(noteDir, safeFileName);
+        await using (destStream)
+        {
+            await destStream.WriteAsync(data);
+        }
         return await PersistCopiedFileAsync(noteId, safeFileName, destPath, data.LongLength);
     }
 
     public string ResolveAttachmentPath(string storedPath) => _factory.ResolveAttachmentPath(storedPath);
 
-    private static string BuildUniqueDestPath(string noteDir, string fileName)
+    private static (string DestPath, FileStream Stream) OpenUniqueDestinationStream(string noteDir, string fileName)
     {
-        var destPath = Path.Combine(noteDir, fileName);
-        if (File.Exists(destPath))
+        var stem = Path.GetFileNameWithoutExtension(fileName);
+        var ext = Path.GetExtension(fileName);
+        for (int attempt = 0; attempt < 32; attempt++)
         {
-            var stem = Path.GetFileNameWithoutExtension(fileName);
-            var ext = Path.GetExtension(fileName);
-            destPath = Path.Combine(noteDir, $"{stem}_{Guid.NewGuid().ToString("N")[..8]}{ext}");
+            var candidateName = attempt == 0
+                ? fileName
+                : $"{stem}_{Guid.NewGuid().ToString("N")[..8]}{ext}";
+            var candidatePath = Path.Combine(noteDir, candidateName);
+            try
+            {
+                var stream = new FileStream(
+                    candidatePath,
+                    FileMode.CreateNew,
+                    FileAccess.Write,
+                    FileShare.None,
+                    bufferSize: 81920,
+                    useAsync: true);
+                return (candidatePath, stream);
+            }
+            catch (IOException) when (attempt < 31)
+            {
+                // Another writer created this file name concurrently; retry with a unique suffix.
+            }
         }
-        return destPath;
+
+        var fallbackPath = Path.Combine(noteDir, $"{stem}_{Guid.NewGuid():N}{ext}");
+        var fallbackStream = new FileStream(
+            fallbackPath,
+            FileMode.CreateNew,
+            FileAccess.Write,
+            FileShare.None,
+            bufferSize: 81920,
+            useAsync: true);
+        return (fallbackPath, fallbackStream);
     }
 
     private async Task<Attachment> PersistCopiedFileAsync(long noteId, string fileName, string destPath, long sizeBytes)

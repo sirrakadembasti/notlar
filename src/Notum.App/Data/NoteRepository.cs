@@ -179,23 +179,23 @@ public class NoteRepository : INoteRepository
                     LEFT JOIN fts_hits fh ON fh.NoteId = n.Id
                     WHERE n.IsDeleted = 0
                       AND (
-                            n.Title LIKE $like ESCAPE '\'
-                            OR COALESCE(nb.Name, '') LIKE $like ESCAPE '\'
+                            TR_CONTAINS(n.Title, $rawQuery) = 1
+                            OR TR_CONTAINS(COALESCE(nb.Name, ''), $rawQuery) = 1
                             OR EXISTS (
                                 SELECT 1 FROM NoteTags nt
                                 INNER JOIN Tags t ON t.Id = nt.TagId
-                                WHERE nt.NoteId = n.Id AND t.Name LIKE $like ESCAPE '\'
+                                WHERE nt.NoteId = n.Id AND TR_CONTAINS(t.Name, $rawQuery) = 1
                             )
-                            OR (n.IsLocked = 0 AND (fh.NoteId IS NOT NULL OR n.Content LIKE $like ESCAPE '\'))
+                            OR (n.IsLocked = 0 AND (fh.NoteId IS NOT NULL OR TR_CONTAINS(n.Content, $rawQuery) = 1))
                           )
-                    ORDER BY CASE WHEN n.Title LIKE $like ESCAPE '\' THEN 0 ELSE 1 END,
+                    ORDER BY CASE WHEN TR_CONTAINS(n.Title, $rawQuery) = 1 THEN 0 ELSE 1 END,
                              COALESCE(fh.RankScore, 1000000.0) ASC,
                              n.IsPinned DESC,
                              n.UpdatedAt DESC
                     LIMIT $limit;
                     """;
                 cmd.Parameters.AddWithValue("$fts", ftsQuery);
-                cmd.Parameters.AddWithValue("$like", likePattern);
+                cmd.Parameters.AddWithValue("$rawQuery", trimmed);
                 cmd.Parameters.AddWithValue("$limit", limit);
 
                 notes = await ReadNotesAsync(cmd);
@@ -204,7 +204,7 @@ public class NoteRepository : INoteRepository
             }
             catch (SqliteException)
             {
-                // Fall back cleanly to parameterized LIKE search if FTS query syntax cannot match
+                // Fall back cleanly to Turkish case-insensitive search if FTS query syntax cannot match
             }
         }
 
@@ -215,19 +215,19 @@ public class NoteRepository : INoteRepository
             LEFT JOIN Notebooks nb ON nb.Id = n.NotebookId
             WHERE n.IsDeleted = 0
               AND (
-                    n.Title LIKE $like ESCAPE '\'
-                    OR COALESCE(nb.Name, '') LIKE $like ESCAPE '\'
+                    TR_CONTAINS(n.Title, $rawQuery) = 1
+                    OR TR_CONTAINS(COALESCE(nb.Name, ''), $rawQuery) = 1
                     OR EXISTS (
                         SELECT 1 FROM NoteTags nt
                         INNER JOIN Tags t ON t.Id = nt.TagId
-                        WHERE nt.NoteId = n.Id AND t.Name LIKE $like ESCAPE '\'
+                        WHERE nt.NoteId = n.Id AND TR_CONTAINS(t.Name, $rawQuery) = 1
                     )
-                    OR (n.IsLocked = 0 AND n.Content LIKE $like ESCAPE '\')
+                    OR (n.IsLocked = 0 AND TR_CONTAINS(n.Content, $rawQuery) = 1)
                   )
-            ORDER BY CASE WHEN n.Title LIKE $like ESCAPE '\' THEN 0 ELSE 1 END, n.IsPinned DESC, n.UpdatedAt DESC
+            ORDER BY CASE WHEN TR_CONTAINS(n.Title, $rawQuery) = 1 THEN 0 ELSE 1 END, n.IsPinned DESC, n.UpdatedAt DESC
             LIMIT $limit;
             """;
-        likeCmd.Parameters.AddWithValue("$like", likePattern);
+        likeCmd.Parameters.AddWithValue("$rawQuery", trimmed);
         likeCmd.Parameters.AddWithValue("$limit", limit);
 
         notes = await ReadNotesAsync(likeCmd);
@@ -242,11 +242,30 @@ public class NoteRepository : INoteRepository
         bool? pinnedOnly = null,
         bool? favoriteOnly = null,
         bool? lockedOnly = null,
-        int limit = 25)
+        int limit = 25,
+        IReadOnlyList<string>? tagFilters = null)
     {
         var trimmed = freeText?.Trim() ?? string.Empty;
         var hasText = !string.IsNullOrWhiteSpace(trimmed);
-        var hasOperator = !string.IsNullOrWhiteSpace(tagFilter)
+
+        var effectiveTags = new List<string>();
+        var trCompare = CultureInfo.GetCultureInfo("tr-TR").CompareInfo;
+        void AddTagIfValid(string? raw)
+        {
+            var cleaned = raw?.Trim().TrimStart('#');
+            if (!string.IsNullOrWhiteSpace(cleaned)
+                && !effectiveTags.Any(t => trCompare.Compare(t, cleaned, CompareOptions.IgnoreCase) == 0))
+            {
+                effectiveTags.Add(cleaned);
+            }
+        }
+        AddTagIfValid(tagFilter);
+        if (tagFilters is not null)
+        {
+            foreach (var t in tagFilters) AddTagIfValid(t);
+        }
+
+        var hasOperator = effectiveTags.Count > 0
                           || !string.IsNullOrWhiteSpace(folderFilter)
                           || pinnedOnly.HasValue
                           || favoriteOnly.HasValue
@@ -262,31 +281,27 @@ public class NoteRepository : INoteRepository
             return await SearchAsync(trimmed, limit);
         }
 
-        var escapedLike = trimmed.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
-        var likePattern = $"%{escapedLike}%";
-
         await using var conn = _factory.CreateConnection();
         await using var cmd = conn.CreateCommand();
         var where = new List<string> { "n.IsDeleted = 0" };
 
-        if (!string.IsNullOrWhiteSpace(tagFilter))
+        for (int i = 0; i < effectiveTags.Count; i++)
         {
-            var tagEsc = tagFilter.Trim().TrimStart('#').Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
-            where.Add("""
+            var paramName = $"$opTag{i}";
+            where.Add($"""
                 EXISTS (
                     SELECT 1 FROM NoteTags nt
                     INNER JOIN Tags t ON t.Id = nt.TagId
-                    WHERE nt.NoteId = n.Id AND t.Name LIKE $opTag ESCAPE '\'
+                    WHERE nt.NoteId = n.Id AND (t.Name = {paramName} COLLATE TR_NOCASE OR TR_CONTAINS(t.Name, {paramName}) = 1)
                 )
                 """);
-            cmd.Parameters.AddWithValue("$opTag", $"%{tagEsc}%");
+            cmd.Parameters.AddWithValue(paramName, effectiveTags[i]);
         }
 
         if (!string.IsNullOrWhiteSpace(folderFilter))
         {
-            var folderEsc = folderFilter.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
-            where.Add("COALESCE(nb.Name, '') LIKE $opFolder ESCAPE '\\'");
-            cmd.Parameters.AddWithValue("$opFolder", $"%{folderEsc}%");
+            where.Add("TR_CONTAINS(COALESCE(nb.Name, ''), $opFolder) = 1");
+            cmd.Parameters.AddWithValue("$opFolder", folderFilter.Trim());
         }
 
         if (pinnedOnly == true) where.Add("n.IsPinned = 1");
@@ -297,12 +312,12 @@ public class NoteRepository : INoteRepository
         {
             where.Add("""
                 (
-                    n.Title LIKE $like ESCAPE '\'
-                    OR COALESCE(nb.Name, '') LIKE $like ESCAPE '\'
-                    OR (n.IsLocked = 0 AND n.Content LIKE $like ESCAPE '\')
+                    TR_CONTAINS(n.Title, $rawQuery) = 1
+                    OR TR_CONTAINS(COALESCE(nb.Name, ''), $rawQuery) = 1
+                    OR (n.IsLocked = 0 AND TR_CONTAINS(n.Content, $rawQuery) = 1)
                 )
                 """);
-            cmd.Parameters.AddWithValue("$like", likePattern);
+            cmd.Parameters.AddWithValue("$rawQuery", trimmed);
         }
 
         cmd.CommandText = $"""
@@ -466,15 +481,21 @@ public class NoteRepository : INoteRepository
         await using (var prevCmd = conn.CreateCommand())
         {
             prevCmd.Transaction = tx;
-            prevCmd.CommandText = "SELECT WordCount FROM Notes WHERE Id = $id;";
+            prevCmd.CommandText = "SELECT WordCount, IsLocked FROM Notes WHERE Id = $id;";
             prevCmd.Parameters.AddWithValue("$id", id);
-            var prevObj = await prevCmd.ExecuteScalarAsync();
-            if (prevObj is null || prevObj == DBNull.Value)
+            await using var reader = await prevCmd.ExecuteReaderAsync();
+            if (!await reader.ReadAsync())
             {
                 await tx.RollbackAsync();
                 return null;
             }
-            prevWordCount = Convert.ToInt32(prevObj);
+            if (reader.GetInt32(1) != 0)
+            {
+                // Never overwrite an encrypted note with plaintext content.
+                await tx.RollbackAsync();
+                return null;
+            }
+            prevWordCount = reader.GetInt32(0);
         }
 
         await using var cmd = conn.CreateCommand();
@@ -492,7 +513,7 @@ public class NoteRepository : INoteRepository
                 ChecklistTotal = $chkTotal,
                 ChecklistCompleted = $chkDone,
                 UpdatedAt = $updated
-            WHERE Id = $id;
+            WHERE Id = $id AND IsLocked = 0;
             """;
         cmd.Parameters.AddWithValue("$id", id);
         cmd.Parameters.AddWithValue("$nbId", (object?)notebookId ?? DBNull.Value);
@@ -506,7 +527,12 @@ public class NoteRepository : INoteRepository
         cmd.Parameters.AddWithValue("$chkTotal", metrics.ChecklistTotal);
         cmd.Parameters.AddWithValue("$chkDone", metrics.ChecklistCompleted);
         cmd.Parameters.AddWithValue("$updated", SqliteTime.ToUtcIso(now));
-        await cmd.ExecuteNonQueryAsync();
+        var rowsAffected = await cmd.ExecuteNonQueryAsync();
+        if (rowsAffected == 0)
+        {
+            await tx.RollbackAsync();
+            return null;
+        }
 
         var wordDelta = Math.Max(0, metrics.WordCount - prevWordCount);
         await UpsertTodayActivityAsync(conn, tx, wordDelta, 0);
@@ -583,6 +609,11 @@ public class NoteRepository : INoteRepository
             cmd.Parameters.AddWithValue("$hint", string.IsNullOrWhiteSpace(source.LockHint) ? DBNull.Value : source.LockHint.Trim());
             cmd.Parameters.AddWithValue("$now", SqliteTime.ToUtcIso(now));
             var id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
+            if (source.Tags.Count > 0)
+            {
+                var tagRepo = new TagRepository(_factory);
+                await tagRepo.SetNoteTagsAsync(id, source.Tags.Select(t => t.Name));
+            }
             return (await GetByIdAsync(id))!;
         }
 
@@ -988,13 +1019,32 @@ public class NoteRepository : INoteRepository
 
     public async Task<Dictionary<string, (int NoteCount, int ReminderCount)>> GetCalendarMonthCountsAsync(int year, int month)
     {
-        var (startUtc, endUtc) = SqliteTime.GetLocalMonthUtcRange(year, month);
-        var map = new Dictionary<string, (int NoteCount, int ReminderCount)>();
-        var dayNoteIds = new Dictionary<string, HashSet<long>>();
+        var startDate = new DateTime(year, month, 1);
+        var endDate = startDate.AddMonths(1).AddDays(-1);
+        var rangeCounts = await GetCalendarDateRangeCountsAsync(startDate, endDate);
+        var map = new Dictionary<string, (int NoteCount, int ReminderCount)>(rangeCounts.Count);
+        foreach (var kv in rangeCounts)
+        {
+            if (kv.Key.Year == year && kv.Key.Month == month)
+            {
+                map[kv.Key.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)] = kv.Value;
+            }
+        }
+        return map;
+    }
+
+    public async Task<Dictionary<DateTime, (int NoteCount, int ReminderCount)>> GetCalendarDateRangeCountsAsync(DateTime startDate, DateTime endDate)
+    {
+        var startLocal = startDate.Date;
+        var endLocalExclusive = endDate.Date.AddDays(1);
+        var startUtc = SqliteTime.ToUtcIso(startLocal);
+        var endUtc = SqliteTime.ToUtcIso(endLocalExclusive);
+        var map = new Dictionary<DateTime, (int NoteCount, int ReminderCount)>();
+        var dayNoteIds = new Dictionary<DateTime, HashSet<long>>();
 
         await using var conn = _factory.CreateConnection();
 
-        // Count distinct notes created or updated on each local day of the month
+        // Count distinct notes created or updated on each local day in the range
         await using (var nCmd = conn.CreateCommand())
         {
             nCmd.CommandText = """
@@ -1012,19 +1062,17 @@ public class NoteRepository : INoteRepository
             while (await reader.ReadAsync())
             {
                 long id = reader.GetInt64(0);
-                var createdLocal = SqliteTime.ParseToLocal(reader.GetString(1));
-                var updatedLocal = SqliteTime.ParseToLocal(reader.GetString(2));
+                var createdDay = SqliteTime.ParseToLocal(reader.GetString(1)).Date;
+                var updatedDay = SqliteTime.ParseToLocal(reader.GetString(2)).Date;
 
-                if (createdLocal.Year == year && createdLocal.Month == month)
+                if (createdDay >= startLocal && createdDay < endLocalExclusive)
                 {
-                    var key = createdLocal.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-                    if (!dayNoteIds.TryGetValue(key, out var set)) dayNoteIds[key] = set = [];
+                    if (!dayNoteIds.TryGetValue(createdDay, out var set)) dayNoteIds[createdDay] = set = [];
                     set.Add(id);
                 }
-                if (updatedLocal.Year == year && updatedLocal.Month == month)
+                if (updatedDay >= startLocal && updatedDay < endLocalExclusive)
                 {
-                    var key = updatedLocal.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-                    if (!dayNoteIds.TryGetValue(key, out var set)) dayNoteIds[key] = set = [];
+                    if (!dayNoteIds.TryGetValue(updatedDay, out var set)) dayNoteIds[updatedDay] = set = [];
                     set.Add(id);
                 }
             }
@@ -1035,7 +1083,7 @@ public class NoteRepository : INoteRepository
             map[kv.Key] = (kv.Value.Count, 0);
         }
 
-        // Count active reminders per local day of the month
+        // Count active reminders per local day in the range
         await using (var rCmd = conn.CreateCommand())
         {
             rCmd.CommandText = """
@@ -1049,10 +1097,9 @@ public class NoteRepository : INoteRepository
             await using var reader = await rCmd.ExecuteReaderAsync();
             while (await reader.ReadAsync())
             {
-                var local = SqliteTime.ParseToLocal(reader.GetString(0));
-                if (local.Year == year && local.Month == month)
+                var day = SqliteTime.ParseToLocal(reader.GetString(0)).Date;
+                if (day >= startLocal && day < endLocalExclusive)
                 {
-                    var day = local.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
                     map.TryGetValue(day, out var cur);
                     map[day] = (cur.NoteCount, cur.ReminderCount + 1);
                 }

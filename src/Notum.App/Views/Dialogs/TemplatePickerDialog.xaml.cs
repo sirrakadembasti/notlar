@@ -26,7 +26,7 @@ public partial class TemplatePickerDialog : Window
             catch (Exception ex)
             {
                 AppLogger.LogError("TemplatePickerDialog.Loaded", ex);
-                MessageBox.Show(this, $"Şablonlar yüklenirken bir hata oluştu: {ex.Message}", "Notum", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(this, $"Şablonlar yüklenirken bir hata oluştu: {AppLogger.FormatUserFriendlyError(ex)}", "Notum", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         };
     }
@@ -60,6 +60,12 @@ public partial class TemplatePickerDialog : Window
     private async void DeleteTemplate_OnClick(object sender, RoutedEventArgs e)
     {
         if (TemplatesList.SelectedItem is not NoteTemplate t || t.IsBuiltIn) return;
+        var confirm = new ConfirmDialog(
+            "Şablonu Sil",
+            $"\"{t.Name}\" özel şablonunu kalıcı olarak silmek istediğinize emin misiniz?")
+        { Owner = this };
+        if (confirm.ShowDialog() != true) return;
+
         try
         {
             await _templateRepo.DeleteAsync(t.Id);
@@ -68,7 +74,7 @@ public partial class TemplatePickerDialog : Window
         catch (Exception ex)
         {
             AppLogger.LogError("TemplatePickerDialog.DeleteTemplate", ex);
-            MessageBox.Show(this, $"Şablon silinirken bir hata oluştu: {ex.Message}", "Notum", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, $"Şablon silinirken bir hata oluştu: {AppLogger.FormatUserFriendlyError(ex)}", "Notum", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 

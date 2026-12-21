@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -12,9 +13,15 @@ public record PaletteActionItem(string Id, string Title, string Subtitle, string
 
 public partial class CommandPaletteViewModel : ObservableObject, IDisposable
 {
+    private static readonly CompareInfo TurkishCompareInfo = CultureInfo.GetCultureInfo("tr-TR").CompareInfo;
+    private static readonly Regex OperatorTokenRegex = new(
+        @"(?:(?<k>[a-zA-ZçğıöşüÇĞİÖŞÜ]+):)?(?:""(?<q>[^""]*)""|(?<v>\S+))",
+        RegexOptions.Compiled);
+
     private readonly INoteRepository _noteRepo;
     private readonly IDispatcherService _dispatcher;
     private CancellationTokenSource? _searchCts;
+    private bool _suppressSearchDebounce;
     private bool _disposed;
 
     [ObservableProperty] private string _searchQuery = string.Empty;
@@ -56,7 +63,15 @@ public partial class CommandPaletteViewModel : ObservableObject, IDisposable
     public async Task InitializeAsync()
     {
         _searchCts?.Cancel();
-        SearchQuery = string.Empty;
+        _suppressSearchDebounce = true;
+        try
+        {
+            SearchQuery = string.Empty;
+        }
+        finally
+        {
+            _suppressSearchDebounce = false;
+        }
         HighlightQuery = string.Empty;
         HasSearched = false;
         IsCommandMode = false;
@@ -70,7 +85,7 @@ public partial class CommandPaletteViewModel : ObservableObject, IDisposable
 
     partial void OnSearchQueryChanged(string value)
     {
-        if (_disposed) return;
+        if (_disposed || _suppressSearchDebounce) return;
 
         _searchCts?.Cancel();
         _searchCts?.Dispose();
@@ -115,8 +130,8 @@ public partial class CommandPaletteViewModel : ObservableObject, IDisposable
             QuickCommands.Clear();
             foreach (var cmd in AllQuickCommands.Where(c =>
                          string.IsNullOrEmpty(filter)
-                         || c.Title.Contains(filter, StringComparison.OrdinalIgnoreCase)
-                         || c.Subtitle.Contains(filter, StringComparison.OrdinalIgnoreCase)))
+                         || TurkishCompareInfo.IndexOf(c.Title, filter, CompareOptions.IgnoreCase) >= 0
+                         || TurkishCompareInfo.IndexOf(c.Subtitle, filter, CompareOptions.IgnoreCase) >= 0))
             {
                 QuickCommands.Add(cmd);
             }
@@ -150,7 +165,8 @@ public partial class CommandPaletteViewModel : ObservableObject, IDisposable
                 parsed.PinnedOnly,
                 parsed.FavoriteOnly,
                 parsed.LockedOnly,
-                25);
+                25,
+                parsed.TagFilters);
             if (token.IsCancellationRequested) return;
             Results.Clear();
             foreach (var note in matches) Results.Add(note);
@@ -160,53 +176,66 @@ public partial class CommandPaletteViewModel : ObservableObject, IDisposable
         NotifyVisibilityFlags();
     }
 
-    internal static (string? FreeText, string? TagFilter, string? FolderFilter, bool? PinnedOnly, bool? FavoriteOnly, bool? LockedOnly)
-        ParseSearchOperators(string input)
+    internal sealed record ParsedSearchQuery(
+        string? FreeText,
+        string? TagFilter,
+        string? FolderFilter,
+        bool? PinnedOnly,
+        bool? FavoriteOnly,
+        bool? LockedOnly,
+        IReadOnlyList<string> TagFilters);
+
+    internal static ParsedSearchQuery ParseSearchOperators(string input)
     {
-        string? tag = null;
+        var tags = new List<string>();
         string? folder = null;
         bool? pinned = null;
         bool? fav = null;
         bool? locked = null;
 
         var freeTokens = new List<string>();
-        foreach (Match m in Regex.Matches(input, @"[^\s""]+|""([^""]*)"""))
+        foreach (Match m in OperatorTokenRegex.Matches(input))
         {
-            var token = m.Value;
-            if (token.StartsWith("tag:", StringComparison.OrdinalIgnoreCase))
+            var key = m.Groups["k"].Success ? m.Groups["k"].Value.ToLower(CultureInfo.GetCultureInfo("tr-TR")) : string.Empty;
+            var val = m.Groups["q"].Success ? m.Groups["q"].Value : m.Groups["v"].Value;
+
+            if (key is "tag" or "etiket")
             {
-                tag = token[4..].Trim('"', '#');
+                var cleanedTag = val.Trim().TrimStart('#');
+                if (!string.IsNullOrWhiteSpace(cleanedTag) && !tags.Any(t => TurkishCompareInfo.Compare(t, cleanedTag, CompareOptions.IgnoreCase) == 0))
+                {
+                    tags.Add(cleanedTag);
+                }
             }
-            else if (token.StartsWith("folder:", StringComparison.OrdinalIgnoreCase))
+            else if (key is "folder" or "notebook" or "klasör" or "klasor")
             {
-                folder = token[7..].Trim('"');
+                var cleanedFolder = val.Trim();
+                if (!string.IsNullOrWhiteSpace(cleanedFolder))
+                {
+                    folder = cleanedFolder;
+                }
             }
-            else if (token.StartsWith("klasör:", StringComparison.OrdinalIgnoreCase)
-                     || token.StartsWith("klasor:", StringComparison.OrdinalIgnoreCase))
+            else if (key == "is")
             {
-                folder = token[7..].Trim('"');
+                var normalizedVal = val.Trim().ToLowerInvariant();
+                if (normalizedVal == "pinned") pinned = true;
+                else if (normalizedVal is "favorite" or "fav") fav = true;
+                else if (normalizedVal == "locked") locked = true;
+                else freeTokens.Add(m.Value.Trim('"'));
             }
-            else if (token.Equals("is:pinned", StringComparison.OrdinalIgnoreCase))
+            else if (!string.IsNullOrEmpty(key))
             {
-                pinned = true;
+                // Preserve unknown key:value tokens as free text (e.g. URLs or timestamps).
+                freeTokens.Add(m.Value.Trim('"'));
             }
-            else if (token.Equals("is:favorite", StringComparison.OrdinalIgnoreCase)
-                     || token.Equals("is:fav", StringComparison.OrdinalIgnoreCase))
+            else if (!string.IsNullOrWhiteSpace(val))
             {
-                fav = true;
-            }
-            else if (token.Equals("is:locked", StringComparison.OrdinalIgnoreCase))
-            {
-                locked = true;
-            }
-            else
-            {
-                freeTokens.Add(token.Trim('"'));
+                freeTokens.Add(val);
             }
         }
 
         var freeText = freeTokens.Count > 0 ? string.Join(' ', freeTokens) : null;
-        return (freeText, tag, folder, pinned, fav, locked);
+        return new ParsedSearchQuery(freeText, tags.FirstOrDefault(), folder, pinned, fav, locked, tags);
     }
 
     private void NotifyVisibilityFlags()

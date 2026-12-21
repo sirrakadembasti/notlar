@@ -3,7 +3,7 @@
 > **Tarih:** 21 Aralık 2026  
 > **İncelenen Commit:** `4c919cb` (`HEAD -> master`, toplam 9 commit)  
 > **Kapsam:** Git geçmişi, `README.md`, tüm kaynak kod (`src/Notum.App/`), test projesi (`tests/Notum.Tests/`), güvenlik açıkları, buglar, defansif programlama eksiklikleri, mimari/frontend/backend/API değerlendirmesi ve yeni özellik önerileri.  
-> **Durum:** Faz 1 (`SEC-01`, `SEC-02`, `SEC-03`, `SEC-04`, `SEC-06`, `BUG-01`, `BUG-02`) ve Faz 2 (`DEF-01` – `DEF-05`, `BUG-03` – `BUG-06`, `SEC-05`, `SEC-07`) görevleri tamamlandı; **116 / 116 test** başarıyla geçti (`0 Uyarı, 0 Hata`). Her madde tamamlanıp ilgili testlerle doğrulandığında `[ ]` işareti `[x]` olarak güncellenmelidir.
+> **Durum:** Faz 1 (`SEC-01`, `SEC-02`, `SEC-03`, `SEC-04`, `SEC-06`, `BUG-01`, `BUG-02`), Faz 2 (`DEF-01` – `DEF-05`, `BUG-03` – `BUG-06`, `SEC-05`, `SEC-07`) ve Faz 3 (`BUG-07` – `BUG-14`, `DEF-06` – `DEF-08`, `SEC-08`, `SEC-09`) görevleri tamamlandı; **124 / 124 test** başarıyla geçti (`0 Uyarı, 0 Hata`). Her madde tamamlanıp ilgili testlerle doğrulandığında `[ ]` işareti `[x]` olarak güncellenmelidir.
 
 ---
 
@@ -27,8 +27,8 @@
   - `c201520` — Faz 6: Final doğrulama kapısı, bul-değiştir düzeltmesi ve regresyon paketi
   - `4c919cb` — Kompakt üst bar, Dashboard Kilidi, parola ipuçları, 6 sekmeli Ayarlar ve uygulama ikonu (`MarkdownFlowDocumentRenderer.cs` [506 satır] ve eski `YOL_HARITASI.md` bu commit'te kaldırılmış)
 - **Test & Derleme Baz Çizgisi:**
-  - `tests/Notum.Tests/` içinde **116 adet çalışan xUnit test metodu/vakası** mevcut (`Faz1SecurityAndBackupTests.cs` ile 13 ve `Faz2StabilityAndCryptoTests.cs` ile 7 yeni test vakası eklendi).
-  - `Notum.App` ve `Notum.Tests` derlemesi `0 Uyarı, 0 Hata`; `dotnet test --no-build --no-restore` sonucu: **116 / 116 başarılı (`0` başarısız, `0` atlanan, 45 sn)**.
+  - `tests/Notum.Tests/` içinde **124 adet çalışan xUnit test metodu/vakası** mevcut (`Faz1SecurityAndBackupTests.cs` ile 13, `Faz2StabilityAndCryptoTests.cs` ile 7 ve `Faz3BugFixesAndUxTests.cs` ile 8 yeni test vakası eklendi).
+  - `Notum.App` ve `Notum.Tests` derlemesi `0 Uyarı, 0 Hata`; `dotnet test --no-build --no-restore` sonucu: **124 / 124 başarılı (`0` başarısız, `0` atlanan, 64 sn)**.
 - **Katman Sınırları:**
   - **Frontend:** WPF XAML Views (`MainWindow`, `NoteEditorView`, `NoteListView`, `SidebarView`, `CalendarAgendaView`, `StatsHeaderView`, `NoteCard`, `AuroraBackground`, 8 dialog), Styles (`Colors.xaml`, `Controls.xaml`, `Icons.xaml`, `Typography.xaml`), `ValueConverters.cs` ve MVVM ViewModels (`MainViewModel`, `NoteEditorViewModel`, `NoteWorkspaceViewModel`, `SettingsViewModel`, `CommandPaletteViewModel`, `CalendarAgendaViewModel`, `SidebarViewModel`, `StatsHeaderViewModel`).
   - **Backend (Yerel Uygulama & Veri Katmanı):** `AppCompositionRoot`, `SqliteConnectionFactory`, `DatabaseInitializer` (şema `v5`, WAL, FTS5), 8 Repository (`Note`, `Notebook`, `Tag`, `Reminder`, `Attachment`, `Settings`, `Theme`, `Template`) ve 12 Servis (`AutoSaveService`, `NoteEncryptionService`, `BackupService`, `ExportService`, `AttachmentService`, `MarkdownImportService`, `ThemeService`, `TrayNotificationService`, `ReminderNotificationService`, `WikiLinkService`, `MarkdownMetricsService`, `AppLogger`).
@@ -101,15 +101,13 @@
   - **Kök Neden:** Ardışık hatalı parola denemelerinde gecikme (exponential backoff) veya geçici kilitleme mekanizması yok. Minimum parola uzunluğu 4 karakter ve kullanıcıya parola gücü geri bildirilmiyor.
   - **Önerilen Çözüm:** 3–5 hatalı denemeden sonra artan bekleme süresi (örn. 2 sn → 5 sn → 15 sn → 60 sn) ve geri sayım göstergesi ekle; yeni parolalar için önerilen minimum uzunluğu 8 karaktere yükselt (mevcut 4+ karakterli parolaların açılmasını bozmadan) ve parola gücü göstergesi ekle.
 
-- [ ] **`SEC-08` [Orta] JSON Yedeklemede Hassas Ayar Sızıntısı ve Ayar Yolu Enjeksiyonu**
+- [x] **`SEC-08` [Orta] JSON Yedeklemede Hassas Ayar Sızıntısı ve Ayar Yolu Enjeksiyonu**
   - **Konum:** `src/Notum.App/Services/ExportService.cs` (`L41-53`, `L160`, `L281-286`).
-  - **Kök Neden:** `ExportJsonAsync` tüm `AppSettings` tablosunu (`DashboardLockSalt`, `DashboardLockHash`, `DashboardLockHint` dahil) düz JSON'a aktarıyor. `ImportJsonBackupAsync` ise `RestorableSettingKeys` içindeki `AutoBackupFolder` gibi dosya sistemi yolunu dışarıdan gelen JSON'dan hiçbir doğrulama yapmadan (`UNC` / sistem dizini kontrolü olmadan) kabul ediyor.
-  - **Önerilen Çözüm:** Dışa aktarımda güvenlik anahtarlarını (`DashboardLock*`) açıkça hariç tut (allowlist yaklaşımı). İçe aktarımda `AutoBackupFolder` gibi yol ayarlarını kullanıcı onayına bağla ve geçersiz/sistem yollarını reddet; sayısal ayarları `Math.Clamp` ile sınırla.
+  - **Çözüm:** `ExportJsonInternalAsync` yalnızca `ExportableSettingKeys` allowlist'ini dışa aktarıyor (`DashboardLock*` ve dahili anahtarlar hariç). `ImportJsonBackupAsync` `AutoBackupFolder` yolunu dış JSON'dan kabul etmiyor ve sayısal/boolean/enum ayarlarını `TrySanitizeRestorableSetting` ile doğrulayıp sınırlıyor.
 
-- [ ] **`SEC-09` [Orta] `explorer.exe` Çağrısında Tırnaksız Yol Geçişi**
+- [x] **`SEC-09` [Orta] `explorer.exe` Çağrısında Tırnaksız Yol Geçişi**
   - **Konum:** `src/Notum.App/Views/Dialogs/SettingsDialog.xaml.cs` (`L63`).
-  - **Kök Neden:** `Process.Start(new ProcessStartInfo("explorer.exe", dir) { UseShellExecute = true })` çağrısında `dir` tırnaklanmamış veya `ArgumentList` ile verilmemiş; boşluk/özel karakter içeren klasör yollarında hatalı ayrıştırma veya hata yakalanmaması riski var.
-  - **Önerilen Çözüm:** `UseShellExecute = false` + `psi.ArgumentList.Add(dir)` veya tırnaklı güvenli yol ve `try/catch` + `AppLogger.LogError` kullan.
+  - **Çözüm:** `UseShellExecute = false` + `psi.ArgumentList.Add(dir)` ve `try/catch` + `AppLogger.LogError` + kullanıcı dostu hata bildirimi ile güvenli hale getirildi.
 
 ---
 
@@ -145,50 +143,36 @@
   - **Kök Neden:** `ShouldHideToTrayOnClose` `true` döndüğünde pencere doğrudan `Hide()` ediliyor; bekleyen otomatik kayıt (`FlushAsync`) ve pencere konumu/boyutu kaydı yapılmıyor. Ayrıca `Application.SessionEnding` (Windows kapatma/oturum sonlandırma) yakalanmadığı için son 10 saniyedeki değişiklikler kaybolabilir.
   - **Önerilen Çözüm:** Tepsiye gizlenmeden önce `FlushAsync` (ve gerekirse pencere boyutu kaydı) çalıştır; `App.OnStartup` içinde `SessionEnding` olayını dinleyip senkron/süre sınırlı flush yap.
 
-- [ ] **`BUG-07` [Yüksek] `NoteCard` Sürükle-Bırak Sonrası İlk Tıklama Yutuluyor & Klavye Çoklu Seçim Hatası**
+- [x] **`BUG-07` [Yüksek] `NoteCard` Sürükle-Bırak Sonrası İlk Tıklama Yutuluyor & Klavye Çoklu Seçim Hatası**
   - **Konum:** `src/Notum.App/Controls/NoteCard.xaml.cs` (`L107-119`, `L140-147`).
-  - **Kök Neden:** `DragDrop.DoDragDrop(...)` bloklayıcı çağrı bittikten sonra `_isDragging = false` sıfırlanmıyor; bir sonraki tıklama `MouseLeftButtonUp` içinde yutuluyor. Ayrıca `UserControl_OnKeyDown` `Enter`/`Space` tuşunda `IsMultiSelectMode` kontrolü yapmadan notu açıyor.
-  - **Önerilen Çözüm:** `DoDragDrop` çağrısını `try { ... } finally { _isDragging = false; }` içine al; `ExecuteOpen()` veya `UserControl_OnKeyDown` içinde çoklu seçim modundaysa `ToggleBulkSelectCommand` çalıştır.
+  - **Çözüm:** `DragDrop.DoDragDrop` çağrısı `try { ... } finally { _isDragging = false; }` içine alındı; `UserControl_OnKeyDown` (`Enter`/`Space`) çoklu seçim modunda `ToggleBulkSelectCommand` çalıştırıyor.
 
-- [ ] **`BUG-08` [Yüksek] `CommandPalette` Tırnaklı Arama Operatörü Ayrıştırma Hatası**
-  - **Konum:** `src/Notum.App/ViewModels/CommandPaletteViewModel.cs` (`L173-206`).
-  - **Kök Neden:** `Regex.Matches(input, @"[^\s""]+|""([^""]*)""")` deseni `folder:"İş Notları"` ifadesini `folder:` ve `"İş Notları"` olarak iki ayrı parçaya bölüyor. Çok kelimeli klasör/etiket araması çalışmıyor, birden fazla `tag:` operatörü birbirini eziyor ve `is:`/operatör eşleşmeleri Türkçe kültür duyarlı değil.
-  - **Önerilen Çözüm:** `key:"çok kelimeli değer"` kalıbını tek parça yakalayan regex kullan (örn. `(?:(?<k>[a-zA-ZçğıöşüÇĞİÖŞÜ]+):)?(?:"(?<q>[^"]*)"|(?<v>\S+))`) ve birden fazla `tag:` filtresini liste olarak destekle.
+- [x] **`BUG-08` [Yüksek] `CommandPalette` Tırnaklı Arama Operatörü Ayrıştırma Hatası**
+  - **Konum:** `src/Notum.App/ViewModels/CommandPaletteViewModel.cs` (`L173-206`), `src/Notum.App/Data/NoteRepository.cs`.
+  - **Çözüm:** `key:"tırnaklı değer"` regex'i, çoklu `tag:` AND filtrelemesi (`SearchAdvancedAsync` opsiyonel `tagFilters`), Türkçe `tr-TR` hızlı komut filtresi ve `InitializeAsync` debounce bastırma eklendi.
 
-- [ ] **`BUG-09` [Orta] `NoteWorkspaceViewModel.AreNoteListFieldsEqual` Eksik Alanlar**
+- [x] **`BUG-09` [Orta] `NoteWorkspaceViewModel.AreNoteListFieldsEqual` Eksik Alanlar**
   - **Konum:** `src/Notum.App/ViewModels/NoteWorkspaceViewModel.cs` (`L201-235`).
-  - **Kök Neden:** Yerinde güncelleme karşılaştırmasında `IsLocked` ve `NextReminderAt` (ayrıca `LockHint`) alanları kontrol edilmiyor. Not kilitlendiğinde veya hatırlatıcı eklendiğinde/ertelendiğinde listedeki kart rozeti güncellenmiyor.
-  - **Önerilen Çözüm:** `a.IsLocked != b.IsLocked || a.NextReminderAt != b.NextReminderAt` karşılaştırmalarını ekle.
+  - **Çözüm:** `IsLocked`, `NextReminderAt` ve `LockHint` karşılaştırmaları eklendi.
 
-- [ ] **`BUG-10` [Orta] Tekrarlı Hatırlatıcı Çoğaltma ve Gecikmiş Alarm Hesabı**
+- [x] **`BUG-10` [Orta] Tekrarlı Hatırlatıcı Çoğaltma ve Gecikmiş Alarm Hesabı**
   - **Konum:** `src/Notum.App/Data/ReminderRepository.cs` (`L173-222`, `L241-247`).
-  - **Kök Neden:** `ToggleCompleteAsync` transaction kullanmıyor. Tekrarlı bir alarm tamamlandıktan sonra geri alınıp tekrar tamamlanırsa her seferinde yeni bir mükerrer alarm ekleniyor. Ayrıca bilgisayar günlerce kapalı kaldıktan sonra tamamlanan alarmda `ComputeNextOccurrence` hâlâ geçmiş bir tarih üretiyor.
-  - **Önerilen Çözüm:** İşlemi tek SQLite transaction içinde yürüt; bir sonraki tarih `<= DateTime.Now` olduğu sürece ileri sar; mükerrer kontrolü (`EXISTS` aynı `NoteId`, `Title`, `RemindAt`) ekle.
+  - **Çözüm:** `ToggleCompleteAsync` tek `SqliteTransaction` içine alındı; gecikmiş alarmlar `ComputeNextFutureOccurrence` ile geleceğe sarılıyor ve `SELECT 1 ... LIMIT 1` ile mükerrer kayıt engelleniyor.
 
-- [ ] **`BUG-11` [Orta] Tüm Notlar ve Klasörler Silinince Demo Verilerinin Geri Gelmesi & Sahte Ek Boyutları**
-  - **Konum:** `src/Notum.App/Data/DatabaseInitializer.cs` (`L40-43`, `L633`, `L802-803`, `L917-941`).
-  - **Kök Neden:** `SeedIfEmpty` her açılışta `Notes == 0 && Notebooks == 0` kontrolü yapıyor; kalıcı bir `InitialSeedCompleted` bayrağı olmadığı için kullanıcı tüm verilerini silerse örnek notlar/klasörler bir sonraki açılışta yeniden oluşuyor. Ayrıca örnek 2 ek dosyası diske ~60 byte yazılırken veritabanına sabit `18_420` ve `6_140` byte olarak kaydediliyor.
-  - **Önerilen Çözüm:** `AppSettings` içinde `InitialSeedCompleted = '1'` bayrağı tut; örnek eklerin boyutunu `new FileInfo(path).Length` ile gerçek dosya boyutundan al.
+- [x] **`BUG-11` [Orta] Tüm Notlar ve Klasörler Silinince Demo Verilerinin Geri Gelmesi & Sahte Ek Boyutları**
+  - **Konum:** `src/Notum.App/Data/DatabaseInitializer.cs` (`SeedIfEmpty`, `InsertAttachment`).
+  - **Çözüm:** Kalıcı `InitialSeedCompleted = '1'` bayrağı eklendi (mevcut ve yeni DB'lerde bir kez işaretlenir); seed ek dosyaları `new FileInfo(path).Length` gerçek boyutuyla kaydediliyor.
 
-- [ ] **`BUG-12` [Orta] `MigrateToV4DefaultsAndSecurity` Kullanıcı Tercihini Eziyor**
-  - **Konum:** `src/Notum.App/Data/DatabaseInitializer.cs` (`L166-167`, `L53-71`).
-  - **Kök Neden:** `MinimizeToTray` ayarı `ON CONFLICT(Key) DO UPDATE SET Value = 'true'` ile mevcut kullanıcının `false` tercihini zorla `true` yapıyor. Ayrıca v3–v5 migrasyonları tek transaction içinde çalışmadığı için yarıda kalma durumunda tutarsız şema bırakabilir.
-  - **Önerilen Çözüm:** `INSERT OR IGNORE` kullan ve her sürüm geçişini `SetUserVersion` ile birlikte tek transaction içinde sar.
+- [x] **`BUG-12` [Orta] `MigrateToV4DefaultsAndSecurity` Kullanıcı Tercihini Eziyor**
+  - **Konum:** `src/Notum.App/Data/DatabaseInitializer.cs` (`MigrateToV4DefaultsAndSecurity`).
+  - **Çözüm:** `MinimizeToTray` için `INSERT OR IGNORE` kullanıldı; mevcut `"false"` tercihi korunurken eksik kayıtlarda `"true"` atanıyor.
 
-- [ ] **`BUG-13` [Orta] Türkçe Büyük/Küçük Harf Tutarsızlığı (Bul/Değiştir ve SQLite Arama)**
-  - **Konum:** `src/Notum.App/Views/NoteEditorView.xaml.cs` (`L280`, `L297`, `L324`), `src/Notum.App/Data/NoteRepository.cs` (`L182`, `L218`, `L300`).
-  - **Kök Neden:** Editörde "Bul" `OrdinalIgnoreCase`, "Değiştir/Say" ise `RegexOptions.IgnoreCase` kullanıyor ve `EditorTextBox.TextChanged` olduğunda eşleşme sayısı güncellenmiyor. SQLite'ın yerleşik `LIKE` ve `COLLATE NOCASE` operatörleri ise yalnızca ASCII harflerinde duyarsız çalıştığından `İ/i`, `I/ı`, `Ş/ş`, `Ğ/ğ`, `Ç/ç`, `Ö/ö`, `Ü/ü` eşleşmeleri başarısız oluyor.
-  - **Önerilen Çözüm:** Bul/Değiştir mantığını tek bir `tr-TR` kültür uyumlu yardımcı sınıfta birleştir ve `EditorTextBox.TextChanged` (debounce'lu) ile eşleşme sayısını güncelle. SQLite tarafında Türkçe normalizasyonlu FTS5 / özel collation (`tr-TR`) veya arama anahtarı sütunu değerlendir.
+- [x] **`BUG-13` [Orta] Türkçe Büyük/Küçük Harf Tutarsızlığı (Bul/Değiştir ve SQLite Arama)**
+  - **Konum:** `src/Notum.App/Views/NoteEditorView.xaml.cs`, `src/Notum.App/Data/SqliteConnectionFactory.cs`, `src/Notum.App/Data/NoteRepository.cs`.
+  - **Çözüm:** SQLite bağlantılarına `TR_NOCASE` collation ve `TR_CONTAINS` fonksiyonu kaydedilerek `SearchAsync`/`SearchAdvancedAsync` Türkçe kültür uyumlu hale getirildi; editörde Bul/Değiştir/Say `tr-TR` `CompareInfo` tabanlı ortak yardımcılara ve `TextChanged` eşleşme güncellemesine taşındı.
 
-- [ ] **`BUG-14` [Orta] Diğer İşlevsel Hatalar (Toplu Liste)**
-  - `src/Notum.App/Data/NoteRepository.cs` (`L523-556`, `DuplicateAsync`): Kilitli not çoğaltılırken etiketler kopyalanmıyor ve aynı ciphertext/salt/nonce paylaşılıyor.
-  - `src/Notum.App/ViewModels/NoteEditorViewModel.cs` (`L585`, `MoveToTrashAsync`): `FlushAsync` yerine `CancelPending()` çağrılıyor; çöpe taşınıp geri yüklenen notta son kaydedilmemiş değişiklikler kayboluyor.
-  - `src/Notum.App/ViewModels/SettingsViewModel.cs` (`L463`, `L508`, `L530`, `L553`): JSON/ZIP/Markdown içe aktarımından sonra açık olan Ayarlar penceresindeki Tema/Klasör/Etiket listeleri (`RefreshThemesAsync`, `RefreshFoldersAsync`, `RefreshTagsAsync`) yenilenmiyor.
-  - `src/Notum.App/Services/ExportService.cs` (`L84`, `L116`, `ExportMarkdownNotesAsync`): `EscapeYaml` `\r`/`\n` kaçışlamıyor ve etiketler YAML kaçışı/tırnaklama olmadan yazılıyor.
-  - `src/Notum.App/Services/MarkdownImportService.cs` (`L15`, `L143`): Çok satırlı YAML `tags:\n  - ...` listesi ayrıştırılmıyor; `InlineTagRegex` `#FF00AA` hex renklerini, `#1234` sayılarını ve URL fragment'larını yanlışlıkla etiket olarak algılıyor.
-  - `src/Notum.App/Services/ExportService.ExportPdfAsync` (`L402-525`): Yatay çizgi (`---`), üstü çizili (`~~metin~~`), iç içe liste girintisi, hyperlink URL'leri ve gömülü `attachment:` görselleri PDF'e aktarılmıyor.
-  - `src/Notum.App/ViewModels/CalendarAgendaViewModel.cs` (`L97-113`): 42 hücreli takvimde önceki/sonraki aydan taşan günlerin not/hatırlatıcı sayıları hep `0` görünüyor.
-  - `src/Notum.App/MainWindow.xaml.cs` (`L382-383`, `CalculateNormalMaxWidth`): Normal modda pencere genişliği 4K/geniş ekranlarda dahi sabit `1280px` ile kısıtlanmış.
+- [x] **`BUG-14` [Orta] Diğer İşlevsel Hatalar (Toplu Liste)**
+  - **Çözüm:** Kilitli not `DuplicateAsync` etiket kopyalama; `MoveToTrashAsync` öncesi `FlushAsync`; Ayarlar içe aktarımlarından sonra tema/klasör/etiket listesi yenileme; Markdown YAML `\r`/`\n` ve tırnaklı etiket kaçışı; çok satırlı YAML `tags:` listesi ve hex/sayı/URL fragment filtreleyen `InlineTagRegex`; PDF çıktısında `---`, `~~üstü çizili~~`, iç içe liste girintisi, link URL ve `attachment:` görsel gömme; takvim 42 günlük ızgarada `GetCalendarDateRangeCountsAsync` ile taşma gün sayıları; `MainWindow.CalculateNormalMaxWidth` sabit `1280px` tavanının çalışma alanının `%90`'ına çıkarılması.
 
 ---
 
@@ -229,25 +213,17 @@
     5. `AppLogger` log dosyalarında (`app.log`, `crash.log`) boyut limiti veya rotasyon yapmıyor.
   - **Önerilen Çözüm:** Dosya/JSON için üst boyut sınırı (örn. 50–100 MB) ve akış (`Stream`) okuma ekle; klasör taramayı `Task.Run` + `EnumerationOptions { IgnoreInaccessible = true, RecurseSubdirectories = true }` ile yap; pano yapıştırmada `COMException` yakala; `AppLogger` için 5 MB boyut limiti + en fazla 3 arşiv dosyası rotasyonu ekle.
 
-- [ ] **`DEF-06` [Orta] Yarış Koşulları ve Veri Koruma Muhafızları**
-  - **Konum:** `src/Notum.App/ViewModels/CalendarAgendaViewModel.cs`, `src/Notum.App/Services/ReminderNotificationService.cs`, `src/Notum.App/ViewModels/NoteEditorViewModel.cs`, `src/Notum.App/Data/NoteRepository.cs` (`L470-484`), `src/Notum.App/Services/AttachmentService.cs` (`L37-59`).
-  - **Kök Neden:**
-    1. `CalendarAgendaViewModel`: Hızlı ay/gün geçişlerinde önceki async sorgu sonrakinin UI durumunu ezebiliyor (versiyon sayacı yok).
-    2. `ReminderNotificationService`: Timer tick'i çalışırken önceki `RefreshAsync` bitmemişse aynı alarm iki kez bildirilebilir (re-entrancy kilidi yok).
-    3. `NoteEditorViewModel`: `AttachDroppedFileAsync` / `ToggleLockAsync` sırasında not değiştirilirse yanlış nota ek/kilit uygulanabilir; ayrıca `RefreshBacklinksAsync` sonrası `_loadVersion` kontrolü her yolda eksiksiz olmalı.
-    4. `NoteRepository.UpdateContentAsync`: `WHERE Id = $id` ifadesinde `AND IsLocked = 0` muhafızı yok; yarış durumunda kilitli notun şifreli içeriği düz metinle ezilebilir.
-    5. `AttachmentService`: Boyut kontrolü ile `File.Copy` arasında TOCTOU ve büyük dosyalarda UI thread'inde senkron `File.Copy` donması var.
-  - **Önerilen Çözüm:** `CalendarAgendaViewModel`'e sorgu versiyonu, `ReminderNotificationService`'e `SemaphoreSlim(1,1)` / re-entrancy koruması, `UpdateContentAsync`'e `AND IsLocked = 0` şartı ve `AttachmentService`'e akış tabanlı asenkron + boyut limitli kopyalama ekle.
+- [x] **`DEF-06` [Orta] Yarış Koşulları ve Veri Koruma Muhafızları**
+  - **Konum:** `CalendarAgendaViewModel.cs`, `ReminderNotificationService.cs`, `NoteEditorViewModel.cs`, `NoteRepository.cs`, `AttachmentService.cs`.
+  - **Çözüm:** `CalendarAgendaViewModel` sürüm/güncel-görev bekleme koruması, `ReminderNotificationService` `SemaphoreSlim(1,1)` non-overlapping kilidi, `NoteEditorViewModel` aynı açık kasa notu oturum koruma + `_loadVersion`/`noteId` muhafızları, `NoteRepository.UpdateContentAsync` `AND IsLocked = 0` koruması ve `AttachmentService` asenkron akış kopyalama + `FileMode.CreateNew` retry döngüsü eklendi.
 
-- [ ] **`DEF-07` [Orta] Onay, Yol Doğrulama ve Kullanıcı Dostu Hata Katmanı**
-  - **Konum:** `src/Notum.App/Views/Dialogs/TemplatePickerDialog.xaml.cs` (`L48`), `src/Notum.App/MainWindow.xaml.cs` (`L440`), `src/Notum.App/ViewModels/SettingsViewModel.cs` (`L349`, `L379`).
-  - **Kök Neden:** Özel şablon silmede onay diyaloğu yok; `MainWindow.TitleBar_OnMouseLeftButtonDown` içindeki `DragMove()` çağrısı `try/catch (InvalidOperationException)` içinde değil; `AutoBackupFolder` yazma izni/geçerlilik doğrulaması yapılmıyor; birçok yerde teknik `ex.Message` doğrudan kullanıcıya gösteriliyor.
-  - **Önerilen Çözüm:** Şablon silmeye `ConfirmDialog` ekle; `TitleBar` sürüklemeyi `DialogDragHelper.TryDragMove` ile birleştir; yedek klasörü seçimi/kayıt sırasında erişim ve yazılabilirlik testi yap; kullanıcı mesajları ile teknik log ayrıntılarını ayır.
+- [x] **`DEF-07` [Orta] Onay, Yol Doğrulama ve Kullanıcı Dostu Hata Katmanı**
+  - **Konum:** `TemplatePickerDialog.xaml.cs`, `MainWindow.xaml.cs`, `SettingsViewModel.cs`, `AppLogger.cs`.
+  - **Çözüm:** Özel şablon silmeye `ConfirmDialog`, `MainWindow.TitleBar` `DragMove` için `InvalidOperationException` koruması, `SettingsViewModel.ValidateBackupFolder` yazılabilirlik/DB-ek çakışma doğrulaması ve `AppLogger.FormatUserFriendlyError` merkezi güvenli hata çeviricisi eklendi.
 
-- [ ] **`DEF-08` [Orta] Kaynak Sızıntıları ve Olay Abonelik Temizliği**
-  - **Konum:** `src/Notum.App/Services/TrayNotificationService.cs` (`L62-103`), `src/Notum.App/MainWindow.xaml.cs` (`L51-57`), `src/Notum.App/Views/NoteListView.xaml.cs`, `src/Notum.App/AppCompositionRoot.cs`, `src/Notum.App/Converters/ValueConverters.cs` (`L126`).
-  - **Kök Neden:** `TrayNotificationService.CreateAppTrayIcon` fallback kolunda `bmp.GetHicon()` sonrası `DestroyIcon` çağrılmıyor ve `ContextMenuStrip` ile `Icon` dispose edilmiyor. `MainWindow` kapanışta `HwndSource.RemoveHook` ve VM `PropertyChanged` aboneliklerini çözmüyor. `HexToTintedBrushConverter` catch kolunda dönen `SolidColorBrush` `Freeze()` edilmiyor.
-  - **Önerilen Çözüm:** `TrayNotificationService`'te `ContextMenuStrip`, `Icon` ve unmanaged icon handle'ını düzgün temizle; `MainWindow` `Closed` olayında event/hook aboneliklerini çöz; fallback fırçayı `Freeze()` edilmiş statik instance yap.
+- [x] **`DEF-08` [Orta] Kaynak Sızıntıları ve Olay Abonelik Temizliği**
+  - **Konum:** `TrayNotificationService.cs`, `MainWindow.xaml.cs`, `NoteListView.xaml.cs`, `ValueConverters.cs`.
+  - **Çözüm:** `TrayNotificationService` içinde `DestroyIcon` + `ContextMenuStrip`/`Icon` dispose; `MainWindow` `Closed` olayında event ve `HwndSource.RemoveHook` temizliği; `NoteListView` simetrik `Loaded`/`Unloaded` yaşam döngüsü ve `HexToTintedBrushConverter` fallback fırça `Freeze()` eklendi.
 
 ---
 
@@ -312,7 +288,7 @@
 | :--- | :--- | :--- | :--- | :---: |
 | **Faz 1** | Güvenlik & Veri Bütünlüğü (Acil) | Kritik | `SEC-01`, `SEC-02`, `SEC-03`, `SEC-04`, `SEC-06`, `BUG-01`, `BUG-02` | `[x]` Tamamlandı |
 | **Faz 2** | Kararlılık, Eşzamanlılık & Defansif Programlama | Yüksek | `DEF-01` – `DEF-05`, `BUG-03` – `BUG-06`, `SEC-05`, `SEC-07` | `[x]` Tamamlandı |
-| **Faz 3** | İşlevsel Hatalar, Türkçe Arama & UX Cilası | Orta/Yüksek | `BUG-07` – `BUG-14`, `DEF-06` – `DEF-08`, `SEC-08`, `SEC-09` | `[ ]` Onay Bekliyor |
+| **Faz 3** | İşlevsel Hatalar, Türkçe Arama & UX Cilası | Orta/Yüksek | `BUG-07` – `BUG-14`, `DEF-06` – `DEF-08`, `SEC-08`, `SEC-09` | `[x]` Tamamlandı |
 | **Faz 4** | Mimari Yeniden Yapılandırma, Performans & Ölü Kod | Orta | `ARC-01` – `ARC-05` | `[ ]` Onay Bekliyor |
 | **Faz 5** | Güvenlik/Stres Testleri, CI/CD & API Hazırlığı | Planlı | `ARC-06`, `ARC-07` | `[ ]` Onay Bekliyor |
 

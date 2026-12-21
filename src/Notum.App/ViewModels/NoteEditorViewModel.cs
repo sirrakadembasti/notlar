@@ -246,13 +246,26 @@ public partial class NoteEditorViewModel : ObservableObject
         await _autoSaveService.FlushAsync();
         if (myVersion != _loadVersion) return;
 
+        bool preserveUnlockedSession = note is not null
+            && CurrentNote?.Id == note.Id
+            && note.IsLocked
+            && IsNoteLocked
+            && IsNoteUnlockedInSession
+            && !string.IsNullOrEmpty(_sessionPassword);
+
+        string? preservedPassword = preserveUnlockedSession ? _sessionPassword : null;
+        string preservedPlaintext = preserveUnlockedSession ? Content : string.Empty;
+
         _suppressAutoSave = true;
         try
         {
-            _sessionPassword = null;
-            IsNoteUnlockedInSession = false;
-            IsFindReplaceOpen = false;
-            FindMatchStatus = string.Empty;
+            if (!preserveUnlockedSession)
+            {
+                _sessionPassword = null;
+                IsNoteUnlockedInSession = false;
+                IsFindReplaceOpen = false;
+                FindMatchStatus = string.Empty;
+            }
 
             if (note is null)
             {
@@ -303,7 +316,21 @@ public partial class NoteEditorViewModel : ObservableObject
             Title = IsDefaultPlaceholderTitle(fresh.Title) ? string.Empty : fresh.Title;
             IsNoteLocked = fresh.IsLocked;
             NoteLockHint = fresh.IsLocked ? (fresh.LockHint ?? string.Empty) : string.Empty;
-            Content = fresh.IsLocked ? string.Empty : fresh.Content;
+
+            bool keepSessionUnlocked = preserveUnlockedSession && fresh.IsLocked;
+            if (keepSessionUnlocked)
+            {
+                _sessionPassword = preservedPassword;
+                IsNoteUnlockedInSession = true;
+                Content = preservedPlaintext;
+            }
+            else
+            {
+                _sessionPassword = null;
+                IsNoteUnlockedInSession = false;
+                Content = fresh.IsLocked ? string.Empty : fresh.Content;
+            }
+
             SelectedNotebook = fresh.NotebookId.HasValue
                 ? AvailableNotebooks.FirstOrDefault(n => n.Id == fresh.NotebookId.Value) ?? NoneNotebook
                 : NoneNotebook;
@@ -323,14 +350,17 @@ public partial class NoteEditorViewModel : ObservableObject
             Reminders.Clear();
             foreach (var rem in reminders) Reminders.Add(rem);
 
-            RecalculateLiveMetrics(fresh.IsLocked ? string.Empty : fresh.Content);
-            RefreshOutgoingWikiLinks(fresh.IsLocked ? string.Empty : fresh.Content);
+            var activeMetricsText = keepSessionUnlocked
+                ? preservedPlaintext
+                : (fresh.IsLocked ? string.Empty : fresh.Content);
+            RecalculateLiveMetrics(activeMetricsText);
+            RefreshOutgoingWikiLinks(activeMetricsText);
             NotifyCollectionFlags();
             OnPropertyChanged(nameof(HasNote));
             NotifyEditorStateFlags();
             OnPropertyChanged(nameof(ChecklistSummaryHeader));
 
-            if (!fresh.IsLocked)
+            if (!fresh.IsLocked || keepSessionUnlocked)
             {
                 await RefreshBacklinksAsync(fresh, myVersion);
             }
@@ -548,7 +578,10 @@ public partial class NoteEditorViewModel : ObservableObject
     public async Task AttachFileFromPathAsync(string filePath)
     {
         if (CurrentNote is null || !CanEditActiveContent) return;
-        var att = await _attachmentService.AttachFileAsync(CurrentNote.Id, filePath);
+        int version = _loadVersion;
+        long noteId = CurrentNote.Id;
+        var att = await _attachmentService.AttachFileAsync(noteId, filePath);
+        if (version != _loadVersion || CurrentNote?.Id != noteId) return;
         Attachments.Insert(0, att);
         NotifyCollectionFlags();
         NoteSaved?.Invoke(this, EventArgs.Empty);
@@ -632,7 +665,7 @@ public partial class NoteEditorViewModel : ObservableObject
     private async Task MoveToTrashAsync()
     {
         if (CurrentNote is null || IsDeleted) return;
-        _autoSaveService.CancelPending();
+        await _autoSaveService.FlushAsync();
         await _noteRepo.SoftDeleteAsync(CurrentNote.Id);
         NoteRemoved?.Invoke(this, EventArgs.Empty);
     }
@@ -816,13 +849,21 @@ public partial class NoteEditorViewModel : ObservableObject
     public async Task LockWithPasswordAsync(string password, string? hint = null)
     {
         if (CurrentNote is null || IsDeleted || string.IsNullOrWhiteSpace(password)) return;
+        int version = _loadVersion;
+        long noteId = CurrentNote.Id;
         await _autoSaveService.FlushAsync();
+        if (version != _loadVersion || CurrentNote?.Id != noteId) return;
 
         var plaintext = IsNoteLocked && !IsNoteUnlockedInSession ? string.Empty : Content;
         var (payload, salt, hash) = NoteEncryptionService.Encrypt(plaintext, password);
-        await _noteRepo.LockNoteAsync(CurrentNote.Id, payload, salt, hash, hint);
+        await _noteRepo.LockNoteAsync(noteId, payload, salt, hash, hint);
 
-        var refreshed = await _noteRepo.GetByIdAsync(CurrentNote.Id);
+        var refreshed = await _noteRepo.GetByIdAsync(noteId);
+        if (version != _loadVersion || CurrentNote?.Id != noteId)
+        {
+            NoteSaved?.Invoke(this, EventArgs.Empty);
+            return;
+        }
         _sessionPassword = null;
         _suppressAutoSave = true;
         try
@@ -877,9 +918,17 @@ public partial class NoteEditorViewModel : ObservableObject
         }
 
         throttle.Reset();
+        int version = _loadVersion;
+        long noteId = CurrentNote.Id;
         await _autoSaveService.FlushAsync();
-        await _noteRepo.UnlockNotePersistentlyAsync(CurrentNote.Id, plaintext);
-        var refreshed = await _noteRepo.GetByIdAsync(CurrentNote.Id);
+        if (version != _loadVersion || CurrentNote?.Id != noteId) return false;
+        await _noteRepo.UnlockNotePersistentlyAsync(noteId, plaintext);
+        var refreshed = await _noteRepo.GetByIdAsync(noteId);
+        if (version != _loadVersion || CurrentNote?.Id != noteId)
+        {
+            NoteSaved?.Invoke(this, EventArgs.Empty);
+            return true;
+        }
 
         _sessionPassword = null;
         _suppressAutoSave = true;
@@ -904,7 +953,10 @@ public partial class NoteEditorViewModel : ObservableObject
     public async Task AttachBytesAndInsertImageAsync(string fileName, byte[] imageBytes)
     {
         if (CurrentNote is null || !CanEditActiveContent) return;
-        var att = await _attachmentService.AttachBytesAsync(CurrentNote.Id, fileName, imageBytes);
+        int version = _loadVersion;
+        long noteId = CurrentNote.Id;
+        var att = await _attachmentService.AttachBytesAsync(noteId, fileName, imageBytes);
+        if (version != _loadVersion || CurrentNote?.Id != noteId) return;
         Attachments.Insert(0, att);
         NotifyCollectionFlags();
         RawSnippetInsertRequested?.Invoke(this, $"\n![{att.FileName}](attachment:{att.FileName})\n");
@@ -914,7 +966,10 @@ public partial class NoteEditorViewModel : ObservableObject
     public async Task AttachDroppedFileAsync(string filePath)
     {
         if (CurrentNote is null || !CanEditActiveContent) return;
-        var att = await _attachmentService.AttachFileAsync(CurrentNote.Id, filePath);
+        int version = _loadVersion;
+        long noteId = CurrentNote.Id;
+        var att = await _attachmentService.AttachFileAsync(noteId, filePath);
+        if (version != _loadVersion || CurrentNote?.Id != noteId) return;
         Attachments.Insert(0, att);
         NotifyCollectionFlags();
 

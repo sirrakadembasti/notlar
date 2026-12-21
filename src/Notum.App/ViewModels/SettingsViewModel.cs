@@ -345,13 +345,79 @@ public partial class SettingsViewModel : ObservableObject
         }
     }
 
+    internal bool ValidateBackupFolder(string? rawFolder, out string normalized, out string error)
+    {
+        normalized = string.Empty;
+        error = string.Empty;
+
+        var trimmed = rawFolder?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            return true;
+        }
+
+        if (trimmed.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
+        {
+            error = "Yedekleme klasörü yolunda geçersiz karakterler bulunuyor.";
+            return false;
+        }
+
+        if (!Path.IsPathFullyQualified(trimmed))
+        {
+            error = "Yedekleme klasörü tam (mutlak) bir klasör yolu olmalıdır.";
+            return false;
+        }
+
+        try
+        {
+            var candidateFull = Path.TrimEndingDirectorySeparator(Path.GetFullPath(trimmed));
+            var dbDir = Path.GetDirectoryName(DatabasePath);
+            if (!string.IsNullOrWhiteSpace(dbDir))
+            {
+                var dbDirFull = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dbDir));
+                var attDirFull = Path.TrimEndingDirectorySeparator(Path.Combine(dbDirFull, "attachments"));
+
+                if (string.Equals(candidateFull, dbDirFull, StringComparison.OrdinalIgnoreCase)
+                    || candidateFull.StartsWith(attDirFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(candidateFull, attDirFull, StringComparison.OrdinalIgnoreCase))
+                {
+                    error = "Yedekleme klasörü uygulama veritabanı veya ekler klasörü ile aynı olamaz.";
+                    return false;
+                }
+            }
+
+            Directory.CreateDirectory(candidateFull);
+            var probeFile = Path.Combine(candidateFull, $".notum_write_test_{Guid.NewGuid():N}");
+            using (var fs = new FileStream(probeFile, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                fs.WriteByte(0);
+            }
+            File.Delete(probeFile);
+
+            normalized = candidateFull;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogError("SettingsViewModel.ValidateBackupFolder", ex);
+            error = "Belirtilen yedekleme klasörü oluşturulamadı veya yazma izni yok.";
+            return false;
+        }
+    }
+
     [RelayCommand]
-    private async Task RunBackupNowAsync()
+    public async Task RunBackupNowAsync()
     {
         if (_backupService is null) return;
         try
         {
-            await _settingsRepo.SetAsync("AutoBackupFolder", AutoBackupFolder?.Trim() ?? string.Empty);
+            if (!ValidateBackupFolder(AutoBackupFolder, out var normalizedFolder, out var folderError))
+            {
+                SetError(folderError);
+                return;
+            }
+            await _settingsRepo.SetAsync("AutoBackupFolder", normalizedFolder);
+            AutoBackupFolder = normalizedFolder;
             var zipPath = await _backupService.RunScheduledBackupIfDueAsync(force: true);
             if (!string.IsNullOrWhiteSpace(zipPath))
             {
@@ -360,7 +426,8 @@ public partial class SettingsViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            SetError($"Yedekleme hatası: {ex.Message}");
+            AppLogger.LogError("SettingsViewModel.RunBackupNow", ex);
+            SetError($"Yedekleme hatası: {AppLogger.FormatUserFriendlyError(ex)}");
         }
     }
 
@@ -379,11 +446,18 @@ public partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     public async Task SaveBackupSettingsAsync()
     {
+        if (!ValidateBackupFolder(AutoBackupFolder, out var normalizedFolder, out var folderError))
+        {
+            SetError(folderError);
+            return;
+        }
+        AutoBackupFolder = normalizedFolder;
+
         await _settingsRepo.SetManyAsync(new Dictionary<string, string>
         {
             ["AutoBackupEnabled"] = AutoBackupEnabled ? "true" : "false",
             ["AutoBackupIntervalHours"] = Math.Clamp(AutoBackupIntervalHours, 1, 720).ToString(CultureInfo.InvariantCulture),
-            ["AutoBackupFolder"] = AutoBackupFolder?.Trim() ?? string.Empty
+            ["AutoBackupFolder"] = normalizedFolder
         });
         await _onAppDataChanged();
         SetSuccess("Otomatik yedekleme ayarları kaydedildi.");
@@ -470,11 +544,15 @@ public partial class SettingsViewModel : ObservableObject
             if (string.IsNullOrWhiteSpace(path)) return;
             var count = await _exportService.ImportJsonBackupAsync(path);
             await _onAppDataChanged();
+            await RefreshThemesAsync();
+            await RefreshFoldersAsync();
+            await RefreshTagsAsync();
             SetSuccess($"{count} not JSON yedeğinden içe aktarıldı.");
         }
         catch (Exception ex)
         {
-            SetError($"JSON geri yükleme hatası: {ex.Message}");
+            AppLogger.LogError("SettingsViewModel.ImportJson", ex);
+            SetError($"JSON geri yükleme hatası: {AppLogger.FormatUserFriendlyError(ex)}");
         }
     }
 
@@ -515,11 +593,15 @@ public partial class SettingsViewModel : ObservableObject
             if (string.IsNullOrWhiteSpace(path)) return;
             var count = await _backupService.RestoreFromZipBackupAsync(path);
             await _onAppDataChanged();
+            await RefreshThemesAsync();
+            await RefreshFoldersAsync();
+            await RefreshTagsAsync();
             SetSuccess($"{count} not ve ekleri ZIP yedeğinden geri yüklendi.");
         }
         catch (Exception ex)
         {
-            SetError($"ZIP geri yükleme hatası: {ex.Message}");
+            AppLogger.LogError("SettingsViewModel.ImportZip", ex);
+            SetError($"ZIP geri yükleme hatası: {AppLogger.FormatUserFriendlyError(ex)}");
         }
     }
 
@@ -537,12 +619,16 @@ public partial class SettingsViewModel : ObservableObject
             if (files is null || files.Length == 0) return;
             var res = await _markdownImportService.ImportMarkdownFilesAsync(files);
             await _onAppDataChanged();
+            await RefreshThemesAsync();
+            await RefreshFoldersAsync();
+            await RefreshTagsAsync();
             var failedSuffix = res.FailedCount > 0 ? $", {res.FailedCount} dosya hatalı/atlandı" : string.Empty;
             SetSuccess($"{res.ImportedCount} Markdown notu içe aktarıldı ({res.SkippedDuplicateCount} mükerrer atlandı{failedSuffix}).");
         }
         catch (Exception ex)
         {
-            SetError($"Markdown içe aktarma hatası: {ex.Message}");
+            AppLogger.LogError("SettingsViewModel.ImportMarkdownFiles", ex);
+            SetError($"Markdown içe aktarma hatası: {AppLogger.FormatUserFriendlyError(ex)}");
         }
     }
 
@@ -564,12 +650,16 @@ public partial class SettingsViewModel : ObservableObject
                 new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }).ToArray());
             var res = await _markdownImportService.ImportMarkdownFilesAsync(files, folder);
             await _onAppDataChanged();
+            await RefreshThemesAsync();
+            await RefreshFoldersAsync();
+            await RefreshTagsAsync();
             var failedSuffix = res.FailedCount > 0 ? $", {res.FailedCount} dosya hatalı/atlandı" : string.Empty;
             SetSuccess($"{res.ImportedCount} Markdown notu klasörden içe aktarıldı ({res.SkippedDuplicateCount} mükerrer atlandı{failedSuffix}).");
         }
         catch (Exception ex)
         {
-            SetError($"Klasörden içe aktarma hatası: {ex.Message}");
+            AppLogger.LogError("SettingsViewModel.ImportMarkdownFolder", ex);
+            SetError($"Klasörden içe aktarma hatası: {AppLogger.FormatUserFriendlyError(ex)}");
         }
     }
 

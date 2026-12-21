@@ -209,6 +209,9 @@ public partial class NoteWorkspaceViewModel : ObservableObject
             || a.IsFavorite != b.IsFavorite
             || a.IsArchived != b.IsArchived
             || a.IsDeleted != b.IsDeleted
+            || a.IsLocked != b.IsLocked
+            || a.NextReminderAt != b.NextReminderAt
+            || !string.Equals(a.LockHint, b.LockHint, StringComparison.Ordinal)
             || a.NotebookId != b.NotebookId
             || !string.Equals(a.NotebookName, b.NotebookName, StringComparison.Ordinal)
             || !string.Equals(a.NotebookColorHex, b.NotebookColorHex, StringComparison.OrdinalIgnoreCase)

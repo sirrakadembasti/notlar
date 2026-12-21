@@ -19,7 +19,8 @@ public interface INoteRepository
         bool? pinnedOnly = null,
         bool? favoriteOnly = null,
         bool? lockedOnly = null,
-        int limit = 25);
+        int limit = 25,
+        IReadOnlyList<string>? tagFilters = null);
     Task<Note?> GetByIdAsync(long id);
     Task<Note> CreateAsync(string title, string content = "", long? notebookId = null, bool isPinned = false, bool isFavorite = false);
     Task<Note> ImportNoteAsync(Note source, long? mappedNotebookId);
@@ -46,6 +47,7 @@ public interface INoteRepository
     Task<List<WritingActivity>> GetWeeklyActivityAsync();
     Task<List<Note>> GetAllForExportAsync();
     Task<Dictionary<string, (int NoteCount, int ReminderCount)>> GetCalendarMonthCountsAsync(int year, int month);
+    Task<Dictionary<DateTime, (int NoteCount, int ReminderCount)>> GetCalendarDateRangeCountsAsync(DateTime startDate, DateTime endDate);
     Task<List<Note>> GetNotesForDateAsync(DateTime date);
 }
 

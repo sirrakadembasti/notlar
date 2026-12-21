@@ -57,10 +57,20 @@ public partial class SettingsDialog : Window
 
     private void OpenDbFolder_OnClick(object sender, RoutedEventArgs e)
     {
-        var dir = Path.GetDirectoryName(_viewModel.DatabasePath);
-        if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+        try
         {
-            Process.Start(new ProcessStartInfo("explorer.exe", dir) { UseShellExecute = true });
+            var dir = Path.GetDirectoryName(_viewModel.DatabasePath);
+            if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+            {
+                var psi = new ProcessStartInfo("explorer.exe") { UseShellExecute = false };
+                psi.ArgumentList.Add(dir);
+                Process.Start(psi);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogError("SettingsDialog.OpenDbFolder", ex);
+            _viewModel.ReportError($"Klasör açılamadı: {AppLogger.FormatUserFriendlyError(ex)}");
         }
     }
 
@@ -85,7 +95,7 @@ public partial class SettingsDialog : Window
         catch (Exception ex)
         {
             AppLogger.LogError("SettingsDialog.EnableDashboardLock", ex);
-            _viewModel.ReportError($"Dashboard kilidi etkinleştirilirken hata oluştu: {ex.Message}");
+            _viewModel.ReportError($"Dashboard kilidi etkinleştirilirken hata oluştu: {AppLogger.FormatUserFriendlyError(ex)}");
         }
     }
 
@@ -107,7 +117,7 @@ public partial class SettingsDialog : Window
         catch (Exception ex)
         {
             AppLogger.LogError("SettingsDialog.ChangeDashboardLockPassword", ex);
-            _viewModel.ReportError($"Dashboard parolası güncellenirken hata oluştu: {ex.Message}");
+            _viewModel.ReportError($"Dashboard parolası güncellenirken hata oluştu: {AppLogger.FormatUserFriendlyError(ex)}");
         }
     }
 
@@ -123,7 +133,7 @@ public partial class SettingsDialog : Window
         catch (Exception ex)
         {
             AppLogger.LogError("SettingsDialog.DisableDashboardLock", ex);
-            _viewModel.ReportError($"Dashboard kilidi kaldırılırken hata oluştu: {ex.Message}");
+            _viewModel.ReportError($"Dashboard kilidi kaldırılırken hata oluştu: {AppLogger.FormatUserFriendlyError(ex)}");
         }
     }
 }

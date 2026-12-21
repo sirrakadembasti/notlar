@@ -291,7 +291,7 @@ public class UserFixesRegressionTests : IDisposable
         var (vm, autoSave, backup, setRepo, themeRepo, nbRepo, tagRepo, expService, mdImport) = CreateServices();
         try
         {
-            // Verify fresh DB and migrated v3->v4 DB both yield MinimizeToTray == true by default
+            // BUG-12: v3->v4 migration preserves explicit user preference ("false") and defaults missing key to "true"
             var legacyDir = Path.Combine(_tempDir, "legacy_v3");
             Directory.CreateDirectory(legacyDir);
             var legacyFactory = new SqliteConnectionFactory(Path.Combine(legacyDir, "legacy.db"));
@@ -301,6 +301,15 @@ public class UserFixesRegressionTests : IDisposable
             {
                 using var cmd = conn.CreateCommand();
                 cmd.CommandText = "PRAGMA user_version = 3;";
+                cmd.ExecuteNonQuery();
+            }
+            new DatabaseInitializer(legacyFactory).Initialize(seedIfEmpty: true);
+            Assert.Equal("false", await new SettingsRepository(legacyFactory).GetAsync("MinimizeToTray"));
+
+            using (var conn = legacyFactory.CreateConnection())
+            {
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "DELETE FROM AppSettings WHERE Key = 'MinimizeToTray'; PRAGMA user_version = 3;";
                 cmd.ExecuteNonQuery();
             }
             new DatabaseInitializer(legacyFactory).Initialize(seedIfEmpty: true);

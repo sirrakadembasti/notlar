@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using Microsoft.Data.Sqlite;
 
@@ -5,6 +6,7 @@ namespace Notum.App.Data;
 
 public class SqliteConnectionFactory
 {
+    private static readonly CompareInfo TurkishCompareInfo = CultureInfo.GetCultureInfo("tr-TR").CompareInfo;
     public string DatabasePath { get; }
     public string AttachmentsRoot { get; }
 
@@ -100,6 +102,15 @@ public class SqliteConnectionFactory
         using var pragma = connection.CreateCommand();
         pragma.CommandText = "PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;";
         pragma.ExecuteNonQuery();
+
+        connection.CreateCollation("TR_NOCASE", static (x, y) =>
+            TurkishCompareInfo.Compare(x ?? string.Empty, y ?? string.Empty, CompareOptions.IgnoreCase));
+        connection.CreateFunction<string?, string?, int>("TR_CONTAINS", static (haystack, needle) =>
+            !string.IsNullOrEmpty(needle)
+            && !string.IsNullOrEmpty(haystack)
+            && TurkishCompareInfo.IndexOf(haystack, needle, CompareOptions.IgnoreCase) >= 0
+                ? 1
+                : 0);
 
         return connection;
     }

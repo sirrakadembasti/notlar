@@ -408,9 +408,9 @@ public class WpfUiVerificationTests : IDisposable
             window.UpdateWindowSizeConstraints();
             window.UpdateLayout();
 
-            // Verify Normal-mode MaxWidth cap (<= 1280 and <= 78% of work area)
+            // Verify Normal-mode MaxWidth cap scales to 90% of work area (no rigid 1280px cap on large monitors)
             var (workW, _) = Notum.App.MainWindow.GetCurrentWorkAreaDips();
-            double expectedNormalMaxW = Math.Max(window.MinWidth, Math.Min(1280.0, Math.Floor(workW * 0.78)));
+            double expectedNormalMaxW = Math.Max(window.MinWidth, Math.Floor(workW * 0.90));
             Assert.True(window.MaxWidth <= expectedNormalMaxW + 0.5);
             Assert.True(window.ActualWidth <= expectedNormalMaxW + 0.5);
 

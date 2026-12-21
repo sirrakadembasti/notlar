@@ -105,8 +105,15 @@ public partial class NoteCard : UserControl
             || Math.Abs(pos.Y - _dragStartPoint.Y) > SystemParameters.MinimumVerticalDragDistance * 2)
         {
             _isDragging = true;
-            var data = new DataObject("NotumNoteId", note.Id);
-            DragDrop.DoDragDrop(this, data, DragDropEffects.Move);
+            try
+            {
+                var data = new DataObject("NotumNoteId", note.Id);
+                DragDrop.DoDragDrop(this, data, DragDropEffects.Move);
+            }
+            finally
+            {
+                _isDragging = false;
+            }
         }
     }
 
@@ -141,7 +148,14 @@ public partial class NoteCard : UserControl
     {
         if (e.Key is Key.Enter or Key.Space)
         {
-            ExecuteOpen();
+            if (IsMultiSelectMode && DataContext is Note note && ToggleBulkSelectCommand?.CanExecute(note) == true)
+            {
+                ToggleBulkSelectCommand.Execute(note);
+            }
+            else
+            {
+                ExecuteOpen();
+            }
             e.Handled = true;
         }
     }

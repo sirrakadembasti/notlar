@@ -123,7 +123,9 @@ public class HexToTintedBrushConverter : IValueConverter
         }
         catch
         {
-            return new SolidColorBrush(Color.FromArgb(alpha, 59, 130, 246));
+            var fallback = new SolidColorBrush(Color.FromArgb(alpha, 59, 130, 246));
+            fallback.Freeze();
+            return fallback;
         }
     }
 

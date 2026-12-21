@@ -28,6 +28,8 @@ public partial class MainWindow : Window
     private readonly string _dbPath;
     private bool _closeFlushCompleted;
     private IntPtr _lastMonitorHandle;
+    private HwndSource? _hwndSource;
+    private EventHandler? _sidebarHeightChangedHandler;
 
     public Func<bool>? ShouldHideToTrayOnClose { get; set; }
 
@@ -43,18 +45,34 @@ public partial class MainWindow : Window
         WireDialogHooks();
         Loaded += MainWindow_OnLoaded;
         Closing += MainWindow_OnClosing;
+        Closed += MainWindow_OnClosed;
         StateChanged += MainWindow_OnStateChanged;
         LocationChanged += MainWindow_OnLocationChanged;
-        LeftSidebar.RequiredHeightChanged += (_, _) => UpdateWindowSizeConstraints();
+        _sidebarHeightChangedHandler = (_, _) => UpdateWindowSizeConstraints();
+        LeftSidebar.RequiredHeightChanged += _sidebarHeightChangedHandler;
         WorkspaceView.SplitListWidthChanged += WorkspaceView_OnSplitListWidthChanged;
         _viewModel.PropertyChanged += ViewModel_OnPropertyChanged;
         SourceInitialized += (_, _) =>
         {
             if (PresentationSource.FromVisual(this) is HwndSource source)
             {
-                source.AddHook(WindowProc);
+                _hwndSource = source;
+                _hwndSource.AddHook(WindowProc);
             }
         };
+    }
+
+    private void MainWindow_OnClosed(object? sender, EventArgs e)
+    {
+        _viewModel.PropertyChanged -= ViewModel_OnPropertyChanged;
+        WorkspaceView.SplitListWidthChanged -= WorkspaceView_OnSplitListWidthChanged;
+        if (_sidebarHeightChangedHandler is not null)
+        {
+            LeftSidebar.RequiredHeightChanged -= _sidebarHeightChangedHandler;
+            _sidebarHeightChangedHandler = null;
+        }
+        _hwndSource?.RemoveHook(WindowProc);
+        _hwndSource = null;
     }
 
     private void TryLoadWindowIcon()
@@ -389,7 +407,7 @@ public partial class MainWindow : Window
     }
 
     public double CalculateNormalMaxWidth(double workAreaWidth) =>
-        Math.Max(MinWidth, Math.Min(1280.0, Math.Floor(workAreaWidth * 0.78)));
+        Math.Max(MinWidth, Math.Floor(workAreaWidth * 0.90));
 
     public void UpdateWindowSizeConstraints()
     {
@@ -446,7 +464,14 @@ public partial class MainWindow : Window
         }
         else if (e.LeftButton == MouseButtonState.Pressed)
         {
-            DragMove();
+            try
+            {
+                DragMove();
+            }
+            catch (InvalidOperationException)
+            {
+                // Ignore transient drag state failures when mouse button was already released.
+            }
         }
     }
 

@@ -12,6 +12,11 @@ public partial class CalendarAgendaViewModel : ObservableObject
     private static readonly CultureInfo TrCulture = new("tr-TR");
     private readonly INoteRepository _noteRepo;
     private readonly IReminderRepository _reminderRepo;
+    private readonly object _refreshGate = new();
+    private int _monthRefreshVersion;
+    private int _dayRefreshVersion;
+    private Task? _latestMonthRefreshTask;
+    private Task? _latestDayRefreshTask;
 
     [ObservableProperty] private DateTime _displayMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     [ObservableProperty] private string _monthTitle = string.Empty;
@@ -57,11 +62,46 @@ public partial class CalendarAgendaViewModel : ObservableObject
         SelectedDateTitle = TrCulture.TextInfo.ToTitleCase(SelectedDate.ToString("d MMMM yyyy, dddd", TrCulture));
     }
 
-    public async Task RefreshMonthAsync()
+    public Task RefreshMonthAsync()
+    {
+        Task task;
+        lock (_refreshGate)
+        {
+            int myVersion = ++_monthRefreshVersion;
+            task = RefreshMonthCoreAsync(myVersion);
+            _latestMonthRefreshTask = task;
+        }
+        return task;
+    }
+
+    private async Task RefreshMonthCoreAsync(int myVersion)
     {
         UpdateFormattedHeaders();
-        var counts = await _noteRepo.GetCalendarMonthCountsAsync(DisplayMonth.Year, DisplayMonth.Month);
-        BuildDaysGrid(counts);
+        var firstOfMonth = DisplayMonth;
+        int offsetFromMonday = ((int)firstOfMonth.DayOfWeek + 6) % 7;
+        var gridStart = firstOfMonth.AddDays(-offsetFromMonday);
+        var gridEnd = gridStart.AddDays(41);
+
+        var counts = await _noteRepo.GetCalendarDateRangeCountsAsync(gridStart, gridEnd);
+        Task? newer;
+        lock (_refreshGate)
+        {
+            if (myVersion != _monthRefreshVersion)
+            {
+                newer = _latestMonthRefreshTask;
+            }
+            else
+            {
+                newer = null;
+            }
+        }
+        if (newer is not null)
+        {
+            await newer;
+            return;
+        }
+
+        BuildDaysGrid(gridStart, counts);
         await RefreshSelectedDayAsync();
     }
 
@@ -86,19 +126,15 @@ public partial class CalendarAgendaViewModel : ObservableObject
         }
     }
 
-    private void BuildDaysGrid(Dictionary<string, (int NoteCount, int ReminderCount)> counts)
+    private void BuildDaysGrid(DateTime gridStart, Dictionary<DateTime, (int NoteCount, int ReminderCount)> counts)
     {
         Days.Clear();
-        var firstOfMonth = DisplayMonth;
-        int offsetFromMonday = ((int)firstOfMonth.DayOfWeek + 6) % 7;
-        var gridStart = firstOfMonth.AddDays(-offsetFromMonday);
         var today = DateTime.Today;
 
         for (int i = 0; i < 42; i++)
         {
             var date = gridStart.AddDays(i);
-            var key = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            counts.TryGetValue(key, out var c);
+            counts.TryGetValue(date.Date, out var c);
 
             Days.Add(new CalendarDayItem
             {
@@ -113,13 +149,54 @@ public partial class CalendarAgendaViewModel : ObservableObject
         }
     }
 
-    public async Task RefreshSelectedDayAsync()
+    public Task RefreshSelectedDayAsync()
     {
-        var notes = await _noteRepo.GetNotesForDateAsync(SelectedDate);
+        Task task;
+        lock (_refreshGate)
+        {
+            int myVersion = ++_dayRefreshVersion;
+            task = RefreshSelectedDayCoreAsync(myVersion);
+            _latestDayRefreshTask = task;
+        }
+        return task;
+    }
+
+    private async Task RefreshSelectedDayCoreAsync(int myVersion)
+    {
+        var selected = SelectedDate;
+        var notes = await _noteRepo.GetNotesForDateAsync(selected);
+        Task? newerAfterNotes = null;
+        lock (_refreshGate)
+        {
+            if (myVersion != _dayRefreshVersion)
+            {
+                newerAfterNotes = _latestDayRefreshTask;
+            }
+        }
+        if (newerAfterNotes is not null)
+        {
+            await newerAfterNotes;
+            return;
+        }
+
+        var reminders = await _reminderRepo.GetByDateAsync(selected);
+        Task? newerAfterReminders = null;
+        lock (_refreshGate)
+        {
+            if (myVersion != _dayRefreshVersion)
+            {
+                newerAfterReminders = _latestDayRefreshTask;
+            }
+        }
+        if (newerAfterReminders is not null)
+        {
+            await newerAfterReminders;
+            return;
+        }
+
         SelectedDayNotes.Clear();
         foreach (var n in notes) SelectedDayNotes.Add(n);
 
-        var reminders = await _reminderRepo.GetByDateAsync(SelectedDate);
         SelectedDayReminders.Clear();
         foreach (var r in reminders) SelectedDayReminders.Add(r);
 

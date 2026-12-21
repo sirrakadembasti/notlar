@@ -18,6 +18,7 @@ public partial class NoteListView : UserControl
 
     private NoteWorkspaceViewModel? _vm;
     private double? _userSplitListWidth;
+    private bool _eventsSubscribed;
 
     public int CardGridColumns
     {
@@ -32,8 +33,52 @@ public partial class NoteListView : UserControl
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
-        SizeChanged += (_, _) => ApplyPaneLayout();
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+        SubscribeLayoutEvents();
+    }
+
+    private void SubscribeLayoutEvents()
+    {
+        if (_eventsSubscribed) return;
+        SizeChanged += OnSizeChanged;
         WorkspaceSplitter.DragCompleted += WorkspaceSplitter_OnDragCompleted;
+        _eventsSubscribed = true;
+    }
+
+    private void UnsubscribeLayoutEvents()
+    {
+        if (!_eventsSubscribed) return;
+        SizeChanged -= OnSizeChanged;
+        WorkspaceSplitter.DragCompleted -= WorkspaceSplitter_OnDragCompleted;
+        _eventsSubscribed = false;
+    }
+
+    private void OnSizeChanged(object sender, SizeChangedEventArgs e) => ApplyPaneLayout();
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        SubscribeLayoutEvents();
+        if (_vm is null && DataContext is NoteWorkspaceViewModel vm)
+        {
+            _vm = vm;
+            _vm.PropertyChanged += OnVmPropertyChanged;
+        }
+        else if (_vm is not null)
+        {
+            _vm.PropertyChanged -= OnVmPropertyChanged;
+            _vm.PropertyChanged += OnVmPropertyChanged;
+        }
+        ApplyPaneLayout();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        UnsubscribeLayoutEvents();
+        if (_vm is not null)
+        {
+            _vm.PropertyChanged -= OnVmPropertyChanged;
+        }
     }
 
     public void SetSavedSplitListWidth(double? width)

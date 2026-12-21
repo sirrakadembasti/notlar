@@ -1,7 +1,8 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Text.RegularExpressions;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -16,12 +17,22 @@ namespace Notum.App.Views;
 
 public partial class NoteEditorView : UserControl
 {
+    private static readonly CompareInfo TurkishCompareInfo = CultureInfo.GetCultureInfo("tr-TR").CompareInfo;
     private NoteEditorViewModel? _vm;
 
     public NoteEditorView()
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
+        EditorTextBox.TextChanged += EditorTextBox_OnTextChanged;
+    }
+
+    private void EditorTextBox_OnTextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_vm?.IsFindReplaceOpen == true)
+        {
+            UpdateFindMatchCount();
+        }
     }
 
     private void ClearPlaceholderIfPresent()
@@ -310,8 +321,58 @@ public partial class NoteEditorView : UserControl
             return;
         }
 
-        int count = Regex.Matches(text, Regex.Escape(query), RegexOptions.IgnoreCase).Count;
+        int count = CountTurkishMatches(text, query);
         _vm.FindMatchStatus = count == 0 ? "0 eşleşme" : $"{count} eşleşme";
+    }
+
+    internal static int CountTurkishMatches(string text, string query)
+    {
+        if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(query)) return 0;
+        int count = 0;
+        int idx = 0;
+        while (idx <= text.Length)
+        {
+            int found = TurkishCompareInfo.IndexOf(text, query, idx, CompareOptions.IgnoreCase);
+            if (found < 0) break;
+            count++;
+            idx = found + Math.Max(1, query.Length);
+        }
+        return count;
+    }
+
+    internal static string ReplaceAllTurkish(string text, string query, string replacement)
+    {
+        if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(query)) return text;
+        var sb = new StringBuilder(text.Length);
+        int idx = 0;
+        while (idx <= text.Length)
+        {
+            int found = TurkishCompareInfo.IndexOf(text, query, idx, CompareOptions.IgnoreCase);
+            if (found < 0)
+            {
+                sb.Append(text, idx, text.Length - idx);
+                break;
+            }
+            sb.Append(text, idx, found - idx);
+            sb.Append(replacement);
+            idx = found + Math.Max(1, query.Length);
+        }
+        return sb.ToString();
+    }
+
+    internal static int FindTurkishIndex(string text, string query, int startIndex, bool forward)
+    {
+        if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(query)) return -1;
+        if (forward)
+        {
+            int clamped = Math.Clamp(startIndex, 0, text.Length);
+            int found = TurkishCompareInfo.IndexOf(text, query, clamped, CompareOptions.IgnoreCase);
+            return found >= 0 ? found : TurkishCompareInfo.IndexOf(text, query, 0, CompareOptions.IgnoreCase);
+        }
+
+        int backStart = Math.Clamp(startIndex, 0, text.Length - 1);
+        int backFound = TurkishCompareInfo.LastIndexOf(text, query, backStart, CompareOptions.IgnoreCase);
+        return backFound >= 0 ? backFound : TurkishCompareInfo.LastIndexOf(text, query, text.Length - 1, CompareOptions.IgnoreCase);
     }
 
     private void OnFindNextRequested(object? sender, bool forward)
@@ -327,14 +388,12 @@ public partial class NoteEditorView : UserControl
             int start = EditorTextBox.SelectionLength > 0
                 ? Math.Min(text.Length, EditorTextBox.SelectionStart + EditorTextBox.SelectionLength)
                 : Math.Clamp(EditorTextBox.CaretIndex, 0, text.Length);
-            foundIdx = text.IndexOf(query, start, StringComparison.OrdinalIgnoreCase);
-            if (foundIdx < 0) foundIdx = text.IndexOf(query, 0, StringComparison.OrdinalIgnoreCase);
+            foundIdx = FindTurkishIndex(text, query, start, forward: true);
         }
         else
         {
             int start = Math.Max(0, EditorTextBox.SelectionStart - 1);
-            foundIdx = text.Length > 0 ? text.LastIndexOf(query, start, StringComparison.OrdinalIgnoreCase) : -1;
-            if (foundIdx < 0) foundIdx = text.LastIndexOf(query, text.Length - 1, StringComparison.OrdinalIgnoreCase);
+            foundIdx = FindTurkishIndex(text, query, start, forward: false);
         }
 
         if (foundIdx >= 0)
@@ -354,7 +413,7 @@ public partial class NoteEditorView : UserControl
 
         if (replaceAll)
         {
-            var updated = Regex.Replace(text, Regex.Escape(query), replacement.Replace("$", "$$"), RegexOptions.IgnoreCase);
+            var updated = ReplaceAllTurkish(text, query, replacement);
             if (!string.Equals(updated, text, StringComparison.Ordinal))
             {
                 EditorTextBox.BeginChange();
@@ -371,7 +430,7 @@ public partial class NoteEditorView : UserControl
         }
         else
         {
-            if (string.Equals(EditorTextBox.SelectedText, query, StringComparison.OrdinalIgnoreCase))
+            if (TurkishCompareInfo.Compare(EditorTextBox.SelectedText, query, CompareOptions.IgnoreCase) == 0)
             {
                 EditorTextBox.BeginChange();
                 try

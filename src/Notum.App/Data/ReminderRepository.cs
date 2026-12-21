@@ -173,6 +173,7 @@ public class ReminderRepository : IReminderRepository
     public async Task ToggleCompleteAsync(long id)
     {
         await using var conn = _factory.CreateConnection();
+        await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync();
 
         long noteId = 0;
         string title = string.Empty;
@@ -182,11 +183,13 @@ public class ReminderRepository : IReminderRepository
 
         await using (var getCmd = conn.CreateCommand())
         {
+            getCmd.Transaction = tx;
             getCmd.CommandText = "SELECT NoteId, Title, RemindAt, IsCompleted, Recurrence FROM Reminders WHERE Id = $id;";
             getCmd.Parameters.AddWithValue("$id", id);
             await using var reader = await getCmd.ExecuteReaderAsync();
             if (!await reader.ReadAsync())
             {
+                await tx.RollbackAsync();
                 return;
             }
             noteId = reader.GetInt64(0);
@@ -198,6 +201,7 @@ public class ReminderRepository : IReminderRepository
 
         await using (var cmd = conn.CreateCommand())
         {
+            cmd.Transaction = tx;
             cmd.CommandText = "UPDATE Reminders SET IsCompleted = $completed WHERE Id = $id;";
             cmd.Parameters.AddWithValue("$completed", wasCompleted ? 0 : 1);
             cmd.Parameters.AddWithValue("$id", id);
@@ -206,19 +210,42 @@ public class ReminderRepository : IReminderRepository
 
         if (!wasCompleted && !string.Equals(recurrence, "None", StringComparison.OrdinalIgnoreCase))
         {
-            var nextRemindAt = ComputeNextOccurrence(remindAt, recurrence);
-            await using var insertCmd = conn.CreateCommand();
-            insertCmd.CommandText = """
-                INSERT INTO Reminders (NoteId, Title, RemindAt, IsCompleted, Recurrence, CreatedAt)
-                VALUES ($noteId, $title, $remindAt, 0, $recurrence, $created);
-                """;
-            insertCmd.Parameters.AddWithValue("$noteId", noteId);
-            insertCmd.Parameters.AddWithValue("$title", title);
-            insertCmd.Parameters.AddWithValue("$remindAt", SqliteTime.ToUtcIso(nextRemindAt));
-            insertCmd.Parameters.AddWithValue("$recurrence", recurrence);
-            insertCmd.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(DateTime.UtcNow));
-            await insertCmd.ExecuteNonQueryAsync();
+            var nextRemindAt = ComputeNextFutureOccurrence(remindAt, recurrence, DateTime.Now);
+            var nextUtc = SqliteTime.ToUtcIso(nextRemindAt);
+
+            bool duplicateExists;
+            await using (var dupCmd = conn.CreateCommand())
+            {
+                dupCmd.Transaction = tx;
+                dupCmd.CommandText = """
+                    SELECT 1 FROM Reminders
+                    WHERE NoteId = $noteId AND Title = $title AND RemindAt = $remindAt AND IsCompleted = 0
+                    LIMIT 1;
+                    """;
+                dupCmd.Parameters.AddWithValue("$noteId", noteId);
+                dupCmd.Parameters.AddWithValue("$title", title);
+                dupCmd.Parameters.AddWithValue("$remindAt", nextUtc);
+                duplicateExists = await dupCmd.ExecuteScalarAsync() is not null;
+            }
+
+            if (!duplicateExists)
+            {
+                await using var insertCmd = conn.CreateCommand();
+                insertCmd.Transaction = tx;
+                insertCmd.CommandText = """
+                    INSERT INTO Reminders (NoteId, Title, RemindAt, IsCompleted, Recurrence, CreatedAt)
+                    VALUES ($noteId, $title, $remindAt, 0, $recurrence, $created);
+                    """;
+                insertCmd.Parameters.AddWithValue("$noteId", noteId);
+                insertCmd.Parameters.AddWithValue("$title", title);
+                insertCmd.Parameters.AddWithValue("$remindAt", nextUtc);
+                insertCmd.Parameters.AddWithValue("$recurrence", recurrence);
+                insertCmd.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(DateTime.UtcNow));
+                await insertCmd.ExecuteNonQueryAsync();
+            }
         }
+
+        await tx.CommitAsync();
     }
 
     public async Task SnoozeAsync(long id, TimeSpan duration)
@@ -238,11 +265,23 @@ public class ReminderRepository : IReminderRepository
         await cmd.ExecuteNonQueryAsync();
     }
 
+    internal static DateTime ComputeNextFutureOccurrence(DateTime current, string recurrence, DateTime now)
+    {
+        var next = ComputeNextOccurrence(current, recurrence);
+        int guard = 0;
+        while (next <= now && guard++ < 5000)
+        {
+            next = ComputeNextOccurrence(next, recurrence);
+        }
+        return next;
+    }
+
     private static DateTime ComputeNextOccurrence(DateTime current, string recurrence) => recurrence switch
     {
         "Daily" => current.AddDays(1),
         "Weekly" => current.AddDays(7),
         "Monthly" => current.AddMonths(1),
+        "Yearly" => current.AddYears(1),
         _ => current.AddDays(1)
     };
 
@@ -251,6 +290,7 @@ public class ReminderRepository : IReminderRepository
         "Daily" => "Daily",
         "Weekly" => "Weekly",
         "Monthly" => "Monthly",
+        "Yearly" => "Yearly",
         _ => "None"
     };
 
