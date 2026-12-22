@@ -558,22 +558,30 @@ public class MainViewModelTests : IDisposable
         await _vm.InitializeAsync();
         Assert.True(_vm.Workspace.Notes.Count >= 4);
 
+        const string newTitle = "Yerinde Güncellenen Başlık";
+        var targetNote = _vm.Workspace.Notes[1];
+
+        // The list refresh after a save runs in the background, so wait for its change event instead of enumerating the live list.
+        var updated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         int resetEvents = 0;
         _vm.Workspace.Notes.CollectionChanged += (_, args) =>
         {
+            if (args.NewItems?.OfType<Note>().Any(n => n.Id == targetNote.Id && n.Title == newTitle) == true)
+            {
+                updated.TrySetResult();
+            }
             if (args.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset)
             {
                 resetEvents++;
             }
         };
 
-        var targetNote = _vm.Workspace.Notes[1];
-        _vm.Workspace.OpenNoteCommand.Execute(targetNote);
-        _vm.Workspace.Editor.Title = "Yerinde Güncellenen Başlık";
+        await _vm.OpenNoteByIdAsync(targetNote.Id);
+        _vm.Workspace.Editor.Title = newTitle;
         await _vm.SaveActiveNoteAsync();
 
+        await updated.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(0, resetEvents);
-        Assert.Contains(_vm.Workspace.Notes, n => n.Id == targetNote.Id && n.Title == "Yerinde Güncellenen Başlık");
     }
 
     [Fact]
