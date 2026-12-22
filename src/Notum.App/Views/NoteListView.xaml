@@ -374,8 +374,9 @@
                         BorderThickness="1"
                         CornerRadius="6"
                         Padding="8,3"
-                        VerticalAlignment="Center">
-                    <TextBlock Text="Ctrl + N" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        VerticalAlignment="Center"
+                        Visibility="{Binding Editor.Shortcuts.Labels[new-note], Converter={StaticResource NullOrEmptyToVisibilityConverter}}">
+                    <TextBlock Text="{Binding Editor.Shortcuts.Labels[new-note]}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 </Border>
             </Grid>
         </Border>

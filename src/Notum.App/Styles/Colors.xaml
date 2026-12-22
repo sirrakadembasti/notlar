@@ -19,6 +19,7 @@
     <SolidColorBrush x:Key="BgSurfaceHoverBrush" Color="#EB1E2B44"/>
     <SolidColorBrush x:Key="BgInputBrush" Color="#BF101727"/>
     <SolidColorBrush x:Key="BgPopupBrush" Color="#F5101727"/>
+    <SolidColorBrush x:Key="BgDialogBrush" Color="#F70D1424"/>
     <SolidColorBrush x:Key="BackdropOverlayBrush" Color="#99050811"/>
 
     <!-- Interactive Glass Overlays & Scrollbar -->

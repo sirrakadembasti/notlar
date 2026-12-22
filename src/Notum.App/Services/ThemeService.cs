@@ -59,6 +59,7 @@ public static class ThemeService
         SetSolidBrush(res, "BgSurfaceHoverBrush", WithAlpha(bgHover, isLight ? (byte)0xFA : (byte)0xF2));
         SetSolidBrush(res, "BgInputBrush", WithAlpha(bgSurface, isLight ? (byte)0xFC : (byte)0xCE));
         SetSolidBrush(res, "BgPopupBrush", WithAlpha(bgElevated, 0xF7));
+        SetSolidBrush(res, "BgDialogBrush", WithAlpha(bgPanel, 0xF7));
         SetSolidBrush(res, "BackdropOverlayBrush", isLight ? Color.FromArgb(0x78, 0x0F, 0x17, 0x2A) : Color.FromArgb(0x9E, 0x05, 0x08, 0x11));
 
         // Subtle overlays, borders, dividers & scrollbars adapt to light vs dark surfaces

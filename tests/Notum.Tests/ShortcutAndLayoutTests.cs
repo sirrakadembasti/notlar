@@ -1,0 +1,311 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using Microsoft.Data.Sqlite;
+using Notum.App;
+using Notum.App.Data;
+using Notum.App.Models;
+using Notum.App.Services;
+using Notum.App.ViewModels;
+using Notum.App.Views;
+using Notum.App.Views.Dialogs;
+using Xunit;
+
+namespace Notum.Tests;
+
+public sealed class ShortcutMapTests
+{
+    private static ShortcutGesture Gesture(string text)
+    {
+        Assert.True(ShortcutGesture.TryParse(text, out var gesture), text);
+        return gesture;
+    }
+
+    [Fact]
+    public void Defaults_AreValidUniqueAndFindable()
+    {
+        var map = new ShortcutMap();
+        var withDefault = ShortcutMap.Definitions.Where(d => d.DefaultGesture.Length > 0).ToList();
+
+        Assert.Equal(15, withDefault.Count);
+        Assert.Equal(ShortcutMap.Definitions.Count, ShortcutMap.Definitions.Select(d => d.Id).Distinct().Count());
+        Assert.All(withDefault, d => Assert.Equal(d.Id, map.Find(Gesture(d.DefaultGesture), d.Scope)));
+        Assert.Equal("Ctrl + 1", map.Labels["nav-all"]);
+        Assert.Equal("Kod Bloğu (Ctrl + Shift + K)", map.Tooltips["code"]);
+        Assert.Equal("Ayarlar", map.Tooltips["open-settings"]);
+        Assert.Equal("{}", map.Serialize());
+    }
+
+    [Fact]
+    public void Assign_RejectsGestureOfAnotherAction_AndChangesNothing()
+    {
+        var map = new ShortcutMap();
+
+        var error = map.TryAssign("open-settings", Gesture("Ctrl+B"));
+
+        Assert.Contains("Kalın", error);
+        Assert.Equal(string.Empty, map.GetLabel("open-settings"));
+        Assert.Equal("bold", map.Find(Gesture("Ctrl+B"), ShortcutScope.Editor));
+    }
+
+    [Theory]
+    [InlineData("A")]
+    [InlineData("Shift+A")]
+    [InlineData("Ctrl+C")]
+    [InlineData("Ctrl+V")]
+    [InlineData("Ctrl+Alt+Q")] // AltGr+Q types @ on the Turkish layout
+    [InlineData("Alt+F4")]
+    [InlineData("Ctrl+Left")]
+    [InlineData("Ctrl+Return")]
+    public void Assign_RejectsGesturesNeededForTypingOrWindows(string gesture) =>
+        Assert.NotNull(new ShortcutMap().TryAssign("open-settings", Gesture(gesture)));
+
+    [Fact]
+    public void ChangesRoundTrip_AndReservedDefaultStaysTaken()
+    {
+        var map = new ShortcutMap();
+        Assert.Null(map.TryAssign("new-note", Gesture("F7")));
+        map.Clear("italic");
+        Assert.Null(map.TryAssign("open-settings", Gesture("Ctrl+N")));
+
+        var loaded = new ShortcutMap();
+        loaded.Load(map.Serialize());
+
+        Assert.Equal("new-note", loaded.Find(Gesture("F7"), ShortcutScope.App));
+        Assert.Equal("open-settings", loaded.Find(Gesture("Ctrl+N"), ShortcutScope.App));
+        Assert.Equal(string.Empty, loaded.GetLabel("italic"));
+        Assert.Contains("Ayarlar", loaded.TryReset("new-note")); // its default now belongs to "open-settings"
+    }
+
+    [Theory]
+    [InlineData("bozuk")]
+    [InlineData("[1,2]")]
+    [InlineData("{\"new-note\":\"Ctrl+C\",\"yok\":\"F5\",\"bold\":null}")]
+    public void InvalidStoredData_NeverBreaksLoading(string json)
+    {
+        var map = new ShortcutMap();
+        map.Load(json);
+        Assert.Equal("Ctrl + K", map.GetLabel("command-palette"));
+        Assert.Equal("Ctrl + B", map.GetLabel("bold"));
+    }
+}
+
+[Collection("WpfUi")]
+public sealed class ShortcutAndLayoutTests : IDisposable
+{
+    private readonly string _tempDir;
+    private readonly SqliteConnectionFactory _factory;
+    private readonly SettingsRepository _settingsRepo;
+    private readonly AutoSaveService _autoSave = new(10_000);
+
+    public ShortcutAndLayoutTests()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), $"NotumLayout_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_tempDir);
+        _factory = new SqliteConnectionFactory(Path.Combine(_tempDir, "notum.db"));
+        new DatabaseInitializer(_factory).Initialize(seedIfEmpty: true);
+        _settingsRepo = new SettingsRepository(_factory);
+    }
+
+    public void Dispose()
+    {
+        _autoSave.Dispose();
+        SqliteConnection.ClearAllPools();
+        try { Directory.Delete(_tempDir, recursive: true); } catch { }
+    }
+
+    private MainViewModel CreateMainViewModel()
+    {
+        var tags = new TagRepository(_factory);
+        var notes = new NoteRepository(_factory, tags);
+        var notebooks = new NotebookRepository(_factory);
+        var reminders = new ReminderRepository(_factory);
+        var attachments = new AttachmentRepository(_factory);
+        return new MainViewModel(
+            notes, notebooks, tags, reminders, attachments, _settingsRepo, new ThemeRepository(_factory), _autoSave,
+            new AttachmentService(_factory, attachments), new ExportService(notes, notebooks, tags, reminders, _settingsRepo));
+    }
+
+    private SettingsViewModel CreateSettingsViewModel(MainViewModel vm) => new(
+        _settingsRepo, vm.ThemeRepository, vm.NotebookRepository, vm.TagRepository, _factory.DatabasePath, vm.LoadSettingsAsync);
+
+    private MainWindow ShowOffScreen(MainViewModel vm)
+    {
+        var window = new MainWindow(vm, _settingsRepo, _factory.DatabasePath)
+        {
+            Left = -20000, Top = -20000, ShowInTaskbar = false, ShowActivated = false,
+            WindowStartupLocation = WindowStartupLocation.Manual
+        };
+        window.Show();
+        return window;
+    }
+
+    private static KeyEventArgs PreviewKey(Visual target, Key key) =>
+        new(Keyboard.PrimaryDevice, (HwndSource)PresentationSource.FromVisual(target)!, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+
+    private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match) yield return match;
+            foreach (var nested in Descendants<T>(child)) yield return nested;
+        }
+    }
+
+    [Fact]
+    public Task RecordingInSettings_ChangesTheKeyTheMainWindowReactsTo() => WpfTestHost.RunAsync(async () =>
+    {
+        using var bindingGate = new WpfUiVerificationTests.BindingErrorCapture();
+        using var vm = CreateMainViewModel();
+        await vm.InitializeAsync();
+        var window = ShowOffScreen(vm);
+        var settings = CreateSettingsViewModel(vm);
+        var dialog = new SettingsDialog(settings)
+        {
+            Left = -20000, Top = -20000, ShowInTaskbar = false, ShowActivated = false,
+            WindowStartupLocation = WindowStartupLocation.Manual
+        };
+        try
+        {
+            await settings.InitializeAsync();
+            settings.SelectedTabIndex = 6;
+            dialog.Show();
+            dialog.UpdateLayout();
+            var item = settings.ShortcutGroups.SelectMany(g => g.Items).Single(i => i.Id == "nav-favorites");
+
+            settings.RecordShortcutCommand.Execute(item);
+            var escape = PreviewKey(dialog, Key.Escape);
+            dialog.RaiseEvent(escape);
+            Assert.True(escape.Handled); // Esc cancels recording instead of closing the dialog
+            Assert.False(item.IsRecording);
+
+            settings.RecordShortcutCommand.Execute(item);
+            dialog.RaiseEvent(PreviewKey(dialog, Key.F7));
+            for (int i = 0; i < 40 && vm.Shortcuts.GetLabel("nav-favorites") != "F7"; i++) await Task.Delay(25);
+
+            Assert.Equal("F7", item.GestureText);
+            Assert.True(item.IsModified);
+            Assert.Equal("F7", vm.Shortcuts.Labels["nav-favorites"]);
+
+            var pressed = PreviewKey(window, Key.F7);
+            window.RaiseEvent(pressed);
+            Assert.True(pressed.Handled);
+            Assert.Equal(NavigationFilter.Favorites, vm.Sidebar.ActiveFilter);
+
+            await settings.ResetShortcutCommand.ExecuteAsync(item);
+            Assert.Equal("Ctrl + 3", vm.Shortcuts.Labels["nav-favorites"]);
+            Assert.False(item.IsModified);
+            Assert.Empty(bindingGate.Errors);
+        }
+        finally
+        {
+            dialog.Close();
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public Task AppShortcuts_ActOnOpenNote_ButNotWhenDashboardIsCovered() => WpfTestHost.RunAsync(async () =>
+    {
+        using var vm = CreateMainViewModel();
+        await vm.InitializeAsync();
+        var note = vm.Workspace.Notes.First(n => !n.IsLocked);
+        await vm.OpenNoteByIdAsync(note.Id);
+        bool pinned = vm.Workspace.Editor.IsPinned;
+
+        await vm.ExecuteShortcutAsync("note-pin");
+        Assert.Equal(!pinned, vm.Workspace.Editor.IsPinned);
+
+        await vm.ExecuteShortcutAsync("nav-calendar");
+        for (int i = 0; i < 40 && !vm.IsCalendarViewOpen; i++) await Task.Delay(25);
+        await vm.ExecuteShortcutAsync("note-pin"); // the note is hidden behind the calendar
+        Assert.Equal(!pinned, vm.Workspace.Editor.IsPinned);
+    });
+
+    [Fact]
+    public async Task JsonBackup_CarriesShortcuts_AndSanitizesInvalidOnes()
+    {
+        var export = new ExportService(
+            new NoteRepository(_factory), new NotebookRepository(_factory), new TagRepository(_factory), new ReminderRepository(_factory), _settingsRepo);
+        var path = Path.Combine(_tempDir, "yedek.json");
+        await _settingsRepo.SetAsync(ShortcutMap.SettingKey, "{\"new-note\":\"F7\",\"bold\":\"Ctrl+C\"}");
+        await export.ExportJsonAsync(path);
+        await _settingsRepo.SetAsync(ShortcutMap.SettingKey, "{}");
+
+        await export.ImportJsonBackupAsync(path);
+
+        var map = new ShortcutMap();
+        map.Load(await _settingsRepo.GetAsync(ShortcutMap.SettingKey));
+        Assert.Equal("F7", map.GetLabel("new-note"));
+        Assert.NotEqual("Ctrl + C", map.GetLabel("bold"));
+    }
+
+    [Fact]
+    public Task EditorAtMinimumWindowSize_KeepsToolbarInOneRow_AndRoomForText() => WpfTestHost.RunAsync(async () =>
+    {
+        using var vm = CreateMainViewModel();
+        await vm.InitializeAsync();
+        var window = ShowOffScreen(vm);
+        try
+        {
+            var notes = new NoteRepository(_factory);
+            var tags = new TagRepository(_factory);
+            var note = await notes.CreateAsync(
+                "Oldukça uzun bir not başlığı: üç aylık ürün planlama toplantısı ve sonraki adımlar listesi",
+                "Metin\n- [ ] bir\n- [ ] iki\n- [ ] üç\n[[Bağlantı]]");
+            foreach (var tag in new[] { "toplantı", "ürün-planlama", "önemli", "2026-hedefleri", "çok-uzun-etiket-adı-denemesi" })
+            {
+                await tags.AddTagToNoteAsync(note.Id, tag);
+            }
+            await vm.OpenNoteByIdAsync(note.Id);
+            await Task.Delay(80);
+            window.UpdateWindowSizeConstraints();
+            window.Width = window.MinWidth;
+            window.Height = window.MinHeight;
+            vm.Workspace.Editor.OpenFind(showReplace: true);
+            window.UpdateLayout();
+
+            var editor = Descendants<NoteEditorView>(window).Single();
+            var textBox = (TextBox)editor.FindName("EditorTextBox");
+            Assert.True(textBox.ActualHeight >= 90, $"Metin alanı {textBox.ActualHeight:F0} px kaldı.");
+
+            var toolbar = Descendants<Button>(editor)
+                .Where(b => b.IsVisible && (Equals(b.Command, vm.Workspace.Editor.InsertSnippetCommand)
+                                            || Equals(b.Command, vm.Workspace.Editor.DuplicateNoteCommand)
+                                            || Equals(b.Command, vm.Workspace.Editor.ToggleLockCommand)))
+                .Select(b => b.TranslatePoint(new Point(0, b.ActualHeight / 2), editor).Y)
+                .ToList();
+            Assert.Equal(10, toolbar.Count);
+            Assert.True(toolbar.Max() - toolbar.Min() < 3, "Araç çubuğu ikinci satıra taştı.");
+
+            var findButton = Descendants<Button>(editor).Single(b => Equals(b.Command, vm.Workspace.Editor.OpenFindCommand));
+            Assert.True(findButton.IsEnabled);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public Task SettingsBackground_IsNearlyOpaque_InEveryTheme() => WpfTestHost.RunAsync(async () =>
+    {
+        var themes = await new ThemeRepository(_factory).GetAllAsync();
+        try
+        {
+            foreach (var theme in themes)
+            {
+                ThemeService.ApplyTheme(theme);
+                Assert.Equal(0xF7, ((SolidColorBrush)Application.Current.Resources["BgDialogBrush"]).Color.A);
+            }
+        }
+        finally
+        {
+            ThemeService.ApplyTheme(themes[0]);
+        }
+    });
+}

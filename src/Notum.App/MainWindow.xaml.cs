@@ -402,7 +402,7 @@ public partial class MainWindow : Window
 
         double requiredHeight = Math.Ceiling(52 + 2 + LeftSidebar.CalculateMinimumNoScrollHeight());
         double maxAllowedMinHeight = Math.Min(Math.Max(560, workH - 16), Math.Max(740, Math.Floor(workH * 0.80)));
-        double targetMinHeight = Math.Min(Math.Max(650, requiredHeight), maxAllowedMinHeight);
+        double targetMinHeight = Math.Min(Math.Max(700, requiredHeight), maxAllowedMinHeight);
 
         if (Math.Abs(MinHeight - targetMinHeight) > 0.5)
         {
@@ -452,6 +452,16 @@ public partial class MainWindow : Window
                 // Ignore transient drag state failures when mouse button was already released.
             }
         }
+    }
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        base.OnPreviewKeyDown(e);
+        if (e.Handled || _viewModel.IsDashboardLocked) return;
+        if (_viewModel.Shortcuts.Find(ShortcutGesture.FromKeyEvent(e), ShortcutScope.App) is not { } shortcutId) return;
+
+        e.Handled = true;
+        if (!e.IsRepeat) _viewModel.ExecuteShortcut(shortcutId);
     }
 
     private void Minimize_OnClick(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;

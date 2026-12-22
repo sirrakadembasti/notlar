@@ -10,8 +10,8 @@
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="12,7"/>
-            <Setter Property="Margin" Value="0,1"/>
+            <Setter Property="Padding" Value="12,3"/>
+            <Setter Property="Margin" Value="0,0.5"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="Tag" Value="False"/>
@@ -258,7 +258,7 @@
                                         Drop="NotebookButton_OnDrop"
                                         Cursor="Hand"
                                         HorizontalContentAlignment="Stretch"
-                                        Margin="0,1">
+                                        Margin="0,0.5">
                                     <Button.ContextMenu>
                                         <ContextMenu Background="{DynamicResource BgPopupBrush}"
                                                      BorderBrush="{DynamicResource BorderHoverBrush}"
@@ -278,7 +278,7 @@
                                     </Button.Tag>
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
-                                            <Border x:Name="NbBd" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="9" Padding="10,6">
+                                            <Border x:Name="NbBd" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="9" Padding="10,2.5">
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="Auto"/>
@@ -362,7 +362,9 @@
                                                     CornerRadius="7"
                                                     Padding="7,3">
                                                 <TextBlock Text="{Binding DisplayName}"
-                                                           FontSize="11">
+                                                           FontSize="11"
+                                                           MaxWidth="200"
+                                                           TextTrimming="CharacterEllipsis">
                                                     <TextBlock.Foreground>
                                                         <MultiBinding Converter="{StaticResource HexToReadableBrushConverter}">
                                                             <Binding Path="ColorHex"/>

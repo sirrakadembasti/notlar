@@ -71,7 +71,7 @@
     </Window.Resources>
 
     <Border x:Name="SettingsRootBorder"
-            Background="{DynamicResource BgPanelBrush}"
+            Background="{DynamicResource BgDialogBrush}"
             BorderBrush="{DynamicResource BorderHoverBrush}"
             BorderThickness="1"
             CornerRadius="16"
@@ -90,7 +90,7 @@
                     <TextBlock Text="Gelişmiş Ayarlar &amp; Yönetim Merkezi"
                                FontSize="18" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimaryBrush}"/>
-                    <TextBlock Text="Editör, tema, klasör, etiket, yedekleme/dışa aktarma ve güvenlik ayarlarını buradan yönetin."
+                    <TextBlock Text="Editör, tema, klasör, etiket, yedekleme/dışa aktarma, güvenlik ve kısayol ayarlarını buradan yönetin."
                                FontSize="12"
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                Margin="0,2,0,0"/>
@@ -104,7 +104,7 @@
                 </Button>
             </Grid>
 
-            <!-- 6 Functional Tabs -->
+            <!-- 7 Functional Tabs -->
             <TabControl Grid.Row="1"
                         SelectedIndex="{Binding SelectedTabIndex}"
                         Background="Transparent"
@@ -258,6 +258,7 @@
                                          ItemsSource="{Binding Themes}"
                                          SelectedItem="{Binding SelectedTheme}"
                                          Background="Transparent" BorderThickness="0"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                          ItemContainerStyle="{StaticResource DarkListBoxItemStyle}">
                                     <ListBox.ItemTemplate>
                                         <DataTemplate>
@@ -471,6 +472,7 @@
                                          ItemsSource="{Binding Folders}"
                                          SelectedItem="{Binding SelectedFolder}"
                                          Background="Transparent" BorderThickness="0"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                          ItemContainerStyle="{StaticResource DarkListBoxItemStyle}">
                                     <ListBox.ItemTemplate>
                                         <DataTemplate>
@@ -481,8 +483,8 @@
                                                     <ColumnDefinition Width="Auto"/>
                                                 </Grid.ColumnDefinitions>
                                                 <Ellipse Width="9" Height="9" Fill="{Binding ColorHex, Converter={StaticResource HexToBrushConverter}}" Margin="0,0,10,0"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                <TextBlock Grid.Column="2" Text="{Binding NoteCount, StringFormat='{}{0} not'}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding NoteCount, StringFormat='{}{0} not'}" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"/>
                                             </Grid>
                                         </DataTemplate>
                                     </ListBox.ItemTemplate>
@@ -574,6 +576,7 @@
                                          ItemsSource="{Binding Tags}"
                                          SelectedItem="{Binding SelectedTag}"
                                          Background="Transparent" BorderThickness="0"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                          ItemContainerStyle="{StaticResource DarkListBoxItemStyle}">
                                     <ListBox.ItemTemplate>
                                         <DataTemplate>
@@ -582,7 +585,7 @@
                                                     <ColumnDefinition Width="*"/>
                                                     <ColumnDefinition Width="Auto"/>
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock Grid.Column="0" Text="{Binding DisplayName}" FontSize="13" FontWeight="SemiBold">
+                                                <TextBlock Grid.Column="0" Text="{Binding DisplayName}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding DisplayName}">
                                                     <TextBlock.Foreground>
                                                         <MultiBinding Converter="{StaticResource HexToReadableBrushConverter}">
                                                             <Binding Path="ColorHex"/>
@@ -590,7 +593,7 @@
                                                         </MultiBinding>
                                                     </TextBlock.Foreground>
                                                 </TextBlock>
-                                                <TextBlock Grid.Column="1" Text="{Binding UsageCount, StringFormat='{}{0} not'}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding UsageCount, StringFormat='{}{0} not'}" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"/>
                                             </Grid>
                                         </DataTemplate>
                                     </ListBox.ItemTemplate>
@@ -1201,6 +1204,107 @@
                         </StackPanel>
                     </ScrollViewer>
                 </TabItem>
+
+                <!-- Tab 7: Kısayollar -->
+                <TabItem Header="Kısayollar" Style="{StaticResource DarkTabItemStyle}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Değiştirmek için kısayola tıklayıp yeni tuşlara basın. Editör kısayolları yalnızca not metni odaktayken çalışır. Esc ile kopyala/yapıştır gibi standart kısayollar sabittir."
+                                       FontSize="12"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       TextWrapping="Wrap"
+                                       VerticalAlignment="Center"/>
+                            <Button Grid.Column="1"
+                                    Content="Tümünü Sıfırla"
+                                    Style="{StaticResource GlassPillButtonStyle}"
+                                    Command="{Binding ResetAllShortcutsCommand}"
+                                    VerticalAlignment="Center"
+                                    Padding="14,7"
+                                    Margin="16,0,0,0"/>
+                        </Grid>
+
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding ShortcutGroups}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{DynamicResource BgSurfaceBrush}"
+                                                BorderBrush="{DynamicResource BorderCardBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="12"
+                                                Padding="14,10"
+                                                Margin="0,0,0,10">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,6"/>
+                                                <ItemsControl ItemsSource="{Binding Items}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Grid Margin="0,2">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="170"/>
+                                                                    <ColumnDefinition Width="76"/>
+                                                                    <ColumnDefinition Width="90"/>
+                                                                </Grid.ColumnDefinitions>
+                                                                <TextBlock Text="{Binding Name}" FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                                                <Button Grid.Column="1"
+                                                                        Command="{Binding DataContext.RecordShortcutCommand, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
+                                                                        CommandParameter="{Binding}"
+                                                                        AutomationProperties.Name="{Binding Name, StringFormat='Kısayolu değiştir: {0}'}"
+                                                                        ToolTip="Değiştirmek için tıklayın"
+                                                                        Padding="8,4">
+                                                                    <Button.Style>
+                                                                        <Style TargetType="Button" BasedOn="{StaticResource GlassPillButtonStyle}">
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding HasGesture}" Value="False">
+                                                                                    <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+                                                                                </DataTrigger>
+                                                                                <DataTrigger Binding="{Binding IsRecording}" Value="True">
+                                                                                    <Setter Property="Background" Value="{DynamicResource AccentBlueBgBrush}"/>
+                                                                                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBlueBorderBrush}"/>
+                                                                                    <Setter Property="Foreground" Value="{DynamicResource AccentBlueLightBrush}"/>
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </Button.Style>
+                                                                    <TextBlock Text="{Binding GestureText}" FontSize="12"/>
+                                                                </Button>
+                                                                <Button Grid.Column="2"
+                                                                        Content="Kaldır"
+                                                                        Style="{StaticResource GlassIconButtonStyle}"
+                                                                        Command="{Binding DataContext.ClearShortcutCommand, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
+                                                                        CommandParameter="{Binding}"
+                                                                        AutomationProperties.Name="{Binding Name, StringFormat='Kısayolu kaldır: {0}'}"
+                                                                        Visibility="{Binding HasGesture, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                                        FontSize="11.5" Padding="8,4" Margin="6,0,0,0"/>
+                                                                <Button Grid.Column="3"
+                                                                        Content="Varsayılan"
+                                                                        Style="{StaticResource GlassIconButtonStyle}"
+                                                                        Command="{Binding DataContext.ResetShortcutCommand, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
+                                                                        CommandParameter="{Binding}"
+                                                                        AutomationProperties.Name="{Binding Name, StringFormat='Varsayılan kısayola dön: {0}'}"
+                                                                        Visibility="{Binding IsModified, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                                        FontSize="11.5" Padding="8,4" Margin="6,0,0,0"/>
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
+                </TabItem>
             </TabControl>
 
             <!-- Footer Status & Close -->
@@ -1208,7 +1312,9 @@
                 <TextBlock Text="{Binding StatusMessage}"
                            FontSize="12"
                            VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis">
+                           Margin="0,0,100,0"
+                           TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding StatusMessage}">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
                             <Setter Property="Foreground" Value="{DynamicResource AccentGreenLightBrush}"/>

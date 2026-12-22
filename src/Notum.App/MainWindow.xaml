@@ -22,15 +22,6 @@
     </WindowChrome.WindowChrome>
 
     <Window.InputBindings>
-        <KeyBinding Key="N" Modifiers="Control" Command="{Binding TriggerNewNoteShortcutCommand}"/>
-        <KeyBinding Key="K" Modifiers="Control" Command="{Binding ToggleCommandPaletteCommand}"/>
-        <KeyBinding Key="S" Modifiers="Control" Command="{Binding SaveActiveNoteCommand}"/>
-        <KeyBinding Key="D1" Modifiers="Control" Command="{Binding NavigateByShortcutCommand}" CommandParameter="1"/>
-        <KeyBinding Key="D2" Modifiers="Control" Command="{Binding NavigateByShortcutCommand}" CommandParameter="2"/>
-        <KeyBinding Key="D3" Modifiers="Control" Command="{Binding NavigateByShortcutCommand}" CommandParameter="3"/>
-        <KeyBinding Key="D4" Modifiers="Control" Command="{Binding NavigateByShortcutCommand}" CommandParameter="4"/>
-        <KeyBinding Key="D5" Modifiers="Control" Command="{Binding NavigateByShortcutCommand}" CommandParameter="5"/>
-        <KeyBinding Key="D6" Modifiers="Control" Command="{Binding NavigateByShortcutCommand}" CommandParameter="6"/>
         <KeyBinding Key="Escape" Command="{Binding HandleEscapeCommand}"/>
     </Window.InputBindings>
 
@@ -99,7 +90,7 @@
                             <Button x:Name="QuickLockButton"
                                     Style="{StaticResource GlassIconButtonStyle}"
                                     Command="{Binding LockDashboardCommand}"
-                                    ToolTip="Dashboard'ı Kilitle"
+                                    ToolTip="{Binding Shortcuts.Tooltips[lock-dashboard]}"
                                     AutomationProperties.Name="Dashboard'ı Kilitle"
                                     Visibility="{Binding CanShowQuickLockButton, Converter={StaticResource BoolToVisibilityConverter}}"
                                     Margin="0,0,4,0">
@@ -109,10 +100,10 @@
                                       Width="14" Height="14" Stretch="Uniform"/>
                             </Button>
 
-                            <!-- Search (Ctrl+K) -->
+                            <!-- Search -->
                             <Button Style="{StaticResource GlassIconButtonStyle}"
                                     Command="{Binding ToggleCommandPaletteCommand}"
-                                    ToolTip="Hızlı Arama (Ctrl + K)"
+                                    ToolTip="{Binding Shortcuts.Tooltips[command-palette]}"
                                     AutomationProperties.Name="Hızlı Arama"
                                     Visibility="{Binding IsDashboardLocked, Converter={StaticResource InverseBoolToVisibilityConverter}}"
                                     Margin="0,0,4,0">
@@ -128,7 +119,7 @@
                                 <Button x:Name="BellButton"
                                         Style="{StaticResource GlassIconButtonStyle}"
                                         Command="{Binding ToggleNotificationsCommand}"
-                                        ToolTip="Hatırlatıcı Bildirimleri"
+                                        ToolTip="{Binding Shortcuts.Tooltips[notifications]}"
                                         AutomationProperties.Name="Hatırlatıcı Bildirimleri">
                                     <Path Data="{StaticResource IconBell}"
                                           Stroke="{DynamicResource TextSecondaryBrush}"
@@ -475,7 +466,7 @@
                 </Border>
             </Popup>
 
-            <!-- Command Palette Overlay (Ctrl + K) -->
+            <!-- Command Palette Overlay -->
             <dialogs:CommandPaletteOverlay DataContext="{Binding CommandPalette}"
                                            Visibility="{Binding DataContext.IsCommandPaletteOpen, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibilityConverter}}"/>
         </Grid>

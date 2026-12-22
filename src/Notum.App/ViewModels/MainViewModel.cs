@@ -52,6 +52,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public NoteWorkspaceViewModel Workspace { get; }
     public CalendarAgendaViewModel CalendarAgenda { get; }
     public CommandPaletteViewModel CommandPalette { get; }
+    public ShortcutMap Shortcuts { get; } = new();
     public IExportService ExportService { get; }
     public IThemeRepository ThemeRepository => _themeRepo;
     public ISettingsRepository SettingsRepository => _settingsRepo;
@@ -137,10 +138,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         Sidebar = new SidebarViewModel();
         StatsHeader = new StatsHeaderViewModel();
-        var editor = new NoteEditorViewModel(noteRepo, tagRepo, attachmentRepo, reminderRepo, attachmentService, autoSaveService, _dispatcher);
+        var editor = new NoteEditorViewModel(noteRepo, tagRepo, attachmentRepo, reminderRepo, attachmentService, autoSaveService, _dispatcher) { Shortcuts = Shortcuts };
         Workspace = new NoteWorkspaceViewModel(editor);
         CalendarAgenda = new CalendarAgendaViewModel(noteRepo, reminderRepo);
-        CommandPalette = new CommandPaletteViewModel(noteRepo, _dispatcher);
+        CommandPalette = new CommandPaletteViewModel(noteRepo, _dispatcher) { Shortcuts = Shortcuts };
 
         WireEvents();
     }
@@ -317,7 +318,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             IsCommandPaletteOpen = false;
             await OpenNoteByIdAsync(note.Id);
         }, "CommandPalette.NoteChosen");
-        CommandPalette.ActionChosen += (_, action) => RunEventAsync(() => ExecutePaletteActionAsync(action), "CommandPalette.ActionChosen");
+        CommandPalette.ActionChosen += (_, action) => RunEventAsync(() => ExecutePaletteActionAsync(action.Id), "CommandPalette.ActionChosen");
         CommandPalette.CloseRequested += (_, _) => IsCommandPaletteOpen = false;
 
         Workspace.TemplatePickerRequested += (_, _) => RunEventAsync(OpenTemplateAndCreateNoteAsync, "Workspace.TemplatePickerRequested");
@@ -512,6 +513,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
 
         MinimizeToTray = string.Equals(all.GetValueOrDefault("MinimizeToTray", "true"), "true", StringComparison.OrdinalIgnoreCase);
+        Shortcuts.Load(all.GetValueOrDefault(ShortcutMap.SettingKey));
 
         await _lockCoordinator.ReloadSettingsAsync(applyStartupLock: false);
         IsDashboardLockEnabled = _lockCoordinator.IsEnabled;
@@ -963,6 +965,53 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>Uygulama genelindeki bir kısayol eylemini (<see cref="ShortcutMap.Definitions"/>) çalıştırır.</summary>
+    public void ExecuteShortcut(string shortcutId) =>
+        RunEventAsync(() => ExecuteShortcutAsync(shortcutId), $"Shortcut.{shortcutId}");
+
+    internal async Task ExecuteShortcutAsync(string shortcutId)
+    {
+        if (IsDashboardLocked) return;
+
+        switch (shortcutId)
+        {
+            case "new-note": await TriggerNewNoteShortcutAsync(); return;
+            case "command-palette": await ToggleCommandPaletteAsync(); return;
+            case "save-note": await SaveActiveNoteAsync(); return;
+            case "notifications": await ToggleNotificationsAsync(); return;
+            case "lock-dashboard": LockDashboard(); return;
+            case "from-template": await ExecutePaletteActionAsync("from-template"); return;
+            case "open-settings": await ExecutePaletteActionAsync("open-settings"); return;
+            case "next-theme": await ExecutePaletteActionAsync("toggle-theme"); return;
+            case "nav-all": NavigateByShortcut("1"); return;
+            case "nav-pinned": NavigateByShortcut("2"); return;
+            case "nav-favorites": NavigateByShortcut("3"); return;
+            case "nav-reminders": NavigateByShortcut("4"); return;
+            case "nav-calendar": NavigateByShortcut("5"); return;
+            case "nav-archive": NavigateByShortcut("6"); return;
+        }
+
+        // The rest act on the workspace, so they must not run while something else covers it.
+        if (IsCommandPaletteOpen || IsCalendarViewOpen) return;
+        if (shortcutId is "view-card" or "view-split")
+        {
+            await Workspace.SwitchViewModeCommand.ExecuteAsync(shortcutId == "view-card" ? "Card" : "SplitEditor");
+            return;
+        }
+
+        var editor = Workspace.Editor;
+        if (!Workspace.ShowEditorPane || editor.CurrentNote is null) return;
+        switch (shortcutId)
+        {
+            case "note-pin" when editor.CanEditActiveContent: await editor.TogglePinCommand.ExecuteAsync(null); break;
+            case "note-favorite" when editor.CanEditActiveContent: await editor.ToggleFavoriteCommand.ExecuteAsync(null); break;
+            case "note-reminder" when editor.CanEditActiveContent: editor.RequestAddReminderCommand.Execute(null); break;
+            case "note-archive" when editor.CanEditActiveContent: await editor.ToggleArchiveCommand.ExecuteAsync(null); break;
+            case "note-duplicate" when editor.IsEditable: await editor.DuplicateNoteCommand.ExecuteAsync(null); break;
+            case "note-lock" when editor.IsEditable: await editor.ToggleLockCommand.ExecuteAsync(null); break;
+        }
+    }
+
     public async Task<Note> CreateNoteFromTemplateAsync(NoteTemplate template)
     {
         await _autoSaveService.FlushAsync();
@@ -1089,11 +1138,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
         await SyncSplitEditorAfterFilterChangeAsync();
     }
 
-    private async Task ExecutePaletteActionAsync(PaletteActionItem action)
+    private async Task ExecutePaletteActionAsync(string actionId)
     {
         if (IsDashboardLocked) return;
         IsCommandPaletteOpen = false;
-        switch (action.Id)
+        switch (actionId)
         {
             case "new-note":
                 await CreateNewNoteAsync();

@@ -37,6 +37,7 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
     private bool _disposed;
 
     public int ContentAnalysisDebounceMs { get; set; } = 180;
+    public ShortcutMap Shortcuts { get; init; } = new();
     private int _loadVersion;
 
     [ObservableProperty] private Note? _currentNote;

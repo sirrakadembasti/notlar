@@ -3,7 +3,19 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:views="clr-namespace:Notum.App.Views"
              xmlns:services="clr-namespace:Notum.App.Services"
+             xmlns:sys="clr-namespace:System;assembly=mscorlib"
              x:Name="Root">
+    <UserControl.Resources>
+        <Style x:Key="ToolbarLabelStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Margin" Value="4,0,0,0"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsCompactToolbar, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}" Value="True">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
     <Border x:Name="EditorRootBorder"
             Background="{DynamicResource BgSurfaceBrush}"
             BorderBrush="{DynamicResource BorderCardBrush}"
@@ -85,7 +97,7 @@
                     <Button Style="{StaticResource GlassIconButtonStyle}"
                             Command="{Binding TogglePinCommand}"
                             IsEnabled="{Binding CanEditActiveContent}"
-                            ToolTip="Sabitle"
+                            ToolTip="{Binding Shortcuts.Tooltips[note-pin]}"
                             AutomationProperties.Name="Notu Sabitle"
                             Padding="6"
                             Margin="1,2">
@@ -107,7 +119,7 @@
                     <Button Style="{StaticResource GlassIconButtonStyle}"
                             Command="{Binding ToggleFavoriteCommand}"
                             IsEnabled="{Binding CanEditActiveContent}"
-                            ToolTip="Favorilere Ekle"
+                            ToolTip="{Binding Shortcuts.Tooltips[note-favorite]}"
                             AutomationProperties.Name="Favorilere Ekle"
                             Padding="6"
                             Margin="1,2">
@@ -131,7 +143,7 @@
                     <Button Style="{StaticResource GlassIconButtonStyle}"
                             Command="{Binding RequestAddReminderCommand}"
                             IsEnabled="{Binding CanEditActiveContent}"
-                            ToolTip="Hatırlatıcı / Alarm Ekle"
+                            ToolTip="{Binding Shortcuts.Tooltips[note-reminder]}"
                             AutomationProperties.Name="Hatırlatıcı Ekle"
                             Padding="6"
                             Margin="1,2">
@@ -159,7 +171,7 @@
                     <Button Style="{StaticResource GlassIconButtonStyle}"
                             Command="{Binding ToggleArchiveCommand}"
                             IsEnabled="{Binding CanEditActiveContent}"
-                            ToolTip="Arşivle / Arşivden Çıkar"
+                            ToolTip="{Binding Shortcuts.Tooltips[note-archive]}"
                             AutomationProperties.Name="Arşivle"
                             Padding="6"
                             Margin="1,2">
@@ -206,7 +218,7 @@
                     <Button x:Name="SaveNoteButton"
                             Command="{Binding SaveNowCommand}"
                             IsEnabled="{Binding CanEditActiveContent}"
-                            ToolTip="Notu Şimdi Kaydet (Ctrl + S)"
+                            ToolTip="{Binding Shortcuts.Tooltips[save-note]}"
                             MinWidth="74"
                             Padding="9,5"
                             Margin="0,2">
@@ -267,12 +279,17 @@
                          CaretBrush="{DynamicResource AccentBlueLightBrush}"
                          FontSize="20"
                          FontWeight="Bold"
+                         TextWrapping="Wrap"
+                         MaxLines="2"
                          Padding="2,4"/>
             </Grid>
 
             <!-- Row 3: Tags Row -->
-            <WrapPanel Grid.Row="3" Margin="0,0,0,8" VerticalAlignment="Center"
-                       Visibility="{Binding HasNote, Converter={StaticResource BoolToVisibilityConverter}}">
+            <ScrollViewer Grid.Row="3" Margin="0,0,0,8" MaxHeight="84"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          Visibility="{Binding HasNote, Converter={StaticResource BoolToVisibilityConverter}}">
+            <WrapPanel VerticalAlignment="Center">
                 <ItemsControl ItemsSource="{Binding Tags}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
@@ -289,6 +306,9 @@
                                     Margin="0,0,6,4">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="{Binding DisplayName}"
+                                               MaxWidth="200"
+                                               TextTrimming="CharacterEllipsis"
+                                               ToolTip="{Binding DisplayName}"
                                                FontSize="11.5"
                                                VerticalAlignment="Center">
                                         <TextBlock.Foreground>
@@ -346,6 +366,7 @@
                     <TextBlock Text="+ Etiket" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 </Button>
             </WrapPanel>
+            </ScrollViewer>
 
             <!-- Row 4: Formatting Toolbar & Editor Tools -->
             <Border Grid.Row="4"
@@ -359,32 +380,47 @@
                 <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <WrapPanel Orientation="Horizontal"
                                Visibility="{Binding ShowFormattingToolbar, Converter={StaticResource BoolToVisibilityConverter}}">
-                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="H1" Padding="7,4" ToolTip="Başlık 1">
+                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="H1" Padding="7,4" ToolTip="{Binding Shortcuts.Tooltips[heading-1]}">
                             <TextBlock Text="H1" FontSize="11.5" FontWeight="Bold"/>
                         </Button>
-                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="H2" Padding="7,4" ToolTip="Başlık 2">
+                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="H2" Padding="7,4" ToolTip="{Binding Shortcuts.Tooltips[heading-2]}">
                             <TextBlock Text="H2" FontSize="11.5" FontWeight="Bold"/>
                         </Button>
-                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Bold" Padding="7,4" ToolTip="Kalın (Ctrl+B)">
+                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Bold" Padding="7,4" ToolTip="{Binding Shortcuts.Tooltips[bold]}">
                             <TextBlock Text="B" FontSize="12" FontWeight="Bold"/>
                         </Button>
-                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Italic" Padding="7,4" ToolTip="İtalik (Ctrl+I)">
+                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Italic" Padding="7,4" ToolTip="{Binding Shortcuts.Tooltips[italic]}">
                             <TextBlock Text="I" FontSize="12" FontStyle="Italic" FontWeight="SemiBold"/>
                         </Button>
-                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="List" Padding="7,4" ToolTip="Madde Listesi">
-                            <TextBlock Text="• Liste" FontSize="11.5"/>
+                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="List" Padding="7,4" ToolTip="{Binding Shortcuts.Tooltips[list]}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="☰" FontSize="11.5"/>
+                                <TextBlock Text="Liste" Style="{StaticResource ToolbarLabelStyle}"/>
+                            </StackPanel>
                         </Button>
-                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Checklist" Padding="7,4" ToolTip="Kontrol Listesi (Ctrl+Shift+L)">
-                            <TextBlock Text="☑ Görev" FontSize="11.5"/>
+                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Checklist" Padding="7,4" ToolTip="{Binding Shortcuts.Tooltips[checklist]}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="☑" FontSize="11.5"/>
+                                <TextBlock Text="Görev" Style="{StaticResource ToolbarLabelStyle}"/>
+                            </StackPanel>
                         </Button>
-                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Code" Padding="7,4" ToolTip="Kod Bloğu (Ctrl+Shift+K)">
-                            <TextBlock Text="&lt;/&gt; Kod" FontSize="11.5" FontFamily="{StaticResource MonoFont}"/>
+                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Code" Padding="7,4" ToolTip="{Binding Shortcuts.Tooltips[code]}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&lt;/&gt;" FontSize="11.5" FontFamily="{StaticResource MonoFont}"/>
+                                <TextBlock Text="Kod" Style="{StaticResource ToolbarLabelStyle}"/>
+                            </StackPanel>
                         </Button>
-                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Quote" Padding="7,4" ToolTip="Alıntı">
-                            <TextBlock Text="” Alıntı" FontSize="11.5"/>
+                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Quote" Padding="7,4" ToolTip="{Binding Shortcuts.Tooltips[quote]}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="”" FontSize="11.5"/>
+                                <TextBlock Text="Alıntı" Style="{StaticResource ToolbarLabelStyle}"/>
+                            </StackPanel>
                         </Button>
                         <Border Width="1" Height="16" Background="{DynamicResource DividerBrush}" Margin="5,0"/>
-                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding OpenFindCommand}" Padding="7,4" ToolTip="Not İçi Bul (Ctrl+F)">
+                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding OpenFindCommand}" Click="FindButton_OnClick" Padding="7,4" ToolTip="{Binding Shortcuts.Tooltips[find]}">
+                            <Button.CommandParameter>
+                                <sys:Boolean>False</sys:Boolean>
+                            </Button.CommandParameter>
                             <TextBlock Text="Bul" FontSize="11"/>
                         </Button>
                         <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding RequestSaveAsTemplateCommand}" Padding="7,4" ToolTip="Şablon Olarak Kaydet">
@@ -396,7 +432,7 @@
                             Command="{Binding DuplicateNoteCommand}"
                             IsEnabled="{Binding IsEditable}"
                             Padding="7,4"
-                            ToolTip="Notu Çoğalt">
+                            ToolTip="{Binding Shortcuts.Tooltips[note-duplicate]}">
                         <TextBlock Text="Çoğalt" FontSize="11"/>
                     </Button>
 
@@ -431,14 +467,14 @@
             </Border>
 
             <!-- Row 5: Find/Replace Bar + Note Editor + Lock Overlay -->
-            <Grid Grid.Row="5" Visibility="{Binding HasNote, Converter={StaticResource BoolToVisibilityConverter}}">
+            <Grid x:Name="TextAreaGrid" Grid.Row="5" Visibility="{Binding HasNote, Converter={StaticResource BoolToVisibilityConverter}}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <!-- Find / Replace Bar (Ctrl+F / Ctrl+H) -->
-                <Border Grid.Row="0"
+                <!-- Find / Replace Bar -->
+                <Border x:Name="FindBar" Grid.Row="0"
                         Background="{DynamicResource BgSurfaceElevatedBrush}"
                         BorderBrush="{DynamicResource AccentBlueBorderBrush}"
                         BorderThickness="1"
@@ -638,6 +674,10 @@
             <!-- Row 6: Interactive Checklist Strip, Attachments, Reminders & Live Stats -->
             <StackPanel Grid.Row="6" Margin="0,8,0,0"
                         Visibility="{Binding HasNote, Converter={StaticResource BoolToVisibilityConverter}}">
+            <ScrollViewer x:Name="NoteDetailsScrollViewer"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
 
                 <!-- Interactive Checklist Items (when note contains tasks) -->
                 <Border Background="{DynamicResource GlassFillBrush}"
@@ -706,7 +746,7 @@
                                                   StrokeThickness="1.5"
                                                   Width="11" Height="11" Stretch="Uniform"
                                                   Margin="0,0,5,0"/>
-                                            <TextBlock Text="{Binding FileName}" FontSize="11.5"/>
+                                            <TextBlock Text="{Binding FileName}" FontSize="11.5" MaxWidth="240" TextTrimming="CharacterEllipsis" ToolTip="{Binding FileName}"/>
                                             <TextBlock Text="{Binding FormattedSize, StringFormat=' ({0})'}"
                                                        FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}"/>
                                         </StackPanel>
@@ -753,7 +793,7 @@
                                               AutomationProperties.Name="{Binding Title, StringFormat='Hatırlatıcıyı Tamamla: {0}'}"
                                               Margin="0,0,5,0"
                                               VerticalAlignment="Center"/>
-                                    <TextBlock Text="{Binding Title}" FontSize="11.5" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding Title}" MaxWidth="240" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" FontSize="11.5" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                     <TextBlock Text="{Binding TimeBadgeText, StringFormat=' • {0}'}" FontSize="11" Foreground="{DynamicResource AccentOrangeLightBrush}" VerticalAlignment="Center"/>
                                     <Button Command="{Binding DataContext.DeleteReminderCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
                                             CommandParameter="{Binding}"
@@ -803,6 +843,7 @@
                                             Padding="6,2"
                                             Margin="0,0,5,2">
                                         <TextBlock Text="{Binding StringFormat='[[{0}]]'}"
+                                                   MaxWidth="240" TextTrimming="CharacterEllipsis"
                                                    FontSize="10.5"
                                                    Foreground="{DynamicResource AccentPurpleLightBrush}"/>
                                     </Button>
@@ -834,6 +875,7 @@
                                             Padding="6,2"
                                             Margin="0,0,5,2">
                                         <TextBlock Text="{Binding Title}"
+                                                   MaxWidth="240" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"
                                                    FontSize="10.5"
                                                    Foreground="{DynamicResource AccentBlueLightBrush}"/>
                                     </Button>
@@ -842,6 +884,9 @@
                         </ItemsControl>
                     </WrapPanel>
                 </Border>
+
+            </StackPanel>
+            </ScrollViewer>
 
                 <TextBlock Text="{Binding LiveStatsText}"
                            FontSize="11"

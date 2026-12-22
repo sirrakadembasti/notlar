@@ -53,7 +53,8 @@ public class ExportService : IExportService
         "DefaultSortOption",
         "MinimizeToTray",
         "AutoBackupEnabled",
-        "AutoBackupIntervalHours"
+        "AutoBackupIntervalHours",
+        ShortcutMap.SettingKey
     };
 
     private static readonly HashSet<string> ExportableSettingKeys = new(RestorableSettingKeys, StringComparer.OrdinalIgnoreCase)
@@ -496,6 +497,14 @@ public class ExportService : IExportService
         sanitized = string.Empty;
         if (rawValue is null) return false;
         var val = rawValue.Trim();
+
+        if (key.Equals(ShortcutMap.SettingKey, StringComparison.OrdinalIgnoreCase))
+        {
+            var shortcuts = new ShortcutMap();
+            shortcuts.Load(val);
+            sanitized = shortcuts.Serialize();
+            return true;
+        }
 
         switch (key.ToLowerInvariant())
         {

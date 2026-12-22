@@ -60,6 +60,30 @@ public partial class SettingsDialog : Window
         };
     }
 
+    protected override async void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        base.OnPreviewKeyDown(e);
+        if (!_viewModel.IsRecordingShortcut) return;
+
+        e.Handled = true; // Keeps Esc, Enter and Space from closing the dialog or clicking a button while recording.
+        var gesture = ShortcutGesture.FromKeyEvent(e);
+        if (gesture is { Key: Key.Escape, Modifiers: ModifierKeys.None })
+        {
+            _viewModel.CancelShortcutRecording();
+            return;
+        }
+
+        try
+        {
+            await _viewModel.ApplyRecordedShortcutAsync(gesture);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogError("SettingsDialog.ApplyRecordedShortcut", ex);
+            _viewModel.ReportError($"Kısayol kaydedilemedi: {AppLogger.FormatUserFriendlyError(ex)}");
+        }
+    }
+
     private void OpenDbFolder_OnClick(object sender, RoutedEventArgs e)
     {
         try

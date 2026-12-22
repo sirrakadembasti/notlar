@@ -9,7 +9,7 @@ using Notum.App.Services;
 
 namespace Notum.App.ViewModels;
 
-public record PaletteActionItem(string Id, string Title, string Subtitle, string ShortcutHint = "");
+public record PaletteActionItem(string Id, string Title, string Subtitle, string ShortcutId = "", string ShortcutHint = "");
 
 public partial class CommandPaletteViewModel : ObservableObject, IDisposable
 {
@@ -33,16 +33,17 @@ public partial class CommandPaletteViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<Note> Results { get; } = [];
     public ObservableCollection<PaletteActionItem> QuickCommands { get; } = [];
+    public ShortcutMap Shortcuts { get; init; } = new();
 
     private static readonly IReadOnlyList<PaletteActionItem> AllQuickCommands =
     [
-        new("new-note", "Yeni Not Oluştur", "Boş bir not aç ve yazmaya başla", "Ctrl + N"),
-        new("from-template", "Şablondan Yeni Not", "Hazır veya özel bir not şablonu seç", ""),
-        new("open-calendar", "Takvim & Ajanda", "Aylık takvim ve hatırlatıcı görünümünü aç", "Ctrl + 5"),
-        new("open-export", "Dışa Aktar & Yedekle", "Markdown, PDF, JSON veya ZIP yedeği oluştur", ""),
-        new("backup-zip", "Tam Yedek (.zip) Al", "Otomatik/bulut yedek klasörüne hemen yedekle", ""),
-        new("open-settings", "Ayarlar & Temalar", "Editör, tema, yedekleme ve tepsi ayarlarını aç", ""),
-        new("toggle-theme", "Sonraki Temaya Geç", "Kayıtlı bir sonraki canlı temayı uygula", "")
+        new("new-note", "Yeni Not Oluştur", "Boş bir not aç ve yazmaya başla", "new-note"),
+        new("from-template", "Şablondan Yeni Not", "Hazır veya özel bir not şablonu seç", "from-template"),
+        new("open-calendar", "Takvim & Ajanda", "Aylık takvim ve hatırlatıcı görünümünü aç", "nav-calendar"),
+        new("open-export", "Dışa Aktar & Yedekle", "Markdown, PDF, JSON veya ZIP yedeği oluştur"),
+        new("backup-zip", "Tam Yedek (.zip) Al", "Otomatik/bulut yedek klasörüne hemen yedekle"),
+        new("open-settings", "Ayarlar & Temalar", "Editör, tema, yedekleme ve tepsi ayarlarını aç", "open-settings"),
+        new("toggle-theme", "Sonraki Temaya Geç", "Kayıtlı bir sonraki canlı temayı uygula", "next-theme")
     ];
 
     public bool HasResults => !IsCommandMode && Results.Count > 0;
@@ -133,7 +134,7 @@ public partial class CommandPaletteViewModel : ObservableObject, IDisposable
                          || TurkishCompareInfo.IndexOf(c.Title, filter, CompareOptions.IgnoreCase) >= 0
                          || TurkishCompareInfo.IndexOf(c.Subtitle, filter, CompareOptions.IgnoreCase) >= 0))
             {
-                QuickCommands.Add(cmd);
+                QuickCommands.Add(cmd with { ShortcutHint = Shortcuts.GetLabel(cmd.ShortcutId) });
             }
             Results.Clear();
             SelectedAction = QuickCommands.FirstOrDefault();

@@ -25,7 +25,44 @@ public partial class NoteEditorView : UserControl
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
         EditorTextBox.TextChanged += EditorTextBox_OnTextChanged;
+        SizeChanged += (_, e) =>
+        {
+            IsCompactToolbar = e.NewSize.Width < CompactToolbarWidth;
+            UpdateDetailsMaxHeight();
+        };
+        TextAreaGrid.SizeChanged += (_, _) => UpdateDetailsMaxHeight();
+        FindBar.SizeChanged += (_, _) => UpdateDetailsMaxHeight();
+        FindBar.IsVisibleChanged += (_, _) => UpdateDetailsMaxHeight();
+        NoteDetailsScrollViewer.SizeChanged += (_, _) => UpdateDetailsMaxHeight();
     }
+
+    private const double CompactToolbarWidth = 580;
+
+    public static readonly DependencyProperty IsCompactToolbarProperty =
+        DependencyProperty.Register(nameof(IsCompactToolbar), typeof(bool), typeof(NoteEditorView), new PropertyMetadata(false));
+
+    /// <summary>Dar editörde araç çubuğu düğmeleri yalnızca simgeyle gösterilir, böylece tek satırda kalır.</summary>
+    public bool IsCompactToolbar
+    {
+        get => (bool)GetValue(IsCompactToolbarProperty);
+        private set => SetValue(IsCompactToolbarProperty, value);
+    }
+
+    private const double MinTextHeight = 110;
+    private const double MinDetailsHeight = 48;
+
+    /// <summary>Alt şeridi (kontrol listesi, ekler, hatırlatıcılar, bağlantılar) metin alanına yer kalacak kadar sınırlar.</summary>
+    private void UpdateDetailsMaxHeight()
+    {
+        // The text area and the strip share this height, so the result does not depend on the strip's current size.
+        double shared = TextAreaGrid.ActualHeight + NoteDetailsScrollViewer.ActualHeight;
+        double findBar = FindBar.IsVisible ? FindBar.ActualHeight + FindBar.Margin.Bottom : 0;
+        double limit = Math.Min(ActualHeight * 0.26, shared - findBar - MinTextHeight);
+        if (limit < MinDetailsHeight) limit = 0;
+        if (Math.Abs(NoteDetailsScrollViewer.MaxHeight - limit) > 0.5) NoteDetailsScrollViewer.MaxHeight = limit;
+    }
+
+    private void FindButton_OnClick(object sender, RoutedEventArgs e) => FocusFindBox();
 
     private void EditorTextBox_OnTextChanged(object sender, TextChangedEventArgs e)
     {
@@ -260,55 +297,41 @@ public partial class NoteEditorView : UserControl
             }
         }
 
-        var mods = Keyboard.Modifiers;
-
-        if (mods == ModifierKeys.Control)
+        var gesture = ShortcutGesture.FromKeyEvent(e);
+        if (gesture is { Key: Key.V, Modifiers: ModifierKeys.Control })
         {
-            switch (e.Key)
-            {
-                case Key.B:
-                    _vm.InsertSnippetCommand.Execute("Bold");
-                    e.Handled = true;
-                    break;
-                case Key.I:
-                    _vm.InsertSnippetCommand.Execute("Italic");
-                    e.Handled = true;
-                    break;
-                case Key.F:
-                    _vm.OpenFind(false);
-                    FocusFindBox();
-                    e.Handled = true;
-                    break;
-                case Key.H:
-                    _vm.OpenFind(true);
-                    FocusFindBox();
-                    e.Handled = true;
-                    break;
-                case Key.V:
-                    if (_vm.CanEditActiveContent && TryHandleClipboardImagePasteSync())
-                    {
-                        e.Handled = true;
-                    }
-                    break;
-            }
+            e.Handled = _vm.CanEditActiveContent && TryHandleClipboardImagePasteSync();
         }
-        else if (mods == (ModifierKeys.Control | ModifierKeys.Shift))
-        {
-            if (e.Key == Key.K)
-            {
-                _vm.InsertSnippetCommand.Execute("Code");
-                e.Handled = true;
-            }
-            else if (e.Key == Key.L)
-            {
-                _vm.InsertSnippetCommand.Execute("Checklist");
-                e.Handled = true;
-            }
-        }
-        else if (e.Key == Key.Escape && _vm.IsFindReplaceOpen)
+        else if (gesture is { Key: Key.Escape, Modifiers: ModifierKeys.None } && _vm.IsFindReplaceOpen)
         {
             _vm.CloseFindReplaceCommand.Execute(null);
             e.Handled = true;
+        }
+        else if (_vm.Shortcuts.Find(gesture, ShortcutScope.Editor) is { } shortcutId)
+        {
+            ExecuteEditorShortcut(shortcutId);
+            e.Handled = true;
+        }
+    }
+
+    private void ExecuteEditorShortcut(string shortcutId)
+    {
+        if (_vm is null) return;
+        switch (shortcutId)
+        {
+            case "find":
+            case "replace":
+                _vm.OpenFind(shortcutId == "replace");
+                FocusFindBox();
+                break;
+            case "bold": _vm.InsertSnippetCommand.Execute("Bold"); break;
+            case "italic": _vm.InsertSnippetCommand.Execute("Italic"); break;
+            case "heading-1": _vm.InsertSnippetCommand.Execute("H1"); break;
+            case "heading-2": _vm.InsertSnippetCommand.Execute("H2"); break;
+            case "list": _vm.InsertSnippetCommand.Execute("List"); break;
+            case "checklist": _vm.InsertSnippetCommand.Execute("Checklist"); break;
+            case "code": _vm.InsertSnippetCommand.Execute("Code"); break;
+            case "quote": _vm.InsertSnippetCommand.Execute("Quote"); break;
         }
     }
 

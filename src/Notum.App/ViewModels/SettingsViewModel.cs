@@ -304,6 +304,8 @@ public partial class SettingsViewModel : ObservableObject
         SelectedIdleLockOption = IdleLockOptions.FirstOrDefault(o => o.Minutes == idleMinutes) ?? IdleLockOptions[0];
         IsBackupEncryptionEnabled = string.Equals(all.GetValueOrDefault(BackupService.EncryptionEnabledKey, "false"), "true", StringComparison.OrdinalIgnoreCase);
 
+        LoadShortcuts(all.GetValueOrDefault(ShortcutMap.SettingKey));
+
         await RefreshThemesAsync();
         await RefreshFoldersAsync();
         await RefreshTagsAsync();
@@ -582,6 +584,7 @@ public partial class SettingsViewModel : ObservableObject
             await RefreshThemesAsync();
             await RefreshFoldersAsync();
             await RefreshTagsAsync();
+            LoadShortcuts(await _settingsRepo.GetAsync(ShortcutMap.SettingKey));
             SetSuccess($"{count} not JSON yedeğinden içe aktarıldı.");
         }
         catch (Exception ex)
@@ -637,6 +640,7 @@ public partial class SettingsViewModel : ObservableObject
             await RefreshThemesAsync();
             await RefreshFoldersAsync();
             await RefreshTagsAsync();
+            LoadShortcuts(await _settingsRepo.GetAsync(ShortcutMap.SettingKey));
             SetSuccess($"{count} not ve ekleri ZIP yedeğinden geri yüklendi.");
         }
         catch (Exception ex)
