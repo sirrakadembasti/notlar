@@ -441,23 +441,38 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// </summary>
     public void OnWindowsSessionLocked()
     {
-        if (_autoSaveService.HasPending)
-        {
-            _ = AppLogger.RunSafeAsync(() => _autoSaveService.FlushAsync(), "MainViewModel.SessionLock.Flush");
-        }
-        Workspace.Editor.SealSessionImmediately();
+        SealVaultSession("MainViewModel.SessionLock.Flush");
         if (_lockCoordinator.ApplySessionLockPolicy())
         {
             LockDashboard();
         }
     }
 
-    /// <summary>Boşta kalma süresi ayarlanan eşiği aştıysa dashboard'ı kilitler ve <c>true</c> döner.</summary>
+    /// <summary>
+    /// Boşta kalma süresi ayarlanan eşiği aştıysa dashboard'ı kilitler; Dashboard Kilidi kapalıysa yalnızca
+    /// açık Gizlilik Kasası oturumunu mühürler. Bir işlem yapıldıysa <c>true</c> döner.
+    /// </summary>
     public bool HandleIdleTime(TimeSpan idleTime)
     {
-        if (IsDashboardLocked || !_lockCoordinator.ShouldLockForIdle(idleTime)) return false;
-        LockDashboard();
+        if (IsDashboardLocked || !_lockCoordinator.IsIdleThresholdReached(idleTime)) return false;
+        if (_lockCoordinator.ShouldLockForIdle(idleTime))
+        {
+            LockDashboard();
+            return true;
+        }
+
+        if (!Workspace.Editor.IsNoteUnlockedInSession) return false;
+        SealVaultSession("MainViewModel.IdleSeal.Flush");
         return true;
+    }
+
+    private void SealVaultSession(string flushContext)
+    {
+        if (_autoSaveService.HasPending)
+        {
+            _ = AppLogger.RunSafeAsync(() => _autoSaveService.FlushAsync(), flushContext);
+        }
+        Workspace.Editor.SealSessionImmediately();
     }
 
     public async Task InitializeAsync()

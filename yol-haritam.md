@@ -3,7 +3,7 @@
 > **Tarih:** 22 Aralık 2026  
 > **Son Güncellenen Commit:** `8c8dd7f` sonrası (`HEAD -> master`, başlangıç denetimi `4c919cb`)  
 > **Kapsam:** Git geçmişi, `README.md`, tüm kaynak kod (`src/Notum.App/`), test projesi (`tests/Notum.Tests/`), güvenlik açıkları, buglar, defansif programlama eksiklikleri, mimari/frontend/backend/API değerlendirmesi ve yeni özellik önerileri.  
-> **Durum:** **Tüm 5 Faz (`SEC-01`–`SEC-09`, `BUG-01`–`BUG-14`, `DEF-01`–`DEF-08`, `ARC-01`–`ARC-07` — toplam 38/38 bulgu) ve Stabilite & Çekirdek Özellikler Fazı (`#2`, `#11`, `#13`, şema geçişi öncesi yedek, açılış `PRAGMA quick_check`) tamamlandı!** Güncel test sonucu: **141 / 141 test** başarıyla geçti (`0 Uyarı, 0 Hata`).
+> **Durum:** **Tüm 5 Faz (`SEC-01`–`SEC-09`, `BUG-01`–`BUG-14`, `DEF-01`–`DEF-08`, `ARC-01`–`ARC-07` — toplam 38/38 bulgu) ve Stabilite & Çekirdek Özellikler Fazı (`#2`, `#11`, `#13`, şema geçişi öncesi yedek, açılış `PRAGMA quick_check`) tamamlandı!** Güncel test sonucu: **148 / 148 test** başarıyla geçti (`0 Uyarı, 0 Hata`).
 
 ---
 
@@ -27,8 +27,8 @@
   - `c201520` — Faz 6: Final doğrulama kapısı, bul-değiştir düzeltmesi ve regresyon paketi
   - `4c919cb` — Kompakt üst bar, Dashboard Kilidi, parola ipuçları, 6 sekmeli Ayarlar ve uygulama ikonu (`MarkdownFlowDocumentRenderer.cs` [506 satır] ve eski `YOL_HARITASI.md` bu commit'te kaldırılmış)
 - **Test & Derleme Baz Çizgisi:**
-  - `tests/Notum.Tests/` içinde **141 adet çalışan xUnit test metodu/vakası** mevcut (`Faz1SecurityAndBackupTests.cs` ile 13, `Faz2StabilityAndCryptoTests.cs` ile 7, `Faz3BugFixesAndUxTests.cs` ile 8, `Faz4ArchitectureAndPerformanceTests.cs` ile 4, `Faz5SyncAndResilienceTests.cs` ile 5, `ConcurrencyAndStressTests.cs` ile 3 ve `StabilityAndCoreFeaturesTests.cs` ile 5 yeni test vakası eklendi).
-  - `Notum.App` ve `Notum.Tests` derlemesi `0 Uyarı, 0 Hata` (`-warnaserror`); `dotnet test --no-build --no-restore` sonucu: **141 / 141 başarılı (`0` başarısız, `0` atlanan)**.
+  - `tests/Notum.Tests/` içinde **148 adet çalışan xUnit test metodu/vakası** mevcut (`Faz1SecurityAndBackupTests.cs` ile 13, `Faz2StabilityAndCryptoTests.cs` ile 7, `Faz3BugFixesAndUxTests.cs` ile 8, `Faz4ArchitectureAndPerformanceTests.cs` ile 4, `Faz5SyncAndResilienceTests.cs` ile 5, `ConcurrencyAndStressTests.cs` ile 3 `StabilityAndCoreFeaturesTests.cs` ile 5 ve `ResidueAndRestoreRegressionTests.cs` ile 7 yeni test vakası eklendi).
+  - `Notum.App` ve `Notum.Tests` derlemesi `0 Uyarı, 0 Hata` (`-warnaserror`); `dotnet test --no-build --no-restore` sonucu: **148 / 148 başarılı (`0` başarısız, `0` atlanan)**.
 - **Katman Sınırları:**
   - **Frontend:** WPF XAML Views (`MainWindow`, `NoteEditorView`, `NoteListView`, `SidebarView`, `CalendarAgendaView`, `StatsHeaderView`, `NoteCard`, `AuroraBackground`, 8 dialog), Styles (`Colors.xaml`, `Controls.xaml`, `Icons.xaml`, `Typography.xaml`), `ValueConverters.cs` ve MVVM ViewModels (`MainViewModel`, `NoteEditorViewModel`, `NoteWorkspaceViewModel`, `SettingsViewModel`, `CommandPaletteViewModel`, `CalendarAgendaViewModel`, `SidebarViewModel`, `StatsHeaderViewModel`).
   - **Backend (Yerel Uygulama & Veri Katmanı):** `AppCompositionRoot`, `SqliteConnectionFactory`, `DatabaseInitializer` (şema `v7`, WAL, FTS5, şema geçişi öncesi otomatik yedek + açılış `PRAGMA quick_check`), 8 Repository (`Note`, `Notebook`, `Tag`, `Reminder`, `Attachment`, `Settings`, `Theme`, `Template`), çekirdek servisler (`AutoSaveService`, `NoteEncryptionService`, `BackupEncryptionService`, `BackupService`, `ExportService`, `AttachmentService`, `MarkdownImportService`, `ThemeService`, `TrayNotificationService`, `ReminderNotificationService`, `WikiLinkService`, `MarkdownMetricsService`, `DashboardLockCoordinator`, `IdleLockMonitor`, `BulkNoteOperationsService`, `DatabaseMaintenanceService`, `WpfDialogService`, `AppLogger`) ve `Services/Sync/` (`DpapiSecretStore` şifreli yedeklerde etkin; `SyncOutboxRepository`, `SyncConflictResolver`, `ResilientSyncHttpClient` Plan A uyuyan altyapı).
@@ -284,6 +284,15 @@ Notum'un *"hızlı, sade, yerel-öncelikli Windows masaüstü not ve kişisel aj
 - [x] **13. Şifreli Tam Yedek Zarfı (`.notumbak`):** Tam ve zamanlanmış yedeklerin PBKDF2-SHA256 (600.000) + HKDF + parçalı AES-256-GCM zarfıyla şifrelenmesi (`BackupEncryptionService`), zamanlanmış yedek parolasının `DpapiSecretStore` ile korunması ve parola okunamazsa fail-closed koruma.
 - [x] **Stabilite 1 — Şema Geçişi Öncesi Otomatik Yedek:** `DatabaseInitializer` mevcut veritabanında `user_version` yükseltmesi yapmadan önce SQLite Backup API ile `notum.pre-v{N}-*.db` kopyası alır ve son 2 kopyayı saklar.
 - [x] **Stabilite 2 — Açılışta `PRAGMA quick_check`:** `AppCompositionRoot` açılışta hızlı bütünlük denetimi çalıştırır; sorun tespit edilirse kullanıcıya yedekten geri yükleme yönlendirmesiyle uyarı gösterilir.
+
+### Bağımsız İnceleme Sonrası Düzeltmeler (22 Aralık 2026)
+- [x] **Kilitli not kalıntısı:** Kilitlenen notun eski düz metni FTS5 segmentlerinde, boş sayfalarda ve WAL'da kalıyordu. `LockNoteAsync` artık FTS5 `optimize` + `VACUUM` + WAL kısaltma çalıştırır; eski sürümlerde kilitlenen notlar için temizlik açılışta bir kez yapılır. Bu sürümden önce alınmış yedekler temizlenmez.
+- [x] **Geri yüklenemeyen yedek:** 250 MB üstü yedekler oluşturulabiliyor ama geri yüklenemiyordu. Oluşturma ve geri yükleme ortak sınırları kullanır; Zip Bomb oran denetimi korunur, boş disk alanı denetlenir.
+- [x] **Yedekteki sırlar:** ZIP içindeki `notum.db` kopyasından `DashboardLock*` ve `Secret_*` anahtarları silinir.
+- [x] **Bozuk veritabanında yedek rotasyonu:** Zamanlanmış yedek önce `quick_check` çalıştırır; bozulma varsa durur ve eski yedekleri silmez.
+- [x] **Boşta kalma kilidi:** Dashboard Kilidi kapalıyken de seçilen sürede açık kasa oturumu mühürlenir.
+- [x] **VACUUM ölçümü:** Kazanç, WAL checkpoint sonrasında ölçülür.
+- [ ] **Açık:** .NET 9 desteği 10 Kasım 2026'da bitti; .NET 10 LTS geçişi ve SQLite `3.50.2+` (`CVE-2025-6965`) güncellemesi yapılmalı.
 
 ### Bilinçli Olarak Kapsam Dışı Bırakılanlar (Sadelik & Bakım İlkesi)
 Aşağıdaki maddeler mevcut mimariye orantısız bakım yükü, yeni paket/TFM bağımlılığı veya ürün kimliğinden sapma getireceği için bilinçli olarak yapılmamasına karar verilmiştir:

@@ -1022,7 +1022,7 @@
                                                       MinWidth="120"
                                                       FontSize="12"/>
                                         </StackPanel>
-                                        <TextBlock Text="Windows oturumu kilitlendiğinde açık Gizlilik Kasası oturumları her durumda mühürlenir."
+                                        <TextBlock Text="Açık Gizlilik Kasası oturumları, Dashboard Kilidi kapalı olsa da Windows oturumu kilitlendiğinde ve seçilen boşta kalma süresi dolduğunda mühürlenir."
                                                    FontSize="11"
                                                    Foreground="{DynamicResource TextMutedBrush}"
                                                    TextWrapping="Wrap"

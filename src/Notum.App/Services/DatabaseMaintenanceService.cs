@@ -105,14 +105,14 @@ public sealed class DatabaseMaintenanceService : IDatabaseMaintenanceService
     public async Task<(long BeforeBytes, long AfterBytes)> VacuumAsync()
     {
         SqliteConnection.ClearAllPools();
+        await using (var conn = await _factory.CreateConnectionAsync())
+        {
+            SqliteConnectionFactory.CheckpointAndTruncateWal(conn);
+        }
         long beforeBytes = File.Exists(_factory.DatabasePath) ? new FileInfo(_factory.DatabasePath).Length : 0;
 
-        await using (var conn = await _factory.CreateConnectionAsync())
-        await using (var cmd = conn.CreateCommand())
-        {
-            cmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE); VACUUM;";
-            await cmd.ExecuteNonQueryAsync();
-        }
+        // In WAL mode the main file only shrinks at the checkpoint that PurgeDeletedContent runs after VACUUM.
+        await Task.Run(_factory.PurgeDeletedContent);
 
         long afterBytes = File.Exists(_factory.DatabasePath) ? new FileInfo(_factory.DatabasePath).Length : 0;
         return (beforeBytes, afterBytes);

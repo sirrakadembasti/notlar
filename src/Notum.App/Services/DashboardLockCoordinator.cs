@@ -16,6 +16,7 @@ public interface IDashboardLockCoordinator
     bool ApplyTrayRestorePolicy();
     bool ApplySessionLockPolicy();
     bool ShouldLockForIdle(TimeSpan idleTime);
+    bool IsIdleThresholdReached(TimeSpan idleTime);
     bool TryUnlock(string? password, out string errorMessage);
 }
 
@@ -105,7 +106,11 @@ public sealed class DashboardLockCoordinator : IDashboardLockCoordinator
 
     /// <summary>Belirlenen süre boyunca klavye/fare etkileşimi yoksa kilitlenmesi gerekip gerekmediğini bildirir.</summary>
     public bool ShouldLockForIdle(TimeSpan idleTime) =>
-        IsEnabled && !IsLocked && IdleLockMinutes > 0 && idleTime >= TimeSpan.FromMinutes(IdleLockMinutes);
+        IsEnabled && !IsLocked && IsIdleThresholdReached(idleTime);
+
+    /// <summary>Dashboard Kilidi'nden bağımsız olarak, seçilen boşta kalma süresinin dolup dolmadığını bildirir.</summary>
+    public bool IsIdleThresholdReached(TimeSpan idleTime) =>
+        IdleLockMinutes > 0 && idleTime >= TimeSpan.FromMinutes(IdleLockMinutes);
 
     public bool TryUnlock(string? password, out string errorMessage)
     {

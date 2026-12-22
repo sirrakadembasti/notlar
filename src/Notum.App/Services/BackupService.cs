@@ -13,6 +13,14 @@ namespace Notum.App.Services;
 public class BackupService : IBackupService
 {
     private const int MaxRetainedAutoBackups = 10;
+
+    // Shared by backup creation and restore, so that every backup Notum creates can also be restored.
+    internal const long MaxArchiveBytes = 50L * 1024 * 1024 * 1024;
+    internal const int MaxArchiveEntries = 100_000;
+    internal const double MaxCompressionRatio = 100.0;
+    internal const long MaxBackupJsonBytes = 512L * 1024 * 1024;
+    private const long RatioCheckThresholdBytes = 1024 * 1024;
+
     internal const string EncryptionEnabledKey = "BackupEncryptionEnabled";
     internal const string EncryptionSecretKey = "BackupPassword";
 
@@ -103,6 +111,7 @@ public class BackupService : IBackupService
             {
                 await destConn.OpenAsync();
                 sourceConn.BackupDatabase(destConn);
+                await RemoveSecretsFromSnapshotAsync(destConn);
             }
 
             // 2. Full portable JSON export (includes attachments & custom templates metadata)
@@ -129,21 +138,28 @@ public class BackupService : IBackupService
             await File.WriteAllTextAsync(Path.Combine(staging, "manifest.json"), manifest);
 
             // 4. Package database snapshot, JSON, manifest, and all Attachments into a staging ZIP
-            using (var archive = ZipFile.Open(stagingZipPath, ZipArchiveMode.Create))
+            var files = new List<(string Path, string EntryName)>
             {
-                archive.CreateEntryFromFile(dbSnapshotPath, "notum.db", CompressionLevel.Optimal);
-                archive.CreateEntryFromFile(jsonPath, "backup.json", CompressionLevel.Optimal);
-                archive.CreateEntryFromFile(Path.Combine(staging, "manifest.json"), "manifest.json", CompressionLevel.Optimal);
-
-                if (Directory.Exists(_factory.AttachmentsRoot))
+                (dbSnapshotPath, "notum.db"),
+                (jsonPath, "backup.json"),
+                (Path.Combine(staging, "manifest.json"), "manifest.json")
+            };
+            if (Directory.Exists(_factory.AttachmentsRoot))
+            {
+                foreach (var file in Directory.GetFiles(_factory.AttachmentsRoot, "*", SearchOption.AllDirectories))
                 {
-                    foreach (var file in Directory.GetFiles(_factory.AttachmentsRoot, "*", SearchOption.AllDirectories))
-                    {
-                        var rel = Path.GetRelativePath(_factory.AttachmentsRoot, file).Replace('\\', '/');
-                        archive.CreateEntryFromFile(file, $"Attachments/{rel}", CompressionLevel.Optimal);
-                    }
+                    var rel = Path.GetRelativePath(_factory.AttachmentsRoot, file).Replace('\\', '/');
+                    files.Add((file, $"Attachments/{rel}"));
                 }
             }
+
+            if (new FileInfo(jsonPath).Length > MaxBackupJsonBytes
+                || files.Count > MaxArchiveEntries
+                || files.Sum(f => new FileInfo(f.Path).Length) > MaxArchiveBytes)
+            {
+                throw new InvalidDataException("Yedek, geri yüklenebilir boyut veya dosya sayısı sınırını aşıyor; yedek oluşturulmadı.");
+            }
+            await Task.Run(() => PackArchive(stagingZipPath, files));
 
             // 5. Finalize: encrypt into .notumbak envelope or move plain ZIP into place
             if (encryptionPassword is not null)
@@ -161,12 +177,79 @@ public class BackupService : IBackupService
         }
     }
 
+    /// <summary>
+    /// Veritabanı kopyasından Dashboard Kilidi ve DPAPI sırlarını siler; silinen içeriğin sayfalarda kalan izlerini de temizler.
+    /// </summary>
+    private static async Task RemoveSecretsFromSnapshotAsync(SqliteConnection snapshot)
+    {
+        await using var cmd = snapshot.CreateCommand();
+        cmd.CommandText = """
+            PRAGMA journal_mode = DELETE;
+            DELETE FROM AppSettings WHERE Key LIKE 'DashboardLock%' OR Key LIKE 'Secret\_%' ESCAPE '\';
+            INSERT INTO NotesFts(NotesFts) VALUES('optimize');
+            VACUUM;
+            """;
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>
+    /// Dosyaları paketler. Geri yüklemedeki Zip Bomb oran sınırına takılacak kadar iyi sıkışan dosyalar sıkıştırılmadan saklanır.
+    /// </summary>
+    private static void PackArchive(string zipPath, IReadOnlyList<(string Path, string EntryName)> files)
+    {
+        Write([]);
+
+        HashSet<string> overCompressed;
+        using (var archive = ZipFile.OpenRead(zipPath))
+        {
+            overCompressed = archive.Entries
+                .Where(e => e.Length > RatioCheckThresholdBytes && (double)e.Length / Math.Max(1, e.CompressedLength) > MaxCompressionRatio)
+                .Select(e => e.FullName)
+                .ToHashSet(StringComparer.Ordinal);
+        }
+        if (overCompressed.Count > 0)
+        {
+            Write(overCompressed);
+        }
+
+        void Write(HashSet<string> storeUncompressed)
+        {
+            File.Delete(zipPath);
+            using var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create);
+            foreach (var (path, entryName) in files)
+            {
+                archive.CreateEntryFromFile(
+                    path,
+                    entryName,
+                    storeUncompressed.Contains(entryName) ? CompressionLevel.NoCompression : CompressionLevel.Optimal);
+            }
+        }
+    }
+
+    private static void EnsureEnoughDiskSpace(string destinationDir, long requiredBytes)
+    {
+        long available;
+        try
+        {
+            available = new DriveInfo(Path.GetPathRoot(destinationDir)!).AvailableFreeSpace;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            return; // Free space is unknown (e.g. UNC path); extraction itself still enforces the size limit.
+        }
+
+        if (requiredBytes > available)
+        {
+            throw new InvalidDataException("Yedeği açmak için diskte yeterli boş alan yok.");
+        }
+    }
+
     internal static void ExtractZipSafely(
         string zipPath,
         string destinationDir,
-        long maxTotalUncompressedBytes = 250L * 1024 * 1024,
-        int maxEntryCount = 10_000,
-        double maxCompressionRatio = 100.0)
+        long maxTotalUncompressedBytes = MaxArchiveBytes,
+        int maxEntryCount = MaxArchiveEntries,
+        double maxCompressionRatio = MaxCompressionRatio)
     {
         var destRoot = Path.GetFullPath(destinationDir);
         var destRootWithSep = Path.TrimEndingDirectorySeparator(destRoot) + Path.DirectorySeparatorChar;
@@ -176,6 +259,8 @@ public class BackupService : IBackupService
         {
             throw new InvalidDataException($"ZIP arşivi izin verilen maksimum dosya sayısını ({maxEntryCount}) aşıyor.");
         }
+
+        EnsureEnoughDiskSpace(destRoot, archive.Entries.Sum(e => e.Length));
 
         long totalBytes = 0;
         var buffer = new byte[81920];
@@ -232,7 +317,7 @@ public class BackupService : IBackupService
                         throw new InvalidDataException("ZIP arşivi izin verilen maksimum açılmış boyut limitini aşıyor (Zip Bomb koruması).");
                     }
 
-                    if (entryActualBytes > 1024 * 1024
+                    if (entryActualBytes > RatioCheckThresholdBytes
                         && entry.CompressedLength > 0
                         && (double)entryActualBytes / entry.CompressedLength > maxCompressionRatio)
                     {
@@ -281,7 +366,7 @@ public class BackupService : IBackupService
                 archivePath = decryptedZipPath;
             }
 
-            ExtractZipSafely(archivePath, staging);
+            await Task.Run(() => ExtractZipSafely(archivePath, staging));
 
             var jsonPath = Path.Combine(staging, "backup.json");
             if (!File.Exists(jsonPath))
@@ -297,11 +382,15 @@ public class BackupService : IBackupService
                     attSource,
                     _factory,
                     new AttachmentRepository(_factory),
-                    new TemplateRepository(_factory));
+                    new TemplateRepository(_factory),
+                    MaxBackupJsonBytes);
 
                 // Legacy fallback: if backup.json has no Attachment metadata, safely copy raw Attachments/ with strict separator check.
-                var jsonText = await File.ReadAllTextAsync(jsonPath);
-                var dto = JsonSerializer.Deserialize<NotumBackupDto>(jsonText);
+                NotumBackupDto? dto;
+                await using (var jsonStream = File.OpenRead(jsonPath))
+                {
+                    dto = await JsonSerializer.DeserializeAsync<NotumBackupDto>(jsonStream);
+                }
                 if ((dto?.Attachments is null || dto.Attachments.Count == 0) && Directory.Exists(attSource))
                 {
                     CopyLegacyAttachmentsSafely(attSource, _factory.AttachmentsRoot);
@@ -359,6 +448,14 @@ public class BackupService : IBackupService
             {
                 return null;
             }
+        }
+
+        // A damaged database must not rotate the last healthy backups out of the retention window.
+        var health = await Task.Run(() => new DatabaseInitializer(_factory).RunQuickCheck());
+        if (!health.IsHealthy)
+        {
+            throw new InvalidOperationException(
+                "Veritabanında bozulma tespit edildiği için otomatik yedek alınmadı; mevcut yedekler korunuyor. Son sağlam yedeğinizi geri yükleyin.");
         }
 
         var folder = all.GetValueOrDefault("AutoBackupFolder", string.Empty).Trim();

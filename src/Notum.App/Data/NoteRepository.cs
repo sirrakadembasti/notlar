@@ -729,6 +729,25 @@ public class NoteRepository : INoteRepository
         cmd.Parameters.AddWithValue("$updated", SqliteTime.ToUtcIso(DateTime.UtcNow));
         await cmd.ExecuteNonQueryAsync();
         await SyncNoteLinksAsync(conn, null, id, null, isLocked: true);
+        await Task.Run(PurgePlaintextResidue).ConfigureAwait(false);
+    }
+
+    private void PurgePlaintextResidue()
+    {
+        try
+        {
+            if (!_factory.PurgeDeletedContent())
+            {
+                AppLogger.LogError(
+                    "NoteRepository.PurgePlaintextResidue",
+                    new InvalidOperationException("WAL dosyası başka bir bağlantı nedeniyle kısaltılamadı."));
+            }
+        }
+        catch (SqliteException ex)
+        {
+            // The note is already encrypted; a failed cleanup must not report the lock itself as failed.
+            AppLogger.LogError("NoteRepository.PurgePlaintextResidue", ex);
+        }
     }
 
     public async Task UnlockNotePersistentlyAsync(long id, string plaintext)

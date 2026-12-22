@@ -97,6 +97,29 @@ public class SqliteConnectionFactory
         }
     }
 
+    /// <summary>
+    /// Silinmiş veya üzerine yazılmış içeriğin (ör. kilitlenen notun eski düz metni) FTS5 segmentlerinde,
+    /// boş sayfalarda ve WAL dosyasında kalan kopyalarını temizler.
+    /// Başka bir bağlantı WAL dosyasının kısaltılmasını engellediyse <c>false</c> döner.
+    /// </summary>
+    internal bool PurgeDeletedContent()
+    {
+        using var conn = CreateConnection();
+        using var cmd = conn.CreateCommand();
+        // The FTS5 'optimize' merge must precede VACUUM: deleted terms stay readable in old index segments otherwise.
+        cmd.CommandText = "INSERT INTO NotesFts(NotesFts) VALUES('optimize'); VACUUM;";
+        cmd.ExecuteNonQuery();
+        return CheckpointAndTruncateWal(conn);
+    }
+
+    internal static bool CheckpointAndTruncateWal(SqliteConnection conn)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+        using var reader = cmd.ExecuteReader();
+        return reader.Read() && reader.GetInt32(0) == 0;
+    }
+
     public SqliteConnection CreateConnection()
     {
         var connection = new SqliteConnection(ConnectionString);

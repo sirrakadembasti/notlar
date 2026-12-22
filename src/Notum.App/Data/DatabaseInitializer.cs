@@ -9,6 +9,7 @@ public class DatabaseInitializer
 {
     public const int CurrentSchemaVersion = 7;
     private const int MaxRetainedPreMigrationBackups = 2;
+    internal const string LockedResiduePurgedKey = "Migration_LockedResiduePurgedV1";
 
     private readonly SqliteConnectionFactory _factory;
 
@@ -132,6 +133,32 @@ public class DatabaseInitializer
         {
             AppLogger.LogError("DatabaseInitializer.RunQuickCheck", ex);
             return (false, ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Önceki sürümlerde kilitlenmiş notların diskte kalan düz metin kopyalarını bir kez temizler.
+    /// Başarısız olursa sonraki açılışta yeniden denenir.
+    /// </summary>
+    public void PurgeLockedNoteResidueOnce()
+    {
+        try
+        {
+            using var conn = _factory.CreateConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = $"SELECT COUNT(*) FROM AppSettings WHERE Key = '{LockedResiduePurgedKey}';";
+            if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) > 0) return;
+
+            cmd.CommandText = "SELECT EXISTS (SELECT 1 FROM Notes WHERE IsLocked = 1);";
+            bool hasLockedNotes = Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 1;
+            if (hasLockedNotes && !_factory.PurgeDeletedContent()) return;
+
+            cmd.CommandText = $"INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES ('{LockedResiduePurgedKey}', '1');";
+            cmd.ExecuteNonQuery();
+        }
+        catch (SqliteException ex)
+        {
+            AppLogger.LogError("DatabaseInitializer.PurgeLockedNoteResidueOnce", ex);
         }
     }
 

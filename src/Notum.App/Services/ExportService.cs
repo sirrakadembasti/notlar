@@ -235,16 +235,17 @@ public class ExportService : IExportService
         string? extractedAttachmentsDir,
         SqliteConnectionFactory? targetFactory,
         IAttachmentRepository? targetAttachmentRepo,
-        ITemplateRepository? targetTemplateRepo)
+        ITemplateRepository? targetTemplateRepo,
+        long maxJsonBytes = MaxImportJsonBytes)
     {
         if (!File.Exists(filePath))
         {
             throw new FileNotFoundException("Yedek dosyası bulunamadı.", filePath);
         }
 
-        if (new FileInfo(filePath).Length > MaxImportJsonBytes)
+        if (new FileInfo(filePath).Length > maxJsonBytes)
         {
-            throw new InvalidDataException("JSON yedek dosyası izin verilen maksimum boyutu (50 MB) aşıyor.");
+            throw new InvalidDataException($"JSON yedek dosyası izin verilen maksimum boyutu ({maxJsonBytes / (1024 * 1024)} MB) aşıyor.");
         }
 
         NotumBackupDto? backup;

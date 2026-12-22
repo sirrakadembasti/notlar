@@ -47,6 +47,10 @@ public sealed class AppCompositionRoot : IDisposable
         var initializer = new DatabaseInitializer(factory);
         initializer.Initialize(seedIfEmpty: seedIfEmpty);
         var startupHealth = initializer.RunQuickCheck();
+        if (startupHealth.IsHealthy)
+        {
+            initializer.PurgeLockedNoteResidueOnce();
+        }
 
         ITagRepository tagRepo = new TagRepository(factory);
         INoteRepository noteRepo = new NoteRepository(factory, tagRepo);
