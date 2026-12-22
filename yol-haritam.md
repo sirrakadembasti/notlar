@@ -287,7 +287,7 @@ Notum'un *"hızlı, sade, yerel-öncelikli Windows masaüstü not ve kişisel aj
 
 ### Bağımsız İnceleme Sonrası Düzeltmeler (22 Aralık 2026)
 - [x] **Kilitli not kalıntısı:** Kilitlenen notun eski düz metni FTS5 segmentlerinde, boş sayfalarda ve WAL'da kalıyordu. `LockNoteAsync` artık FTS5 `optimize` + `VACUUM` + WAL kısaltma çalıştırır; eski sürümlerde kilitlenen notlar için temizlik açılışta bir kez yapılır. Bu sürümden önce alınmış yedekler temizlenmez.
-- [x] **Geri yüklenemeyen yedek:** 250 MB üstü yedekler oluşturulabiliyor ama geri yüklenemiyordu. Oluşturma ve geri yükleme ortak sınırları kullanır; Zip Bomb oran denetimi korunur, boş disk alanı denetlenir.
+- [x] **Geri yüklenemeyen yedek:** 250 MB üstü yedekler oluşturulabiliyor ama geri yüklenemiyordu. Oluşturma ve geri yükleme ortak sınırları kullanır (sıkıştırılmamış toplam en fazla 5 GB); Zip Bomb oran denetimi korunur, boş disk alanı denetlenir.
 - [x] **Yedekteki sırlar:** ZIP içindeki `notum.db` kopyasından `DashboardLock*` ve `Secret_*` anahtarları silinir.
 - [x] **Bozuk veritabanında yedek rotasyonu:** Zamanlanmış yedek önce `quick_check` çalıştırır; bozulma varsa durur ve eski yedekleri silmez.
 - [x] **Boşta kalma kilidi:** Dashboard Kilidi kapalıyken de seçilen sürede açık kasa oturumu mühürlenir.

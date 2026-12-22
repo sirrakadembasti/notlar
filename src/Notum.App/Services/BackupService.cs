@@ -15,7 +15,7 @@ public class BackupService : IBackupService
     private const int MaxRetainedAutoBackups = 10;
 
     // Shared by backup creation and restore, so that every backup Notum creates can also be restored.
-    internal const long MaxArchiveBytes = 50L * 1024 * 1024 * 1024;
+    internal const long MaxArchiveBytes = 5L * 1024 * 1024 * 1024;
     internal const int MaxArchiveEntries = 100_000;
     internal const double MaxCompressionRatio = 100.0;
     internal const long MaxBackupJsonBytes = 512L * 1024 * 1024;
