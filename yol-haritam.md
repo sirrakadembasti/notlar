@@ -1,7 +1,7 @@
 # Notum — Kapsamlı Teknik İnceleme, Güvenlik Denetimi ve Geliştirme Yol Haritası
 
-> **Tarih:** 21 Aralık 2026  
-> **İncelenen Commit:** `4c919cb` (`HEAD -> master`, toplam 9 commit)  
+> **Tarih:** 22 Aralık 2026  
+> **Son Güncellenen Commit:** `8c8dd7f` sonrası (`HEAD -> master`, başlangıç denetimi `4c919cb`)  
 > **Kapsam:** Git geçmişi, `README.md`, tüm kaynak kod (`src/Notum.App/`), test projesi (`tests/Notum.Tests/`), güvenlik açıkları, buglar, defansif programlama eksiklikleri, mimari/frontend/backend/API değerlendirmesi ve yeni özellik önerileri.  
 > **Durum:** **Tüm 5 Faz (`SEC-01`–`SEC-09`, `BUG-01`–`BUG-14`, `DEF-01`–`DEF-08`, `ARC-01`–`ARC-07` — toplam 38/38 bulgu) ve Stabilite & Çekirdek Özellikler Fazı (`#2`, `#11`, `#13`, şema geçişi öncesi yedek, açılış `PRAGMA quick_check`) tamamlandı!** Güncel test sonucu: **141 / 141 test** başarıyla geçti (`0 Uyarı, 0 Hata`).
 
@@ -27,11 +27,11 @@
   - `c201520` — Faz 6: Final doğrulama kapısı, bul-değiştir düzeltmesi ve regresyon paketi
   - `4c919cb` — Kompakt üst bar, Dashboard Kilidi, parola ipuçları, 6 sekmeli Ayarlar ve uygulama ikonu (`MarkdownFlowDocumentRenderer.cs` [506 satır] ve eski `YOL_HARITASI.md` bu commit'te kaldırılmış)
 - **Test & Derleme Baz Çizgisi:**
-  - `tests/Notum.Tests/` içinde **136 adet çalışan xUnit test metodu/vakası** mevcut (`Faz1SecurityAndBackupTests.cs` ile 13, `Faz2StabilityAndCryptoTests.cs` ile 7, `Faz3BugFixesAndUxTests.cs` ile 8, `Faz4ArchitectureAndPerformanceTests.cs` ile 4, `Faz5SyncAndResilienceTests.cs` ile 5 ve `ConcurrencyAndStressTests.cs` ile 3 yeni test vakası eklendi).
-  - `Notum.App` ve `Notum.Tests` derlemesi `0 Uyarı, 0 Hata`; `dotnet test --no-build --no-restore` sonucu: **136 / 136 başarılı (`0` başarısız, `0` atlanan, 48 sn)**.
+  - `tests/Notum.Tests/` içinde **141 adet çalışan xUnit test metodu/vakası** mevcut (`Faz1SecurityAndBackupTests.cs` ile 13, `Faz2StabilityAndCryptoTests.cs` ile 7, `Faz3BugFixesAndUxTests.cs` ile 8, `Faz4ArchitectureAndPerformanceTests.cs` ile 4, `Faz5SyncAndResilienceTests.cs` ile 5, `ConcurrencyAndStressTests.cs` ile 3 ve `StabilityAndCoreFeaturesTests.cs` ile 5 yeni test vakası eklendi).
+  - `Notum.App` ve `Notum.Tests` derlemesi `0 Uyarı, 0 Hata` (`-warnaserror`); `dotnet test --no-build --no-restore` sonucu: **141 / 141 başarılı (`0` başarısız, `0` atlanan)**.
 - **Katman Sınırları:**
   - **Frontend:** WPF XAML Views (`MainWindow`, `NoteEditorView`, `NoteListView`, `SidebarView`, `CalendarAgendaView`, `StatsHeaderView`, `NoteCard`, `AuroraBackground`, 8 dialog), Styles (`Colors.xaml`, `Controls.xaml`, `Icons.xaml`, `Typography.xaml`), `ValueConverters.cs` ve MVVM ViewModels (`MainViewModel`, `NoteEditorViewModel`, `NoteWorkspaceViewModel`, `SettingsViewModel`, `CommandPaletteViewModel`, `CalendarAgendaViewModel`, `SidebarViewModel`, `StatsHeaderViewModel`).
-  - **Backend (Yerel Uygulama & Veri Katmanı):** `AppCompositionRoot`, `SqliteConnectionFactory`, `DatabaseInitializer` (şema `v5`, WAL, FTS5), 8 Repository (`Note`, `Notebook`, `Tag`, `Reminder`, `Attachment`, `Settings`, `Theme`, `Template`) ve 12 Servis (`AutoSaveService`, `NoteEncryptionService`, `BackupService`, `ExportService`, `AttachmentService`, `MarkdownImportService`, `ThemeService`, `TrayNotificationService`, `ReminderNotificationService`, `WikiLinkService`, `MarkdownMetricsService`, `AppLogger`).
+  - **Backend (Yerel Uygulama & Veri Katmanı):** `AppCompositionRoot`, `SqliteConnectionFactory`, `DatabaseInitializer` (şema `v7`, WAL, FTS5, şema geçişi öncesi otomatik yedek + açılış `PRAGMA quick_check`), 8 Repository (`Note`, `Notebook`, `Tag`, `Reminder`, `Attachment`, `Settings`, `Theme`, `Template`), çekirdek servisler (`AutoSaveService`, `NoteEncryptionService`, `BackupEncryptionService`, `BackupService`, `ExportService`, `AttachmentService`, `MarkdownImportService`, `ThemeService`, `TrayNotificationService`, `ReminderNotificationService`, `WikiLinkService`, `MarkdownMetricsService`, `DashboardLockCoordinator`, `IdleLockMonitor`, `BulkNoteOperationsService`, `DatabaseMaintenanceService`, `WpfDialogService`, `AppLogger`) ve `Services/Sync/` (`DpapiSecretStore` şifreli yedeklerde etkin; `SyncOutboxRepository`, `SyncConflictResolver`, `ResilientSyncHttpClient` Plan A uyuyan altyapı).
   - **API & Dış Entegrasyonlar:** Uygulama **%100 yerel / çevrimdışıdır**; uzak HTTP/REST API katmanı yoktur. Mevcut dış sınır entegrasyonları işletim sistemi bileşenleridir: Win32 `user32.dll` (`FindWindow`, `ShowWindow`, `SetForegroundWindow`, `MonitorFromWindow`, `GetMonitorInfo`), Windows Shell (`Process.Start` + `UseShellExecute = true`), Clipboard API, Dosya Sistemi, WinForms `NotifyIcon`, SQLite Backup API, Markdig ve QuestPDF. Gelecekteki uzak API / bulut senkronizasyonu hazırlığı `ARC-06` altında ayrı değerlendirilmiştir.
 
 ---
