@@ -3,7 +3,7 @@
 > **Tarih:** 21 Aralık 2026  
 > **İncelenen Commit:** `4c919cb` (`HEAD -> master`, toplam 9 commit)  
 > **Kapsam:** Git geçmişi, `README.md`, tüm kaynak kod (`src/Notum.App/`), test projesi (`tests/Notum.Tests/`), güvenlik açıkları, buglar, defansif programlama eksiklikleri, mimari/frontend/backend/API değerlendirmesi ve yeni özellik önerileri.  
-> **Durum:** **Tüm 5 Faz (`SEC-01`–`SEC-09`, `BUG-01`–`BUG-14`, `DEF-01`–`DEF-08`, `ARC-01`–`ARC-07` — toplam 38/38 bulgu) tamamlandı!** Güncel test sonucu: **136 / 136 test** başarıyla geçti (`0 Uyarı, 0 Hata`).
+> **Durum:** **Tüm 5 Faz (`SEC-01`–`SEC-09`, `BUG-01`–`BUG-14`, `DEF-01`–`DEF-08`, `ARC-01`–`ARC-07` — toplam 38/38 bulgu) ve Stabilite & Çekirdek Özellikler Fazı (`#2`, `#11`, `#13`, şema geçişi öncesi yedek, açılış `PRAGMA quick_check`) tamamlandı!** Güncel test sonucu: **141 / 141 test** başarıyla geçti (`0 Uyarı, 0 Hata`).
 
 ---
 
@@ -268,43 +268,23 @@
 | **Faz 3** | İşlevsel Hatalar, Türkçe Arama & UX Cilası | Orta/Yüksek | `BUG-07` – `BUG-14`, `DEF-06` – `DEF-08`, `SEC-08`, `SEC-09` | `[x]` Tamamlandı |
 | **Faz 4** | Mimari Yeniden Yapılandırma, Performans & Ölü Kod | Orta | `ARC-01` – `ARC-05` | `[x]` Tamamlandı |
 | **Faz 5** | Güvenlik/Stres Testleri, CI/CD & API Hazırlığı | Planlı | `ARC-06`, `ARC-07` | `[x]` Tamamlandı |
+| **Stabilite & Çekirdek** | Şifreli Yedek (`.notumbak`), Oturum/Boşta Kilit, WikiLink Autocomplete, Geçiş Öncesi Yedek & Açılış `quick_check` | Yüksek | `#13`, `#11`, `#2`, Stabilite | `[x]` Tamamlandı |
+
+> **Senkronizasyon Altyapısı Notu (Plan A):** `SyncOutbox`, `SyncTombstones`, `SyncOutboxRepository`, `SyncConflictResolver` ve `ResilientSyncHttpClient` ileriye dönük **uyuyan altyapı** olarak korunur; `DpapiSecretStore` ise artık şifreli zamanlanmış yedek parolasını saklamak için üretim akışında etkin kullanılmaktadır.
 
 ---
 
-## 8. Uygulamaya Eklenebilecek Yeni Özellikler (Ayrı Liste)
+## 8. Yeni Özellik Değerlendirmesi ve Kapsam Kararı
 
-### A. Editör & Bilgi Yönetimi (PKM)
-- [ ] **1. Canlı Markdown Önizleme & Bölünmüş Editör (Split Preview):** İsteğe bağlı açılıp kapanabilen, `attachment:` görsellerini ve `[[WikiLinks]]` tıklanabilir bağlantılarını gerçekten görüntüleyen hafif önizleme paneli (HTML/WebView2 yerine güvenli WPF/FlowDocument veya sandboxed WebView2).
-- [ ] **2. `[[WikiLink]]` Otomatik Tamamlama (Autocomplete):** Editörde `[[` yazıldığında mevcut not başlıklarını filtreleyip anında bağlantı ekleyen açılır liste.
-- [ ] **3. Not Sürüm Geçmişi (Revision History):** Otomatik/manuel kayıt anlarında önceki sürümleri saklama, fark (diff) görüntüleme ve tek tıkla eski sürüme dönme.
-- [ ] **4. Görsel Bilgi Grafiği (Note Graph View):** Notlar, etiketler ve `[[WikiLinks]]` arasındaki ilişkileri gösteren etkileşimli ağ görünümü.
-- [ ] **5. Slash Komut Menüsü (`/`):** Editörde `/` yazarak hızlıca tablo, kod bloğu, çağrı kutusu (callout), tarih/saat veya kontrol listesi ekleme.
-- [ ] **6. Yapışık Kod Bloğu Söz Dizimi Vurgulama (Syntax Highlighting):** C#, SQL, Python, JS, JSON, YAML ve Bash blokları için temaya uyumlu renklendirme.
-- [ ] **7. Sesli Not & Ek Dosya İçi Metin Önizleme:** Küçük `.txt`/`.md`/`.json`/`.png`/`.jpg` eklerini uygulama dışına çıkmadan hızlıca önizleme ve opsiyonel ses kaydı eki.
-- [ ] **8. Özel Şablon Yönetimi Sekmesi:** Ayarlar içinde özel şablon oluşturma, düzenleme, kategori atama, `{{DATE}}`/`{{TIME}}`/`{{TITLE}}` değişkenleri ve silme.
+Notum'un *"hızlı, sade, yerel-öncelikli Windows masaüstü not ve kişisel ajanda"* kimliğini koruyarak gereksiz özellik şişkinliğinden kaçınmak amacıyla Bölüm 8 maddeleri eleştirel olarak gözden geçirilmiş ve aşağıdaki karar alınmıştır:
 
-### B. Güvenlik & Gizlilik
-- [ ] **9. Gerçek Veritabanı Şifrelemesi (SQLCipher / At-Rest Encryption):** Tüm `notum.db` dosyasını ve ek dosyalarını diskte ana parola ile şifreleme; gerçek kriptografik kurtarma anahtarı (recovery key) desteği.
-- [ ] **10. Windows Hello / Biyometrik Kilit Açma:** Dashboard Kilidi ve Gizlilik Kasası için parmak izi / yüz tanıma / PIN desteği.
-- [ ] **11. Boşta Kalınca Otomatik Kilitleme (Idle Auto-Lock):** Belirlenen süre (1/5/15/30 dk) etkileşim olmadığında veya Windows ekranı kilitlendiğinde (`SessionSwitch`) otomatik kilitleme.
-- [ ] **12. Pano Güvenliği (Clipboard Auto-Clear):** Şifreli bir nottan kopyalanan hassas verinin 30–60 sn sonra panodan otomatik temizlenmesi.
-- [ ] **13. Şifreli ZIP Yedeği:** Dışa aktarılan `.zip` yedeklerinin parola korumalı AES-256 ile şifrelenmesi.
+### Tamamlanan Çekirdek & Stabilite Maddeleri
+- [x] **2. `[[WikiLink]]` Otomatik Tamamlama (Autocomplete):** Editörde `[[` yazıldığında kilitli ve silinmiş notları hariç tutarak Türkçe (`TR_CONTAINS`) eşleşmeli öneri sunan imleç konumlu açılır liste (`WikiLinkService`, `NoteRepository.SuggestTitlesForWikiLinkAsync`, `NoteEditorViewModel`, `NoteEditorView`).
+- [x] **11. Oturum Kilidi & Boşta Kalınca Otomatik Kilitleme:** Windows oturum kilidinde (`Win + L` / `SessionSwitch`) açık Gizlilik Kasası oturumu her durumda mühürlenir, Dashboard Kilidi etkinse arayüz kilitlenir; `1 / 5 / 15 / 30 dk` boşta kalma eşiği (`IdleLockMonitor` + `DashboardLockCoordinator`).
+- [x] **13. Şifreli Tam Yedek Zarfı (`.notumbak`):** Tam ve zamanlanmış yedeklerin PBKDF2-SHA256 (600.000) + HKDF + parçalı AES-256-GCM zarfıyla şifrelenmesi (`BackupEncryptionService`), zamanlanmış yedek parolasının `DpapiSecretStore` ile korunması ve parola okunamazsa fail-closed koruma.
+- [x] **Stabilite 1 — Şema Geçişi Öncesi Otomatik Yedek:** `DatabaseInitializer` mevcut veritabanında `user_version` yükseltmesi yapmadan önce SQLite Backup API ile `notum.pre-v{N}-*.db` kopyası alır ve son 2 kopyayı saklar.
+- [x] **Stabilite 2 — Açılışta `PRAGMA quick_check`:** `AppCompositionRoot` açılışta hızlı bütünlük denetimi çalıştırır; sorun tespit edilirse kullanıcıya yedekten geri yükleme yönlendirmesiyle uyarı gösterilir.
 
-### C. Üretkenlik, Ajanda & Görev Yönetimi
-- [ ] **14. Tüm Notlardan Birleşik Görev Görünümü (Global Task Center):** Tüm aktif notlardaki `- [ ]` maddelerini tek bir ekranda toplama, öncelik/son tarih filtreleme ve doğrudan buradan işaretleme.
-- [ ] **15. Yazma İstatistikleri & Isı Haritası Paneli:** Halihazırda DB'de tutulan `WritingActivity` verilerini kullanarak haftalık/aylık kelime grafiği, yazma serisi (streak) ve hedef takibi.
-- [ ] **16. Odak Modu (Zen Mode) & Pomodoro Zamanlayıcı:** Sol menüyü ve araç çubuklarını gizleyip tam ekran dikkat dağıtmayan yazma alanı + entegre çalışma sayacı.
-- [ ] **17. Gelişmiş Hatırlatıcılar & Windows Toast Bildirimleri:** Eski WinForms balonları yerine aksiyon butonlu (`Tamamlandı`, `+15 dk Ertele`, `Notu Aç`) modern Windows 10/11 Toast bildirimleri ve özel tekrar kuralları (hafta içi her gün, her ayın 1'i vb.).
-- [ ] **18. Çöp Kutusu Otomatik Temizleme:** Çöp kutusunda 30/60/90 günden eski notları isteğe bağlı otomatik temizleme politikası.
-
-### D. Senkronizasyon, Bulut & API Entegrasyonları
-- [ ] **19. Yerel Ağ / WebDAV / S3 / OneDrive Uyumlu Uçtan Uca Şifreli Senkronizasyon:** İsteğe bağlı olarak kullanıcı kendi bulut hesabına veya sunucusuna E2EE (uçtan uca şifreli) senkronizasyon yapabilsin.
-- [ ] **20. Yerel CLI / URI Protokolü (`notum://`) & Hızlı Yakalama API'si:** `notum://open?id=...` bağlantıları, sistem genelinde global kısayol (`Win+Shift+N` hızlı not yakalama penceresi) ve isteğe bağlı yerel entegrasyon.
-- [ ] **21. İçe / Dışa Aktarım Format Genişletmesi:** Evernote (`.enex`), Notion Markdown+CSV arşivi ve Obsidian Vault içe aktarma; HTML ve DOCX dışa aktarma.
-- [ ] **22. İsteğe Bağlı Yerel Yapay Zeka (Ollama / Lokal LLM) Entegrasyonu:** Veriyi cihaz dışına çıkarmadan özet çıkarma, otomatik etiket önerisi, başlık üretme ve anlamsal (semantic) arama.
-
-### E. Görünüm, UX & Masaüstü Entegrasyonu
-- [ ] **23. Çoklu Sekme / Sabitlenmiş Editör Sekmeleri (Tabs):** Birden fazla notu aynı anda açık tutup aralarında `Ctrl + Tab` ile hızlı geçiş.
-- [ ] **24. Klasör İç İçe Hiyerarşisi (Alt Klasörler):** `İş / Projeler / 2026` şeklinde ağaç yapısında klasörleme ve sürükle-bırak sıralama.
-- [ ] **25. Özel Klavye Kısayolu Yöneticisi & Çoklu Dil (TR / EN):** Ayarlar üzerinden kısayolları özelleştirme ve Türkçe/İngilizce dil seçimi.
-- [ ] **26. Sistem Temasını Takip Etme & Otomatik Güncelleme Kontrolü:** Windows açık/koyu moduna göre otomatik tema değiştirme ve imzalı sürüm güncelleme bildirimi.
+### Bilinçli Olarak Kapsam Dışı Bırakılanlar (Sadelik & Bakım İlkesi)
+Aşağıdaki maddeler mevcut mimariye orantısız bakım yükü, yeni paket/TFM bağımlılığı veya ürün kimliğinden sapma getireceği için bilinçli olarak yapılmamasına karar verilmiştir:
+- `1.` Canlı Markdown Önizleme (`4c919cb`'de sadeleştirme amacıyla bilinçli kaldırıldı), `3.` Not Sürüm Geçmişi, `4.` Görsel Bilgi Grafiği, `5.` Slash Komut Menüsü, `6.` Kod Bloğu Sözdizimi Vurgulama, `7.` Ek Dosya Önizleme & Sesli Not, `8.` Özel Şablon Yönetimi Sekmesi, `9.` SQLCipher At-Rest Şifreleme, `10.` Windows Hello, `12.` Pano Otomatik Temizleme, `14.` Birleşik Görev Merkezi, `15.` Yazma İstatistikleri Isı Haritası, `16.` Odak Modu & Pomodoro, `17.` Windows Toast Bildirimleri, `18.` Çöp Kutusu Otomatik Temizleme, `19.` E2EE Uzak Senkronizasyon (uyuyan altyapı korunur), `20.` CLI / `notum://` URI & Global Hızlı Yakalama, `21.` Evernote/Notion/DOCX Format Genişletmesi, `22.` Yerel LLM (Ollama), `23.` Çoklu Editör Sekmeleri, `24.` İç İçe Klasör Hiyerarşisi, `25.` Kısayol Yöneticisi & Çoklu Dil (TR/EN — `tr-TR` sabit), `26.` Sistem Temasını Takip & Otomatik Güncelleme Kontrolü.

@@ -65,9 +65,36 @@ public class MarkdownImportResult
 public interface IBackupService : IDisposable
 {
     void Start();
+
+    /// <summary>
+    /// Tam yedek oluşturur. Yedek şifreleme etkinse çıktı <c>.notumbak</c> zarfı olarak AES-256-GCM ile şifrelenir.
+    /// </summary>
     Task CreateFullZipBackupAsync(string targetZipPath);
-    Task<int> RestoreFromZipBackupAsync(string zipPath);
+
+    /// <summary>
+    /// ZIP veya şifreli <c>.notumbak</c> yedeğini geri yükler. Şifreli yedekte önce <paramref name="password"/>,
+    /// yoksa kayıtlı yedek parolası denenir; ikisi de yoksa/uyuşmazsa <see cref="BackupPasswordRequiredException"/> fırlatılır.
+    /// </summary>
+    Task<int> RestoreFromZipBackupAsync(string zipPath, string? password = null);
+
     Task<string?> RunScheduledBackupIfDueAsync(bool force = false);
+
+    Task<bool> IsEncryptionEnabledAsync();
+    Task EnableEncryptionAsync(string password);
+    Task DisableEncryptionAsync();
+}
+
+public sealed class BackupPasswordRequiredException : Exception
+{
+    public bool WasPasswordRejected { get; }
+
+    public BackupPasswordRequiredException(bool wasPasswordRejected)
+        : base(wasPasswordRejected
+            ? "Yedek parolası hatalı veya yedek dosyası bozuk."
+            : "Bu yedek şifreli; geri yüklemek için yedek parolası gerekiyor.")
+    {
+        WasPasswordRejected = wasPasswordRejected;
+    }
 }
 
 public interface IMarkdownImportService

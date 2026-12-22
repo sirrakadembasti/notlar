@@ -16,6 +16,11 @@ public record ViewModeOptionItem(WorkspaceViewMode Mode, string Label)
     public override string ToString() => Label;
 }
 
+public record IdleLockOptionItem(int Minutes, string Label)
+{
+    public override string ToString() => Label;
+}
+
 public partial class SettingsViewModel : ObservableObject
 {
     private readonly ISettingsRepository _settingsRepo;
@@ -54,12 +59,28 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string _autoBackupFolder = string.Empty;
     [ObservableProperty] private bool _exportScopeAll = true;
     [ObservableProperty] private bool _exportScopeSelected;
+    [ObservableProperty] private bool _isBackupEncryptionEnabled;
+
+    public string BackupEncryptionStatusText => IsBackupEncryptionEnabled
+        ? "Yedek şifreleme etkin — tam yedekler AES-256-GCM ile .notumbak olarak kaydedilir."
+        : "Yedek şifreleme kapalı — tam yedekler şifresiz .zip olarak kaydedilir.";
 
     // Tab 6: Security (Güvenlik - Dashboard Kilidi)
     [ObservableProperty] private bool _isDashboardLockEnabled;
     [ObservableProperty] private bool _dashboardLockOnStartup = true;
     [ObservableProperty] private bool _dashboardLockOnTrayRestore = true;
     [ObservableProperty] private string _dashboardLockHint = string.Empty;
+    [ObservableProperty] private bool _dashboardLockOnSessionLock = true;
+    [ObservableProperty] private IdleLockOptionItem _selectedIdleLockOption;
+
+    public IReadOnlyList<IdleLockOptionItem> IdleLockOptions { get; } =
+    [
+        new(0, "Kapalı"),
+        new(1, "1 dakika"),
+        new(5, "5 dakika"),
+        new(15, "15 dakika"),
+        new(30, "30 dakika")
+    ];
 
     public bool HasSelectedNoteForExport => _selectedNoteForExport is not null;
     public string DashboardLockStatusText => IsDashboardLockEnabled ? "Dashboard Kilidi Aktif" : "Dashboard Kilidi Devre Dışı";
@@ -133,6 +154,8 @@ public partial class SettingsViewModel : ObservableObject
     public Func<string, bool, string[]?>? PickOpenFileAction { get; set; }
     public Func<string, string?>? PickOpenFolderAction { get; set; }
 
+    public Func<string, string?>? RequestBackupPasswordAction { get; set; }
+
     public event EventHandler? CloseDialogRequested;
 
     public SettingsViewModel(
@@ -164,7 +187,10 @@ public partial class SettingsViewModel : ObservableObject
 
         _selectedDefaultViewMode = ViewModeOptions[0];
         _selectedDefaultSort = SortOptions[0];
+        _selectedIdleLockOption = IdleLockOptions[0];
     }
+
+    partial void OnIsBackupEncryptionEnabledChanged(bool value) => OnPropertyChanged(nameof(BackupEncryptionStatusText));
 
     partial void OnIsDashboardLockEnabledChanged(bool value) => OnPropertyChanged(nameof(DashboardLockStatusText));
 
@@ -273,6 +299,10 @@ public partial class SettingsViewModel : ObservableObject
         DashboardLockHint = IsDashboardLockEnabled
             ? all.GetValueOrDefault("DashboardLockHint", string.Empty).Trim()
             : string.Empty;
+        DashboardLockOnSessionLock = !string.Equals(all.GetValueOrDefault(DashboardLockCoordinator.OnSessionLockKey, "true"), "false", StringComparison.OrdinalIgnoreCase);
+        int idleMinutes = int.TryParse(all.GetValueOrDefault(DashboardLockCoordinator.IdleMinutesKey, "0"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var im) ? im : 0;
+        SelectedIdleLockOption = IdleLockOptions.FirstOrDefault(o => o.Minutes == idleMinutes) ?? IdleLockOptions[0];
+        IsBackupEncryptionEnabled = string.Equals(all.GetValueOrDefault(BackupService.EncryptionEnabledKey, "false"), "true", StringComparison.OrdinalIgnoreCase);
 
         await RefreshThemesAsync();
         await RefreshFoldersAsync();
@@ -424,7 +454,9 @@ public partial class SettingsViewModel : ObservableObject
             var zipPath = await _backupService.RunScheduledBackupIfDueAsync(force: true);
             if (!string.IsNullOrWhiteSpace(zipPath))
             {
-                SetSuccess($"Tam yedek (.zip) oluşturuldu: {Path.GetFileName(zipPath)}");
+                SetSuccess(IsBackupEncryptionEnabled
+                    ? $"Şifreli tam yedek (.notumbak) oluşturuldu: {Path.GetFileName(zipPath)}"
+                    : $"Tam yedek (.zip) oluşturuldu: {Path.GetFileName(zipPath)}");
             }
         }
         catch (Exception ex)
@@ -570,10 +602,15 @@ public partial class SettingsViewModel : ObservableObject
         try
         {
             var defaultName = $"Notum_TamYedek_{DateTime.Now:yyyyMMdd_HHmm}";
-            var path = PickSaveFileAction?.Invoke("Notum Tam Yedek (*.zip)|*.zip", defaultName);
+            var filter = IsBackupEncryptionEnabled
+                ? "Notum Şifreli Yedek (*.notumbak)|*.notumbak"
+                : "Notum Tam Yedek (*.zip)|*.zip";
+            var path = PickSaveFileAction?.Invoke(filter, defaultName);
             if (string.IsNullOrWhiteSpace(path)) return;
             await _backupService.CreateFullZipBackupAsync(path);
-            SetSuccess($"Tam ZIP yedeği oluşturuldu: {Path.GetFileName(path)}");
+            SetSuccess(IsBackupEncryptionEnabled
+                ? $"Şifreli tam yedek oluşturuldu: {Path.GetFileName(path)}"
+                : $"Tam ZIP yedeği oluşturuldu: {Path.GetFileName(path)}");
         }
         catch (Exception ex)
         {
@@ -591,10 +628,11 @@ public partial class SettingsViewModel : ObservableObject
         }
         try
         {
-            var files = PickOpenFileAction?.Invoke("Notum Tam Yedek (*.zip)|*.zip", false);
+            var files = PickOpenFileAction?.Invoke("Notum Yedekleri (*.zip;*.notumbak)|*.zip;*.notumbak|Notum Tam Yedek (*.zip)|*.zip|Notum Şifreli Yedek (*.notumbak)|*.notumbak", false);
             var path = files?.FirstOrDefault();
             if (string.IsNullOrWhiteSpace(path)) return;
-            var count = await _backupService.RestoreFromZipBackupAsync(path);
+            var count = await RestoreWithPasswordPromptAsync(path);
+            if (count is null) return;
             await _onAppDataChanged();
             await RefreshThemesAsync();
             await RefreshFoldersAsync();
@@ -664,6 +702,93 @@ public partial class SettingsViewModel : ObservableObject
             AppLogger.LogError("SettingsViewModel.ImportMarkdownFolder", ex);
             SetError($"Klasörden içe aktarma hatası: {AppLogger.FormatUserFriendlyError(ex)}");
         }
+    }
+
+    /// <summary>
+    /// Şifreli yedekte kayıtlı parola yoksa/uyuşmuyorsa kullanıcıdan parola ister (en fazla 3 deneme).
+    /// Kullanıcı vazgeçerse <c>null</c> döner.
+    /// </summary>
+    private async Task<int?> RestoreWithPasswordPromptAsync(string path)
+    {
+        if (_backupService is null) return null;
+        string? password = null;
+        for (int attempt = 0; attempt < 4; attempt++)
+        {
+            try
+            {
+                return await _backupService.RestoreFromZipBackupAsync(path, password);
+            }
+            catch (BackupPasswordRequiredException ex)
+            {
+                if (attempt == 3 || RequestBackupPasswordAction is null)
+                {
+                    SetError(ex.Message);
+                    return null;
+                }
+
+                var prompt = ex.WasPasswordRejected
+                    ? "Parola hatalı. Şifreli yedeğin parolasını yeniden girin."
+                    : "Bu yedek şifreli. Geri yüklemek için yedek parolasını girin.";
+                password = RequestBackupPasswordAction(prompt);
+                if (string.IsNullOrEmpty(password))
+                {
+                    SetError("Şifreli yedek geri yükleme iptal edildi.");
+                    return null;
+                }
+            }
+        }
+        return null;
+    }
+
+    public async Task<bool> EnableBackupEncryptionAsync(string? newPassword, string? confirmPassword)
+    {
+        if (_backupService is null)
+        {
+            SetError("Tam yedekleme servisi kullanılabilir değil.");
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < PasswordSecurityPolicy.MinNewPasswordLength)
+        {
+            SetError($"Yedek parolası en az {PasswordSecurityPolicy.MinNewPasswordLength} karakter olmalıdır.");
+            return false;
+        }
+
+        if (!string.Equals(newPassword, confirmPassword, StringComparison.Ordinal))
+        {
+            SetError("Girilen yedek parolaları birbiriyle eşleşmiyor.");
+            return false;
+        }
+
+        try
+        {
+            await _backupService.EnableEncryptionAsync(newPassword);
+            IsBackupEncryptionEnabled = true;
+            SetSuccess("Yedek şifreleme etkinleştirildi. Parolayı unutursanız şifreli yedekler kurtarılamaz.");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogError("SettingsViewModel.EnableBackupEncryption", ex);
+            SetError($"Yedek şifreleme etkinleştirilemedi: {AppLogger.FormatUserFriendlyError(ex)}");
+            return false;
+        }
+    }
+
+    [RelayCommand]
+    public async Task DisableBackupEncryptionAsync()
+    {
+        if (_backupService is null || !IsBackupEncryptionEnabled) return;
+        if (ConfirmAction is not null && !ConfirmAction(
+            "Yedek Şifrelemeyi Kapat",
+            "Bundan sonraki tam yedekler şifresiz .zip olarak kaydedilecek. Mevcut .notumbak yedeklerini geri yüklemek için eski parolanız gerekecek."))
+        {
+            return;
+        }
+
+        await _backupService.DisableEncryptionAsync();
+        IsBackupEncryptionEnabled = false;
+        SetSuccess("Yedek şifreleme kapatıldı.");
     }
 
     // --- Tab 6: Security (Dashboard Lock) ---
@@ -792,6 +917,8 @@ public partial class SettingsViewModel : ObservableObject
         {
             ["DashboardLockOnStartup"] = DashboardLockOnStartup ? "true" : "false",
             ["DashboardLockOnTrayRestore"] = DashboardLockOnTrayRestore ? "true" : "false",
+            [DashboardLockCoordinator.OnSessionLockKey] = DashboardLockOnSessionLock ? "true" : "false",
+            [DashboardLockCoordinator.IdleMinutesKey] = SelectedIdleLockOption.Minutes.ToString(CultureInfo.InvariantCulture),
             ["DashboardLockHint"] = cleanHint
         });
         await _onAppDataChanged();

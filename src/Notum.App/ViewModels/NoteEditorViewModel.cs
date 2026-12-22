@@ -74,6 +74,11 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _isNoteLocked;
     [ObservableProperty] private bool _isNoteUnlockedInSession;
     [ObservableProperty] private string _noteLockHint = string.Empty;
+    [ObservableProperty] private bool _isWikiLinkPopupOpen;
+    [ObservableProperty] private int _selectedWikiLinkSuggestionIndex;
+
+    private int _wikiLinkTriggerStart = -1;
+    private int _wikiLinkRequestVersion;
 
     private string? _sessionPassword;
     private readonly Dictionary<long, PasswordAttemptThrottle> _noteUnlockThrottles = [];
@@ -96,6 +101,7 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
     public ObservableCollection<ChecklistItemInfo> ChecklistItems { get; } = [];
     public ObservableCollection<string> OutgoingWikiLinks { get; } = [];
     public ObservableCollection<Note> Backlinks { get; } = [];
+    public ObservableCollection<string> WikiLinkSuggestions { get; } = [];
 
     public bool HasNote => CurrentNote is not null;
     public bool HasChecklist => ChecklistTotal > 0;
@@ -196,6 +202,7 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
             Content = string.Empty;
             IsFindReplaceOpen = false;
             FindMatchStatus = string.Empty;
+            CloseWikiLinkAutocomplete();
             RecalculateLiveMetrics(string.Empty);
             RefreshOutgoingWikiLinks(string.Empty);
             Backlinks.Clear();
@@ -247,6 +254,7 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
     public async Task LoadNoteAsync(Note? note)
     {
         int myVersion = Interlocked.Increment(ref _loadVersion);
+        CloseWikiLinkAutocomplete();
         await _autoSaveService.FlushAsync();
         if (myVersion != _loadVersion) return;
 
@@ -1093,6 +1101,83 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
         Backlinks.Clear();
         foreach (var b in found) Backlinks.Add(b);
         NotifyCollectionFlags();
+    }
+
+    public async Task UpdateWikiLinkAutocompleteAsync(string? text, int caretIndex)
+    {
+        if (!CanEditActiveContent
+            || !WikiLinkService.TryExtractAutocompleteContext(text, caretIndex, out var triggerStart, out var query))
+        {
+            CloseWikiLinkAutocomplete();
+            return;
+        }
+
+        int requestVersion = Interlocked.Increment(ref _wikiLinkRequestVersion);
+        _wikiLinkTriggerStart = triggerStart;
+
+        var suggestions = await _noteRepo.SuggestTitlesForWikiLinkAsync(query, CurrentNote?.Id, limit: 8);
+        if (requestVersion != _wikiLinkRequestVersion || !CanEditActiveContent)
+        {
+            return;
+        }
+
+        WikiLinkSuggestions.Clear();
+        foreach (var title in suggestions)
+        {
+            WikiLinkSuggestions.Add(title);
+        }
+
+        SelectedWikiLinkSuggestionIndex = WikiLinkSuggestions.Count > 0 ? 0 : -1;
+        IsWikiLinkPopupOpen = WikiLinkSuggestions.Count > 0;
+    }
+
+    public void MoveWikiLinkSelection(int delta)
+    {
+        if (!IsWikiLinkPopupOpen || WikiLinkSuggestions.Count == 0) return;
+        int count = WikiLinkSuggestions.Count;
+        int next = (SelectedWikiLinkSuggestionIndex + delta) % count;
+        if (next < 0) next += count;
+        SelectedWikiLinkSuggestionIndex = next;
+    }
+
+    public bool TryBuildWikiLinkCompletion(
+        string? text,
+        int caretIndex,
+        string? explicitTitle,
+        out int replaceStart,
+        out int replaceLength,
+        out string insertion)
+    {
+        replaceStart = 0;
+        replaceLength = 0;
+        insertion = string.Empty;
+
+        if (!IsWikiLinkPopupOpen || _wikiLinkTriggerStart < 0) return false;
+
+        var title = !string.IsNullOrWhiteSpace(explicitTitle)
+            ? explicitTitle
+            : (SelectedWikiLinkSuggestionIndex >= 0 && SelectedWikiLinkSuggestionIndex < WikiLinkSuggestions.Count
+                ? WikiLinkSuggestions[SelectedWikiLinkSuggestionIndex]
+                : null);
+
+        if (string.IsNullOrWhiteSpace(title)) return false;
+
+        (replaceStart, replaceLength, insertion) = WikiLinkService.BuildAutocompleteReplacement(
+            text, _wikiLinkTriggerStart, caretIndex, title);
+        CloseWikiLinkAutocomplete();
+        return true;
+    }
+
+    public void CloseWikiLinkAutocomplete()
+    {
+        Interlocked.Increment(ref _wikiLinkRequestVersion);
+        _wikiLinkTriggerStart = -1;
+        IsWikiLinkPopupOpen = false;
+        SelectedWikiLinkSuggestionIndex = -1;
+        if (WikiLinkSuggestions.Count > 0)
+        {
+            WikiLinkSuggestions.Clear();
+        }
     }
 
     private void NotifyCollectionFlags()

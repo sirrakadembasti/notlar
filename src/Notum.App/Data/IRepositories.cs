@@ -48,6 +48,7 @@ public interface INoteRepository
     Task<List<Note>> GetAllForExportAsync();
     Task<List<Note>> GetBacklinksAsync(long targetNoteId, string targetTitle);
     Task<Note?> FindByTitleAsync(string title);
+    Task<List<string>> SuggestTitlesForWikiLinkAsync(string query, long? excludeNoteId = null, int limit = 8);
     Task<Dictionary<string, (int NoteCount, int ReminderCount)>> GetCalendarMonthCountsAsync(int year, int month);
     Task<Dictionary<DateTime, (int NoteCount, int ReminderCount)>> GetCalendarDateRangeCountsAsync(DateTime startDate, DateTime endDate);
     Task<List<Note>> GetNotesForDateAsync(DateTime date);

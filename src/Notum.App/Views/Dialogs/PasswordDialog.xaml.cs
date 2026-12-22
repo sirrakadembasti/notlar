@@ -12,12 +12,14 @@ public partial class PasswordDialog : Window
     public string EnteredPassword { get; private set; } = string.Empty;
     public string EnteredHint { get; private set; } = string.Empty;
 
-    public PasswordDialog(string title, bool requireConfirmation = false, string? existingHint = null)
+    public PasswordDialog(string title, bool requireConfirmation = false, string? existingHint = null, string? subtitle = null)
     {
         InitializeComponent();
         _requireConfirmation = requireConfirmation;
         HeadingText.Text = string.IsNullOrWhiteSpace(title) ? "Parola Girin" : title;
-        SubtitleText.Text = requireConfirmation
+        SubtitleText.Text = !string.IsNullOrWhiteSpace(subtitle)
+            ? subtitle
+            : requireConfirmation
             ? $"Not içeriği AES-256 ile yerel olarak şifrelenecektir (en az {PasswordSecurityPolicy.MinNewPasswordLength} karakter). Parolanızı unutmayın."
             : "Şifreli not içeriğini açmak için parolanızı girin.";
         ConfirmPanel.Visibility = requireConfirmation ? Visibility.Visible : Visibility.Collapsed;

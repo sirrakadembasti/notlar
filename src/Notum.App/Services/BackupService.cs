@@ -1,31 +1,73 @@
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Windows.Threading;
 using Microsoft.Data.Sqlite;
 using Notum.App.Data;
+using Notum.App.Services.Sync;
 
 namespace Notum.App.Services;
 
 public class BackupService : IBackupService
 {
     private const int MaxRetainedAutoBackups = 10;
+    internal const string EncryptionEnabledKey = "BackupEncryptionEnabled";
+    internal const string EncryptionSecretKey = "BackupPassword";
 
     private readonly SqliteConnectionFactory _factory;
     private readonly IExportService _exportService;
     private readonly ISettingsRepository _settingsRepo;
+    private readonly ISecretStore _secretStore;
     private DispatcherTimer? _timer;
     private bool _disposed;
 
     public BackupService(
         SqliteConnectionFactory factory,
         IExportService exportService,
-        ISettingsRepository settingsRepo)
+        ISettingsRepository settingsRepo,
+        ISecretStore? secretStore = null)
     {
         _factory = factory;
         _exportService = exportService;
         _settingsRepo = settingsRepo;
+        _secretStore = secretStore ?? new DpapiSecretStore(settingsRepo);
+    }
+
+    public async Task<bool> IsEncryptionEnabledAsync() =>
+        string.Equals(await _settingsRepo.GetAsync(EncryptionEnabledKey, "false"), "true", StringComparison.OrdinalIgnoreCase);
+
+    public async Task EnableEncryptionAsync(string password)
+    {
+        if (string.IsNullOrWhiteSpace(password) || password.Length < PasswordSecurityPolicy.MinNewPasswordLength)
+        {
+            throw new ArgumentException($"Yedek parolası en az {PasswordSecurityPolicy.MinNewPasswordLength} karakter olmalıdır.", nameof(password));
+        }
+
+        await _secretStore.SetSecretAsync(EncryptionSecretKey, password);
+        await _settingsRepo.SetAsync(EncryptionEnabledKey, "true");
+    }
+
+    public async Task DisableEncryptionAsync()
+    {
+        await _settingsRepo.SetAsync(EncryptionEnabledKey, "false");
+        await _secretStore.RemoveSecretAsync(EncryptionSecretKey);
+    }
+
+    /// <summary>
+    /// Şifreleme etkinse kayıtlı parolayı döndürür; parola okunamıyorsa düz yedeğe sessizce düşmek yerine hata verir (fail-closed).
+    /// </summary>
+    private async Task<string?> ResolveEncryptionPasswordAsync()
+    {
+        if (!await IsEncryptionEnabledAsync()) return null;
+        var password = await _secretStore.GetSecretAsync(EncryptionSecretKey);
+        if (string.IsNullOrEmpty(password))
+        {
+            throw new InvalidOperationException(
+                "Yedek şifreleme etkin ancak kayıtlı yedek parolası okunamadı. Ayarlar > Yedekle / Dışa Aktar bölümünden parolayı yeniden belirleyin.");
+        }
+        return password;
     }
 
     public void Start()
@@ -39,6 +81,8 @@ public class BackupService : IBackupService
 
     public async Task CreateFullZipBackupAsync(string targetZipPath)
     {
+        var encryptionPassword = await ResolveEncryptionPasswordAsync();
+
         var dir = Path.GetDirectoryName(targetZipPath);
         if (!string.IsNullOrWhiteSpace(dir))
         {
@@ -50,6 +94,8 @@ public class BackupService : IBackupService
 
         try
         {
+            var stagingZipPath = Path.Combine(staging, "package.zip");
+
             // 1. Hot-backup SQLite database safely via SQLite Backup API
             var dbSnapshotPath = Path.Combine(staging, "notum.db");
             await using (var sourceConn = _factory.CreateConnection())
@@ -82,24 +128,31 @@ public class BackupService : IBackupService
             });
             await File.WriteAllTextAsync(Path.Combine(staging, "manifest.json"), manifest);
 
-            // 4. Package database snapshot, JSON, manifest, and all Attachments
-            if (File.Exists(targetZipPath))
+            // 4. Package database snapshot, JSON, manifest, and all Attachments into a staging ZIP
+            using (var archive = ZipFile.Open(stagingZipPath, ZipArchiveMode.Create))
             {
-                File.Delete(targetZipPath);
+                archive.CreateEntryFromFile(dbSnapshotPath, "notum.db", CompressionLevel.Optimal);
+                archive.CreateEntryFromFile(jsonPath, "backup.json", CompressionLevel.Optimal);
+                archive.CreateEntryFromFile(Path.Combine(staging, "manifest.json"), "manifest.json", CompressionLevel.Optimal);
+
+                if (Directory.Exists(_factory.AttachmentsRoot))
+                {
+                    foreach (var file in Directory.GetFiles(_factory.AttachmentsRoot, "*", SearchOption.AllDirectories))
+                    {
+                        var rel = Path.GetRelativePath(_factory.AttachmentsRoot, file).Replace('\\', '/');
+                        archive.CreateEntryFromFile(file, $"Attachments/{rel}", CompressionLevel.Optimal);
+                    }
+                }
             }
 
-            using var archive = ZipFile.Open(targetZipPath, ZipArchiveMode.Create);
-            archive.CreateEntryFromFile(dbSnapshotPath, "notum.db", CompressionLevel.Optimal);
-            archive.CreateEntryFromFile(jsonPath, "backup.json", CompressionLevel.Optimal);
-            archive.CreateEntryFromFile(Path.Combine(staging, "manifest.json"), "manifest.json", CompressionLevel.Optimal);
-
-            if (Directory.Exists(_factory.AttachmentsRoot))
+            // 5. Finalize: encrypt into .notumbak envelope or move plain ZIP into place
+            if (encryptionPassword is not null)
             {
-                foreach (var file in Directory.GetFiles(_factory.AttachmentsRoot, "*", SearchOption.AllDirectories))
-                {
-                    var rel = Path.GetRelativePath(_factory.AttachmentsRoot, file).Replace('\\', '/');
-                    archive.CreateEntryFromFile(file, $"Attachments/{rel}", CompressionLevel.Optimal);
-                }
+                await BackupEncryptionService.EncryptFileAsync(stagingZipPath, targetZipPath, encryptionPassword);
+            }
+            else
+            {
+                File.Move(stagingZipPath, targetZipPath, overwrite: true);
             }
         }
         finally
@@ -192,7 +245,7 @@ public class BackupService : IBackupService
         }
     }
 
-    public async Task<int> RestoreFromZipBackupAsync(string zipPath)
+    public async Task<int> RestoreFromZipBackupAsync(string zipPath, string? password = null)
     {
         if (!File.Exists(zipPath))
         {
@@ -201,10 +254,34 @@ public class BackupService : IBackupService
 
         var staging = Path.Combine(Path.GetTempPath(), $"NotumZipRestore_{Guid.NewGuid():N}");
         Directory.CreateDirectory(staging);
+        string? decryptedZipPath = null;
 
         try
         {
-            ExtractZipSafely(zipPath, staging);
+            var archivePath = zipPath;
+            if (BackupEncryptionService.IsEncryptedBackup(zipPath))
+            {
+                var effectivePassword = !string.IsNullOrEmpty(password)
+                    ? password
+                    : await _secretStore.GetSecretAsync(EncryptionSecretKey);
+                if (string.IsNullOrEmpty(effectivePassword))
+                {
+                    throw new BackupPasswordRequiredException(wasPasswordRejected: false);
+                }
+
+                decryptedZipPath = Path.Combine(Path.GetTempPath(), $"NotumZipDecrypt_{Guid.NewGuid():N}.zip");
+                try
+                {
+                    await BackupEncryptionService.DecryptFileAsync(zipPath, decryptedZipPath, effectivePassword);
+                }
+                catch (CryptographicException)
+                {
+                    throw new BackupPasswordRequiredException(wasPasswordRejected: !string.IsNullOrEmpty(password));
+                }
+                archivePath = decryptedZipPath;
+            }
+
+            ExtractZipSafely(archivePath, staging);
 
             var jsonPath = Path.Combine(staging, "backup.json");
             if (!File.Exists(jsonPath))
@@ -242,6 +319,7 @@ public class BackupService : IBackupService
         finally
         {
             try { if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true); } catch { }
+            try { if (decryptedZipPath is not null && File.Exists(decryptedZipPath)) File.Delete(decryptedZipPath); } catch { }
         }
     }
 
@@ -292,7 +370,8 @@ public class BackupService : IBackupService
         }
         Directory.CreateDirectory(folder);
 
-        var filePath = Path.Combine(folder, $"Notum_AutoBackup_{DateTime.Now:yyyyMMdd_HHmmss}.zip");
+        var extension = await IsEncryptionEnabledAsync() ? BackupEncryptionService.EncryptedExtension : ".zip";
+        var filePath = Path.Combine(folder, $"Notum_AutoBackup_{DateTime.Now:yyyyMMdd_HHmmss}{extension}");
         await CreateFullZipBackupAsync(filePath);
         await _settingsRepo.SetAsync("LastAutoBackupUtc", SqliteTime.ToUtcIso(DateTime.UtcNow));
 
@@ -305,6 +384,7 @@ public class BackupService : IBackupService
         try
         {
             var oldFiles = Directory.GetFiles(folder, "Notum_AutoBackup_*.zip")
+                .Concat(Directory.GetFiles(folder, $"Notum_AutoBackup_*{BackupEncryptionService.EncryptedExtension}"))
                 .OrderByDescending(File.GetCreationTimeUtc)
                 .Skip(keepCount)
                 .ToList();

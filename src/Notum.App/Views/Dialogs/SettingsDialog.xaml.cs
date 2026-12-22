@@ -40,6 +40,11 @@ public partial class SettingsDialog : Window
             var dlg = new Microsoft.Win32.OpenFolderDialog { Title = title };
             return dlg.ShowDialog(this) == true ? dlg.FolderName : null;
         };
+        _viewModel.RequestBackupPasswordAction = subtitle =>
+        {
+            var dlg = new PasswordDialog("Şifreli Yedeği Aç", requireConfirmation: false, existingHint: null, subtitle: subtitle) { Owner = this };
+            return dlg.ShowDialog() == true ? dlg.EnteredPassword : null;
+        };
         _viewModel.CloseDialogRequested += (_, _) => Close();
         DataContext = _viewModel;
         Loaded += async (_, _) =>
@@ -78,6 +83,23 @@ public partial class SettingsDialog : Window
 
     private void Dialog_OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e) =>
         DialogDragHelper.TryDragMove(this, e);
+
+    private async void EnableBackupEncryption_OnClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (await _viewModel.EnableBackupEncryptionAsync(BackupPasswordBox.Password, BackupPasswordConfirmBox.Password))
+            {
+                BackupPasswordBox.Clear();
+                BackupPasswordConfirmBox.Clear();
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogError("SettingsDialog.EnableBackupEncryption", ex);
+            _viewModel.ReportError($"Yedek şifreleme etkinleştirilirken hata oluştu: {AppLogger.FormatUserFriendlyError(ex)}");
+        }
+    }
 
     private async void EnableDashboardLock_OnClick(object sender, RoutedEventArgs e)
     {

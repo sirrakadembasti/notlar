@@ -8,6 +8,7 @@ namespace Notum.App.Data;
 public class DatabaseInitializer
 {
     public const int CurrentSchemaVersion = 7;
+    private const int MaxRetainedPreMigrationBackups = 2;
 
     private readonly SqliteConnectionFactory _factory;
 
@@ -23,6 +24,11 @@ public class DatabaseInitializer
         CreateSchema(conn);
 
         int version = GetUserVersion(conn);
+        if (version > 0 && version < CurrentSchemaVersion)
+        {
+            TryCreatePreMigrationBackup(conn, version);
+        }
+
         if (version < 1)
         {
             SeedThemesIfEmpty(conn);
@@ -95,6 +101,83 @@ public class DatabaseInitializer
         }
 
         SeedTemplatesIfEmpty(conn);
+    }
+
+    /// <summary>
+    /// Açılışta hızlı veritabanı bütünlük denetimi (<c>PRAGMA quick_check</c>) çalıştırır.
+    /// </summary>
+    public (bool IsHealthy, string Details) RunQuickCheck()
+    {
+        try
+        {
+            using var conn = _factory.CreateConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "PRAGMA quick_check;";
+
+            var messages = new List<string>();
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                if (!reader.IsDBNull(0))
+                {
+                    messages.Add(reader.GetString(0));
+                }
+            }
+
+            bool isHealthy = messages.Count == 1 && string.Equals(messages[0], "ok", StringComparison.OrdinalIgnoreCase);
+            var details = messages.Count > 0 ? string.Join("; ", messages) : "Bilinmeyen sonuç";
+            return (isHealthy, details);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogError("DatabaseInitializer.RunQuickCheck", ex);
+            return (false, ex.Message);
+        }
+    }
+
+    private void TryCreatePreMigrationBackup(SqliteConnection sourceConn, int fromVersion)
+    {
+        try
+        {
+            var dbPath = _factory.DatabasePath;
+            var dir = Path.GetDirectoryName(dbPath);
+            if (string.IsNullOrWhiteSpace(dir)) return;
+
+            var baseName = Path.GetFileNameWithoutExtension(dbPath);
+            var stamp = DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
+            var backupPath = Path.Combine(dir, $"{baseName}.pre-v{fromVersion}-{stamp}.db");
+
+            using (var destConn = new SqliteConnection($"Data Source={backupPath};Pooling=False;"))
+            {
+                destConn.Open();
+                sourceConn.BackupDatabase(destConn);
+            }
+
+            PruneOldPreMigrationBackups(dir, baseName);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogError($"DatabaseInitializer.TryCreatePreMigrationBackup(v{fromVersion})", ex);
+        }
+    }
+
+    private static void PruneOldPreMigrationBackups(string dir, string baseName)
+    {
+        try
+        {
+            var oldFiles = Directory.GetFiles(dir, $"{baseName}.pre-v*.db")
+                .OrderByDescending(File.GetLastWriteTimeUtc)
+                .Skip(MaxRetainedPreMigrationBackups)
+                .ToList();
+            foreach (var file in oldFiles)
+            {
+                try { File.Delete(file); } catch { }
+            }
+        }
+        catch
+        {
+            // Ignore pruning errors
+        }
     }
 
     private static int GetUserVersion(SqliteConnection conn)

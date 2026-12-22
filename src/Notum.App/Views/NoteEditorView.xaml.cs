@@ -33,6 +33,93 @@ public partial class NoteEditorView : UserControl
         {
             UpdateFindMatchCount();
         }
+        RefreshWikiLinkAutocomplete();
+    }
+
+    private void EditorTextBox_OnSelectionChanged(object sender, RoutedEventArgs e)
+    {
+        if (_vm?.IsWikiLinkPopupOpen == true)
+        {
+            RefreshWikiLinkAutocomplete();
+        }
+    }
+
+    private void EditorTextBox_OnLostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (WikiLinkPopup.IsKeyboardFocusWithin) return;
+        _vm?.CloseWikiLinkAutocomplete();
+    }
+
+    private void RefreshWikiLinkAutocomplete()
+    {
+        if (_vm is null || !_vm.CanEditActiveContent || !EditorTextBox.IsFocused)
+        {
+            _vm?.CloseWikiLinkAutocomplete();
+            return;
+        }
+
+        int caret = EditorTextBox.CaretIndex;
+        PositionWikiLinkPopup(caret);
+        _ = AppLogger.RunSafeAsync(
+            () => _vm.UpdateWikiLinkAutocompleteAsync(EditorTextBox.Text, caret),
+            "NoteEditorView.WikiLinkAutocomplete");
+    }
+
+    private void PositionWikiLinkPopup(int caretIndex)
+    {
+        try
+        {
+            var rect = EditorTextBox.GetRectFromCharacterIndex(Math.Clamp(caretIndex, 0, EditorTextBox.Text?.Length ?? 0));
+            if (!rect.IsEmpty)
+            {
+                WikiLinkPopup.HorizontalOffset = Math.Max(0, rect.Left);
+                WikiLinkPopup.VerticalOffset = rect.Bottom + 4;
+            }
+        }
+        catch
+        {
+            // Ignore layout race before measure
+        }
+    }
+
+    private void CommitWikiLinkSuggestion(string? explicitTitle = null)
+    {
+        if (_vm is null || !_vm.CanEditActiveContent) return;
+        if (!_vm.TryBuildWikiLinkCompletion(
+                EditorTextBox.Text,
+                EditorTextBox.CaretIndex,
+                explicitTitle,
+                out int replaceStart,
+                out int replaceLength,
+                out string insertion))
+        {
+            return;
+        }
+
+        EditorTextBox.Focus();
+        EditorTextBox.BeginChange();
+        try
+        {
+            EditorTextBox.Select(replaceStart, replaceLength);
+            EditorTextBox.SelectedText = insertion;
+        }
+        finally
+        {
+            EditorTextBox.EndChange();
+        }
+
+        EditorTextBox.CaretIndex = Math.Min(EditorTextBox.Text?.Length ?? 0, replaceStart + insertion.Length);
+        EditorTextBox.SelectionLength = 0;
+    }
+
+    private void WikiLinkSuggestionsList_OnPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (ItemsControl.ContainerFromElement(WikiLinkSuggestionsList, e.OriginalSource as DependencyObject) is ListBoxItem item
+            && item.DataContext is string chosenTitle)
+        {
+            CommitWikiLinkSuggestion(chosenTitle);
+            e.Handled = true;
+        }
     }
 
     private void ClearPlaceholderIfPresent()
@@ -146,6 +233,33 @@ public partial class NoteEditorView : UserControl
     private void EditorTextBox_OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (_vm is null || !_vm.HasNote) return;
+
+        if (_vm.IsWikiLinkPopupOpen)
+        {
+            switch (e.Key)
+            {
+                case Key.Down:
+                    _vm.MoveWikiLinkSelection(1);
+                    WikiLinkSuggestionsList.ScrollIntoView(WikiLinkSuggestionsList.SelectedItem);
+                    e.Handled = true;
+                    return;
+                case Key.Up:
+                    _vm.MoveWikiLinkSelection(-1);
+                    WikiLinkSuggestionsList.ScrollIntoView(WikiLinkSuggestionsList.SelectedItem);
+                    e.Handled = true;
+                    return;
+                case Key.Enter:
+                case Key.Tab:
+                    CommitWikiLinkSuggestion();
+                    e.Handled = true;
+                    return;
+                case Key.Escape:
+                    _vm.CloseWikiLinkAutocomplete();
+                    e.Handled = true;
+                    return;
+            }
+        }
+
         var mods = Keyboard.Modifiers;
 
         if (mods == ModifierKeys.Control)

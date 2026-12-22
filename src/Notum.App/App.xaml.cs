@@ -15,6 +15,7 @@ public partial class App : Application
 
     private AppCompositionRoot? _root;
     private ITrayNotificationService? _trayService;
+    private IdleLockMonitor? _idleLockMonitor;
     private Mutex? _instanceMutex;
     private CancellationTokenSource? _pipeCts;
     private bool _allowRealClose;
@@ -101,6 +102,16 @@ public partial class App : Application
         try
         {
             _root = AppCompositionRoot.Create();
+            if (!_root.StartupHealth.IsHealthy)
+            {
+                AppLogger.LogError("App.StartupQuickCheck", new InvalidOperationException(_root.StartupHealth.Details));
+                MessageBox.Show(
+                    $"Veritabanı açılış sağlık kontrolünde sorun tespit edildi:\n{_root.StartupHealth.Details}\n\n" +
+                    "Veri kaybını önlemek için Ayarlar > Yedekle / Dışa Aktar bölümünden son yedeğinizi geri yüklemeniz veya Bütünlük Denetimi çalıştırmanız önerilir.",
+                    "Notum — Veritabanı Sağlık Uyarısı",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
             _root.NotificationService.Start();
             _root.BackupService.Start();
 
@@ -148,6 +159,21 @@ public partial class App : Application
                 }
             };
             mainWindow.ShouldHideToTrayOnClose = () => !_allowRealClose && _root.MainViewModel.MinimizeToTray;
+
+            _idleLockMonitor = new IdleLockMonitor();
+            _idleLockMonitor.SessionLocked += (_, _) => mainWindow.Dispatcher.BeginInvoke(() =>
+            {
+                try { _root?.MainViewModel.OnWindowsSessionLocked(); }
+                catch (Exception ex) { AppLogger.LogError("App.SessionLocked", ex); }
+            });
+            _idleLockMonitor.IdleTick += (_, idle) =>
+            {
+                if (_root?.MainViewModel.HandleIdleTime(idle) == true)
+                {
+                    _idleLockMonitor?.MarkIdleLockHandled();
+                }
+            };
+            _idleLockMonitor.Start();
 
             mainWindow.Show();
         }
@@ -252,6 +278,7 @@ public partial class App : Application
             _pipeCts.Dispose();
             _pipeCts = null;
         }
+        _idleLockMonitor?.Dispose();
         _trayService?.Dispose();
         _root?.Dispose();
         if (_instanceMutex is not null)

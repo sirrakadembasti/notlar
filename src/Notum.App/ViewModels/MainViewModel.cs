@@ -435,6 +435,31 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>
+    /// Windows oturumu kilitlendiğinde çağrılır: açık Gizlilik Kasası oturumu Dashboard Kilidi'nden bağımsız
+    /// olarak her zaman mühürlenir; Dashboard Kilidi etkinse ve tercih açıksa arayüz de kilitlenir.
+    /// </summary>
+    public void OnWindowsSessionLocked()
+    {
+        if (_autoSaveService.HasPending)
+        {
+            _ = AppLogger.RunSafeAsync(() => _autoSaveService.FlushAsync(), "MainViewModel.SessionLock.Flush");
+        }
+        Workspace.Editor.SealSessionImmediately();
+        if (_lockCoordinator.ApplySessionLockPolicy())
+        {
+            LockDashboard();
+        }
+    }
+
+    /// <summary>Boşta kalma süresi ayarlanan eşiği aştıysa dashboard'ı kilitler ve <c>true</c> döner.</summary>
+    public bool HandleIdleTime(TimeSpan idleTime)
+    {
+        if (IsDashboardLocked || !_lockCoordinator.ShouldLockForIdle(idleTime)) return false;
+        LockDashboard();
+        return true;
+    }
+
     public async Task InitializeAsync()
     {
         await LoadSettingsAsync();

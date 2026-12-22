@@ -1244,6 +1244,44 @@ public class NoteRepository : INoteRepository
         }
     }
 
+    public async Task<List<string>> SuggestTitlesForWikiLinkAsync(string query, long? excludeNoteId = null, int limit = 8)
+    {
+        int safeLimit = Math.Clamp(limit, 1, 25);
+        var cleanQuery = query?.Trim() ?? string.Empty;
+
+        await using var conn = await _factory.CreateConnectionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT DISTINCT n.Title
+            FROM Notes n
+            WHERE n.IsDeleted = 0
+              AND n.IsLocked = 0
+              AND TRIM(n.Title) != ''
+              AND ($excludeId IS NULL OR n.Id != $excludeId)
+              AND ($query = '' OR TR_CONTAINS(n.Title, $query) = 1)
+            ORDER BY
+              CASE WHEN $query != '' AND n.Title = $query COLLATE TR_NOCASE THEN 0 ELSE 1 END,
+              n.UpdatedAt DESC
+            LIMIT $limit;
+            """;
+        cmd.Parameters.AddWithValue("$excludeId", excludeNoteId.HasValue ? excludeNoteId.Value : DBNull.Value);
+        cmd.Parameters.AddWithValue("$query", cleanQuery);
+        cmd.Parameters.AddWithValue("$limit", safeLimit);
+
+        var results = new List<string>(safeLimit);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            var title = reader.GetString(0).Trim();
+            if (!string.IsNullOrWhiteSpace(title) && seen.Add(title))
+            {
+                results.Add(title);
+            }
+        }
+        return results;
+    }
+
     public async Task<Dictionary<string, (int NoteCount, int ReminderCount)>> GetCalendarMonthCountsAsync(int year, int month)
     {
         var startDate = new DateTime(year, month, 1);

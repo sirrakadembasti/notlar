@@ -15,6 +15,7 @@ public sealed class AppCompositionRoot : IDisposable
     public IMarkdownImportService MarkdownImportService { get; }
     public IDatabaseMaintenanceService MaintenanceService { get; }
     public MainViewModel MainViewModel { get; }
+    public (bool IsHealthy, string Details) StartupHealth { get; }
 
     private AppCompositionRoot(
         SqliteConnectionFactory connectionFactory,
@@ -25,7 +26,8 @@ public sealed class AppCompositionRoot : IDisposable
         IBackupService backupService,
         IMarkdownImportService markdownImportService,
         IDatabaseMaintenanceService maintenanceService,
-        MainViewModel mainViewModel)
+        MainViewModel mainViewModel,
+        (bool IsHealthy, string Details) startupHealth)
     {
         ConnectionFactory = connectionFactory;
         SettingsRepository = settingsRepository;
@@ -36,6 +38,7 @@ public sealed class AppCompositionRoot : IDisposable
         MarkdownImportService = markdownImportService;
         MaintenanceService = maintenanceService;
         MainViewModel = mainViewModel;
+        StartupHealth = startupHealth;
     }
 
     public static AppCompositionRoot Create(string? databasePath = null, IDispatcherService? dispatcher = null, bool seedIfEmpty = true)
@@ -43,6 +46,7 @@ public sealed class AppCompositionRoot : IDisposable
         var factory = new SqliteConnectionFactory(databasePath);
         var initializer = new DatabaseInitializer(factory);
         initializer.Initialize(seedIfEmpty: seedIfEmpty);
+        var startupHealth = initializer.RunQuickCheck();
 
         ITagRepository tagRepo = new TagRepository(factory);
         INoteRepository noteRepo = new NoteRepository(factory, tagRepo);
@@ -99,7 +103,8 @@ public sealed class AppCompositionRoot : IDisposable
             backupService,
             markdownImportService,
             maintenanceService,
-            mainVm);
+            mainVm,
+            startupHealth);
     }
 
     public MainWindow CreateMainWindow() =>
