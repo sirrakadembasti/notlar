@@ -670,11 +670,12 @@ public class WpfUiVerificationTests : IDisposable
             listView.UpdateLayout();
             Assert.Equal(2, listView.CardGridColumns);
 
-            hostWindow.Width = 1480;
+            // Size the view itself: Windows caps a window's width at the screen size, which is 1024px on CI runners.
+            listView.Width = 1480;
             listView.UpdateLayout();
             Assert.Equal(3, listView.CardGridColumns);
 
-            hostWindow.Width = 500;
+            listView.Width = 500;
             listView.UpdateLayout();
             Assert.Equal(1, listView.CardGridColumns);
 
@@ -748,8 +749,11 @@ public class WpfUiVerificationTests : IDisposable
 
                 Assert.Equal(savedW, window2.Width, 2);
                 Assert.Equal(savedH, window2.Height, 2);
-                Assert.Equal(80, window2.Left, 2);
-                Assert.Equal(80, window2.Top, 2);
+                // Restore keeps the window on screen, so small displays (CI runners use 1024x768) shift the saved 80,80.
+                double maxLeft = SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth - savedW;
+                double maxTop = SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight - savedH;
+                Assert.Equal(Math.Min(80, Math.Max(SystemParameters.VirtualScreenLeft, maxLeft)), window2.Left, 2);
+                Assert.Equal(Math.Min(80, Math.Max(SystemParameters.VirtualScreenTop, maxTop)), window2.Top, 2);
                 Assert.Equal(350, window2.WorkspaceView.UserSplitListWidth!.Value, 1);
             }
             finally
