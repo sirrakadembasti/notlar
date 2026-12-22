@@ -516,12 +516,12 @@ public class WpfUiVerificationTests : IDisposable
             Assert.True(editorBox.Undo());
             Assert.Equal("Başlangıç", editorBox.Text);
 
-            // Long checklist must sit inside ChecklistScrollViewer with vertical scrolling
+            // Long checklist must scroll inside the details strip instead of growing it
             vm.Workspace.Editor.Content = string.Join("\n", Enumerable.Range(1, 10).Select(i => $"- [ ] Görev {i}"));
             vm.Workspace.Editor.FlushContentAnalysisNow();
             editorView.UpdateLayout();
-            var scroll = Assert.IsType<ScrollViewer>(editorView.FindName("ChecklistScrollViewer"));
-            Assert.True(scroll.MaxHeight <= 100);
+            var scroll = Assert.IsType<ScrollViewer>(editorView.FindName("NoteDetailsScrollViewer"));
+            Assert.True(scroll.ActualHeight <= editorView.ActualHeight * 0.26 + 1);
             Assert.True(scroll.ScrollableHeight > 0);
             Assert.Equal("Kontrol Listesi (0/10 tamamlandı)", vm.Workspace.Editor.ChecklistSummaryHeader);
 

@@ -677,50 +677,12 @@
             <ScrollViewer x:Name="NoteDetailsScrollViewer"
                           VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled">
-            <StackPanel>
+            <StackPanel x:Name="NoteDetailsContent">
 
-                <!-- Interactive Checklist Items (when note contains tasks) -->
-                <Border Background="{DynamicResource GlassFillBrush}"
-                        BorderBrush="{DynamicResource DividerBrush}"
-                        BorderThickness="1"
-                        CornerRadius="9"
-                        Padding="10,6"
-                        Margin="0,0,0,6"
-                        Visibility="{Binding ShowChecklist, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <StackPanel>
-                        <TextBlock Text="{Binding ChecklistSummaryHeader}"
-                                   FontSize="11" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource AccentBlueLightBrush}"
-                                   Margin="0,0,0,4"/>
-                        <ScrollViewer x:Name="ChecklistScrollViewer"
-                                      MaxHeight="96"
-                                      VerticalScrollBarVisibility="Auto"
-                                      HorizontalScrollBarVisibility="Disabled">
-                            <ItemsControl ItemsSource="{Binding ChecklistItems}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <CheckBox IsChecked="{Binding IsChecked, Mode=OneWay}"
-                                                  IsEnabled="{Binding DataContext.IsEditable, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
-                                                  Command="{Binding DataContext.ToggleChecklistEntryCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
-                                                  CommandParameter="{Binding}"
-                                                  Margin="0,1.5"
-                                                  Cursor="Hand">
-                                            <TextBlock Text="{Binding Text}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
-                                        </CheckBox>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
-                    </StackPanel>
-                </Border>
-
-                <!-- Attachments (ARC-02 MaxHeight + ScrollViewer) -->
-                <ScrollViewer MaxHeight="96"
-                              VerticalScrollBarVisibility="Auto"
-                              HorizontalScrollBarVisibility="Disabled"
+                <!-- Attachments -->
+                <ItemsControl ItemsSource="{Binding Attachments}"
                               Visibility="{Binding ShowNoteAttachments, Converter={StaticResource BoolToVisibilityConverter}}"
                               Margin="0,0,0,4">
-                <ItemsControl ItemsSource="{Binding Attachments}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <WrapPanel Orientation="Horizontal"/>
@@ -764,14 +726,11 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                </ScrollViewer>
 
-                <!-- Note Reminders (ARC-02 MaxHeight + ScrollViewer) -->
-                <ScrollViewer MaxHeight="96"
-                              VerticalScrollBarVisibility="Auto"
-                              HorizontalScrollBarVisibility="Disabled"
-                              Visibility="{Binding ShowNoteReminders, Converter={StaticResource BoolToVisibilityConverter}}">
-                <ItemsControl ItemsSource="{Binding Reminders}">
+                <!-- Note Reminders -->
+                <ItemsControl ItemsSource="{Binding Reminders}"
+                              Visibility="{Binding ShowNoteReminders, Converter={StaticResource BoolToVisibilityConverter}}"
+                              Margin="0,0,0,4">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <WrapPanel Orientation="Horizontal"/>
@@ -808,7 +767,6 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                </ScrollViewer>
 
                 <!-- WikiLinks & Backlinks Strip (F7) -->
                 <Border Background="{DynamicResource GlassFillBrush}"
@@ -885,6 +843,35 @@
                     </WrapPanel>
                 </Border>
 
+                <!-- Interactive Checklist Items (last, because it can be much longer than the other strips) -->
+                <Border Background="{DynamicResource GlassFillBrush}"
+                        BorderBrush="{DynamicResource DividerBrush}"
+                        BorderThickness="1"
+                        CornerRadius="9"
+                        Padding="10,6"
+                        Margin="0,0,0,6"
+                        Visibility="{Binding ShowChecklist, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <StackPanel>
+                        <TextBlock Text="{Binding ChecklistSummaryHeader}"
+                                   FontSize="11" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource AccentBlueLightBrush}"
+                                   Margin="0,0,0,4"/>
+                            <ItemsControl ItemsSource="{Binding ChecklistItems}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <CheckBox IsChecked="{Binding IsChecked, Mode=OneWay}"
+                                                  IsEnabled="{Binding DataContext.IsEditable, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
+                                                  Command="{Binding DataContext.ToggleChecklistEntryCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
+                                                  CommandParameter="{Binding}"
+                                                  Margin="0,1.5"
+                                                  Cursor="Hand">
+                                            <TextBlock Text="{Binding Text}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                        </CheckBox>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                    </StackPanel>
+                </Border>
             </StackPanel>
             </ScrollViewer>
 

@@ -6,6 +6,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using Microsoft.Data.Sqlite;
 using Notum.App;
+using Notum.App.Controls;
 using Notum.App.Data;
 using Notum.App.Models;
 using Notum.App.Services;
@@ -284,6 +285,98 @@ public sealed class ShortcutAndLayoutTests : IDisposable
 
             var findButton = Descendants<Button>(editor).Single(b => Equals(b.Command, vm.Workspace.Editor.OpenFindCommand));
             Assert.True(findButton.IsEnabled);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Theory]
+    [InlineData("SplitEditor")]
+    [InlineData("Card")]
+    public Task NoteCards_NeverExceedTheList_WhenItSuddenlyShrinks(string viewMode) => WpfTestHost.RunAsync(async () =>
+    {
+        using var bindingGate = new WpfUiVerificationTests.BindingErrorCapture();
+        var notes = new NoteRepository(_factory);
+        for (int i = 0; i < 40; i++) await notes.CreateAsync($"Uzun başlıklı deneme notu {i}", "- [ ] bir\n- [x] iki");
+        using var vm = CreateMainViewModel();
+        await vm.InitializeAsync();
+        var window = ShowOffScreen(vm);
+        try
+        {
+            window.Width = 1080;
+            window.Height = 720;
+            await vm.Workspace.SwitchViewModeCommand.ExecuteAsync(viewMode);
+            if (viewMode == "Card") vm.Workspace.IsEditorOpen = false;
+            window.UpdateLayout();
+            var view = window.WorkspaceView;
+            var list = (ListBox)view.FindName(viewMode == "Card" ? "CardGridListBox" : "SplitListBox");
+
+            // The panel keeps measuring off-screen items in the background; shrinking the list
+            // while that is pending is what used to leave the cards at their old, wider size.
+            var scroll = Descendants<ScrollViewer>(list).First();
+            foreach (int pause in new[] { 50, 20, 50, 80 })
+            {
+                scroll.ScrollToEnd();
+                await Task.Delay(50);
+                scroll.ScrollToTop();
+                await Task.Delay(50);
+                if (viewMode == "Card") view.Width = 1000;
+                view.SetSavedSplitListWidth(345);
+                await Task.Delay(pause);
+                if (viewMode == "Card") view.Width = 790;
+                view.SetSavedSplitListWidth(235);
+                await Task.Delay(250);
+
+                double available = Descendants<ScrollContentPresenter>(list).First().ActualWidth;
+                var cards = Descendants<NoteCard>(list).Where(c => c.IsVisible).ToList();
+                Assert.NotEmpty(cards);
+                Assert.All(cards, card =>
+                {
+                    double right = card.TranslatePoint(new Point(card.ActualWidth, 0), list).X;
+                    Assert.True(right <= available + 1, $"{pause} ms: kart {right:F0} px'e uzanıyor, liste {available:F0} px.");
+                });
+            }
+            Assert.Empty(bindingGate.Errors);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public Task DetailsStrip_HasOneScrollBar_AndNeverCutsARowAtItsBottomEdge() => WpfTestHost.RunAsync(async () =>
+    {
+        using var vm = CreateMainViewModel();
+        await vm.InitializeAsync();
+        var window = ShowOffScreen(vm);
+        try
+        {
+            var note = await new NoteRepository(_factory).CreateAsync(
+                "Şerit", "[[Bağlantı]]\n" + string.Join("\n", Enumerable.Range(1, 12).Select(i => $"- [ ] Görev {i}")));
+            await new ReminderRepository(_factory).CreateAsync(note.Id, "Hatırlatıcı", DateTime.Now.AddDays(1));
+            await vm.OpenNoteByIdAsync(note.Id);
+            var editor = Descendants<NoteEditorView>(window).Single();
+            var strip = (ScrollViewer)editor.FindName("NoteDetailsScrollViewer");
+
+            for (double height = 700; height <= 760; height += 7)
+            {
+                window.WorkspaceView.Height = height - 60;
+                await Task.Delay(40);
+                window.UpdateLayout();
+
+                Assert.True(strip.ScrollableHeight > 0);
+                Assert.True(strip.ActualHeight >= editor.ActualHeight * 0.26 - 40, $"{height}: şerit gereksiz yere {strip.ActualHeight:F0} px'e indi.");
+                Assert.Empty(Descendants<ScrollViewer>(strip));
+                Assert.All(Descendants<CheckBox>(strip), box =>
+                {
+                    double top = box.TranslatePoint(default, strip).Y;
+                    Assert.False(top < strip.ActualHeight - 0.5 && top + box.ActualHeight > strip.ActualHeight + 0.5,
+                        $"{height}: satır {top:F0}-{top + box.ActualHeight:F0} px, şerit {strip.ActualHeight:F0} px.");
+                });
+            }
         }
         finally
         {

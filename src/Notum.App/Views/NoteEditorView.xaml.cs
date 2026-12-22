@@ -6,6 +6,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -34,6 +35,7 @@ public partial class NoteEditorView : UserControl
         FindBar.SizeChanged += (_, _) => UpdateDetailsMaxHeight();
         FindBar.IsVisibleChanged += (_, _) => UpdateDetailsMaxHeight();
         NoteDetailsScrollViewer.SizeChanged += (_, _) => UpdateDetailsMaxHeight();
+        NoteDetailsContent.SizeChanged += (_, _) => UpdateDetailsMaxHeight();
     }
 
     private const double CompactToolbarWidth = 580;
@@ -58,8 +60,37 @@ public partial class NoteEditorView : UserControl
         double shared = TextAreaGrid.ActualHeight + NoteDetailsScrollViewer.ActualHeight;
         double findBar = FindBar.IsVisible ? FindBar.ActualHeight + FindBar.Margin.Bottom : 0;
         double limit = Math.Min(ActualHeight * 0.26, shared - findBar - MinTextHeight);
-        if (limit < MinDetailsHeight) limit = 0;
+        limit = limit < MinDetailsHeight ? 0 : SnapToWholeRows(limit);
         if (Math.Abs(NoteDetailsScrollViewer.MaxHeight - limit) > 0.5) NoteDetailsScrollViewer.MaxHeight = limit;
+    }
+
+    /// <summary>Şerit taşıyorsa sınırı yukarı çeker; böylece alt kenarda yarım satır veya ince bir çizgi görünmez.</summary>
+    private double SnapToWholeRows(double limit)
+    {
+        if (NoteDetailsContent.ActualHeight <= limit) return limit;
+
+        double cut = limit;
+        foreach (var (top, bottom) in RowSpans(NoteDetailsContent).OrderByDescending(span => span.Top))
+        {
+            if (top < cut && cut < bottom) cut = top;
+        }
+        return cut >= MinDetailsHeight / 2 ? cut : limit;
+    }
+
+    private IEnumerable<(double Top, double Bottom)> RowSpans(DependencyObject parent)
+    {
+        const double chipHeight = 36; // Of a taller container only its top edge counts as a row; its rows are visited on their own.
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            if (VisualTreeHelper.GetChild(parent, i) is not FrameworkElement { IsVisible: true } child) continue;
+            if (child is CheckBox or Border { Background: not null }) // Borders without a background are invisible template parts.
+            {
+                double top = child.TranslatePoint(default, NoteDetailsContent).Y;
+                yield return (top, top + Math.Min(child.ActualHeight, chipHeight));
+            }
+            if (child is CheckBox) continue;
+            foreach (var span in RowSpans(child)) yield return span;
+        }
     }
 
     private void FindButton_OnClick(object sender, RoutedEventArgs e) => FocusFindBox();
