@@ -1,4 +1,7 @@
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+using System.Text;
 using Microsoft.Win32;
 using Notum.App.Data;
 using Notum.App.Services;
@@ -10,7 +13,8 @@ namespace Notum.Tests;
 /// <summary>Uses its own folder and registry branch; the real start-up settings of the computer are never touched.</summary>
 public sealed class AutoStartServiceTests : IDisposable
 {
-    private const string Exe = @"C:\Program Dosyaları\Notum\Notum.exe";
+    // Letters of several alphabets: no single Windows code page holds them all, so only a Unicode shortcut passes.
+    private const string Exe = @"C:\Program Dosyaları Ωж\Notum\Notum.exe";
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "notum_autostart_" + Guid.NewGuid().ToString("N"));
     private readonly string _registryRoot = @"Software\NotumTests\" + Guid.NewGuid().ToString("N");
 
@@ -35,14 +39,32 @@ public sealed class AutoStartServiceTests : IDisposable
         Assert.True(service.SetEnabled(true));
         Assert.True(service.IsEnabled());
         Assert.Null(RunValue());
-        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
-        dynamic link = shell.CreateShortcut(Shortcut);
-        Assert.Equal(Exe, (string)link.TargetPath);
-        Assert.Equal(AutoStartService.StartupArgument, (string)link.Arguments);
+        var (target, arguments) = ReadShortcut(Shortcut);
+        Assert.Equal(Exe, target);
+        Assert.Equal(AutoStartService.StartupArgument, arguments);
 
         Assert.True(service.SetEnabled(false));
         Assert.False(File.Exists(Shortcut));
         Assert.False(service.IsEnabled());
+    }
+
+    /// <summary>WScript.Shell would be shorter, but it reads paths in the language of the computer and loses other letters.</summary>
+    private static (string Target, string Arguments) ReadShortcut(string path)
+    {
+        var link = (AutoStartService.IShellLinkW)new AutoStartService.ShellLink();
+        try
+        {
+            ((IPersistFile)link).Load(path, 0);
+            var target = new StringBuilder(260);
+            link.GetPath(target, target.Capacity, IntPtr.Zero, 0);
+            var arguments = new StringBuilder(260);
+            link.GetArguments(arguments, arguments.Capacity);
+            return (target.ToString(), arguments.ToString());
+        }
+        finally
+        {
+            Marshal.FinalReleaseComObject(link);
+        }
     }
 
     [Fact]

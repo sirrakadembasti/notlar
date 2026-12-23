@@ -134,10 +134,10 @@ public sealed class AutoStartService : IAutoStartService
     }
 
     [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
-    private class ShellLink;
+    internal class ShellLink;
 
     [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("000214F9-0000-0000-C000-000000000046")]
-    private interface IShellLinkW
+    internal interface IShellLinkW
     {
         void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder file, int size, IntPtr findData, uint flags);
         void GetIDList(out IntPtr idList);
