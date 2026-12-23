@@ -401,4 +401,177 @@ public sealed class ShortcutAndLayoutTests : IDisposable
             ThemeService.ApplyTheme(themes[0]);
         }
     });
+
+    [Theory]
+    [InlineData("SplitEditor")]
+    [InlineData("Card")]
+    public Task BackToNotesLink_KeepsTheChosenView(string viewMode) => WpfTestHost.RunAsync(async () =>
+    {
+        using var vm = CreateMainViewModel();
+        await vm.InitializeAsync();
+        await vm.Workspace.SwitchViewModeCommand.ExecuteAsync(viewMode);
+        var note = vm.Workspace.Notes[1];
+        await vm.OpenNoteByIdAsync(note.Id);
+        vm.Workspace.Editor.Title = "Listeye dönmeden önce yazıldı";
+
+        await vm.Workspace.Editor.CloseEditorCommand.ExecuteAsync(null);
+        await Task.Delay(100);
+
+        Assert.Equal(viewMode, vm.Workspace.ViewMode.ToString());
+        Assert.True(vm.Workspace.ShowListPane);
+        Assert.Null(vm.Workspace.SelectedNote);
+        if (viewMode == "SplitEditor") Assert.False(vm.Workspace.Editor.HasNote);
+        Assert.Equal("Listeye dönmeden önce yazıldı", (await new NoteRepository(_factory).GetByIdAsync(note.Id))!.Title);
+
+        vm.Workspace.OpenNoteCommand.Execute(vm.Workspace.PagedNotes[0]);
+        await Task.Delay(100);
+        Assert.True(vm.Workspace.Editor.HasNote);
+    });
+
+    [Theory]
+    [InlineData("SplitEditor")]
+    [InlineData("Card")]
+    public Task CardMenu_PinsCopiesAndDeletes(string viewMode) => WpfTestHost.RunAsync(async () =>
+    {
+        using var bindingGate = new WpfUiVerificationTests.BindingErrorCapture();
+        var notes = new NoteRepository(_factory);
+        var target = await notes.CreateAsync("Menü denemesi", "gövde metni");
+        using var vm = CreateMainViewModel();
+        await vm.InitializeAsync();
+        var window = ShowOffScreen(vm);
+        try
+        {
+            await vm.Workspace.SwitchViewModeCommand.ExecuteAsync(viewMode);
+
+            async Task ClickAsync(string item, string? expectedHeader = null)
+            {
+                await Task.Delay(100);
+                window.UpdateLayout();
+                var card = Descendants<NoteCard>(window).First(c => c.IsVisible && (c.DataContext as Note)?.Id == target.Id);
+                card.ContextMenu!.PlacementTarget = card;
+                card.ContextMenu.IsOpen = true;
+                await Task.Delay(100);
+                var menuItem = (MenuItem)card.FindName(item);
+                if (expectedHeader is not null) Assert.Equal(expectedHeader, menuItem.Header);
+                menuItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                card.ContextMenu.IsOpen = false;
+                await Task.Delay(200);
+            }
+
+            await ClickAsync("PinMenuItem", "Sabitle");
+            Assert.True((await notes.GetByIdAsync(target.Id))!.IsPinned);
+            await ClickAsync("PinMenuItem", "Sabitlemeyi Kaldır");
+            Assert.False((await notes.GetByIdAsync(target.Id))!.IsPinned);
+
+            await ClickAsync("DuplicateMenuItem");
+            var copy = Assert.Single(vm.Workspace.Notes, n => n.Title == "Menü denemesi (Kopya)");
+            Assert.Equal("gövde metni", (await notes.GetByIdAsync(copy.Id))!.Content);
+            Assert.Contains(vm.Workspace.PagedNotes, n => n.Id == copy.Id);
+
+            // Deleting the note that is open must also take it out of the editor.
+            if (viewMode == "SplitEditor") await vm.OpenNoteByIdAsync(target.Id);
+            await ClickAsync("DeleteMenuItem");
+            Assert.True((await notes.GetByIdAsync(target.Id))!.IsDeleted);
+            Assert.DoesNotContain(vm.Workspace.Notes, n => n.Id == target.Id);
+            Assert.NotEqual(target.Id, vm.Workspace.Editor.CurrentNote?.Id);
+            Assert.Contains(vm.Workspace.Notes, n => n.Id == copy.Id);
+            // WPF's stock ComboBoxItem style logs this while the folder picker is refilled; it is unrelated to the menu.
+            Assert.DoesNotContain(bindingGate.Errors, e => !e.Contains("target element is 'ComboBoxItem'"));
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public Task CopyingALockedNoteFromTheList_KeepsItEncrypted() => WpfTestHost.RunAsync(async () =>
+    {
+        var notes = new NoteRepository(_factory);
+        var locked = await notes.CreateAsync("Kasa", "gizli içerik");
+        await notes.LockNoteAsync(locked.Id, "ENCv2:deneme", "tuz", "ozet");
+        using var vm = CreateMainViewModel();
+        await vm.InitializeAsync();
+
+        await vm.DuplicateNoteFromListAsync(locked.Id);
+
+        var copy = await notes.GetByIdAsync(Assert.Single(vm.Workspace.Notes, n => n.Title == "Kasa (Kopya)").Id);
+        Assert.True(copy!.IsLocked);
+        Assert.Equal("ENCv2:deneme", copy.Content);
+        Assert.DoesNotContain("gizli", copy.Excerpt);
+    });
+
+    [Fact]
+    public Task NoteList_ShowsTenNotesPerPage_AndKeepsThePageSensible() => WpfTestHost.RunAsync(async () =>
+    {
+        using var bindingGate = new WpfUiVerificationTests.BindingErrorCapture();
+        var notes = new NoteRepository(_factory);
+        using var vm = CreateMainViewModel();
+        await vm.InitializeAsync();
+        var ws = vm.Workspace;
+        Assert.False(ws.HasMultiplePages); // the six sample notes fit on one page
+
+        for (int i = 0; i < 115; i++) await notes.CreateAsync($"Sayfa denemesi {i}", "");
+        await vm.RefreshAllAsync(reloadEditor: false); // 121 notes
+        var window = ShowOffScreen(vm);
+        try
+        {
+            window.Width = 1080;
+            window.Height = 720;
+            window.WorkspaceView.SetSavedSplitListWidth(235);
+            await Task.Delay(100);
+            window.UpdateLayout();
+            var pager = (StackPanel)window.WorkspaceView.FindName("NotePager");
+            ws.GoToPageCommand.Execute(1);
+
+            Assert.Equal(13, ws.PageCount);
+            var seen = new List<long>();
+            for (int page = 1; page <= 13; page++)
+            {
+                Assert.Equal(page, ws.CurrentPage);
+                Assert.Equal(page == 13 ? 1 : 10, ws.PagedNotes.Count);
+                Assert.Equal(5, ws.PageItems.Count);
+                Assert.Equal(page, Assert.Single(ws.PageItems, p => p.IsCurrent).Number);
+                seen.AddRange(ws.PagedNotes.Select(n => n.Id));
+
+                window.UpdateLayout();
+                Assert.True(pager.IsVisible);
+                Assert.True(pager.DesiredSize.Width <= ((FrameworkElement)pager.Parent).ActualWidth + 0.5, $"Sayfa {page}: çubuk {pager.DesiredSize.Width:F0} px.");
+                Assert.Equal(page < 13, ws.NextPageCommand.CanExecute(null));
+                if (page < 13) ws.NextPageCommand.Execute(null);
+            }
+            Assert.Equal(ws.Notes.Select(n => n.Id), seen);
+
+            // The numbered buttons really work.
+            window.UpdateLayout();
+            var first = Descendants<Button>(pager).Single(b => b.CommandParameter is 1);
+            Assert.True(first.IsEnabled);
+            first.Command.Execute(first.CommandParameter);
+            Assert.Equal(1, ws.CurrentPage);
+
+            // Emptying the last page falls back to the one before it.
+            ws.GoToPageCommand.Execute(13);
+            await vm.DeleteNoteFromListAsync(ws.PagedNotes[0].Id);
+            Assert.Equal(12, ws.CurrentPage);
+            Assert.Equal(12, ws.PageCount);
+
+            // A refresh keeps the page, opening a note turns to it, a new filter starts over.
+            await vm.RefreshAllAsync(reloadEditor: false);
+            Assert.Equal(12, ws.CurrentPage);
+            await vm.OpenNoteByIdAsync(ws.Notes[34].Id);
+            Assert.Equal(4, ws.CurrentPage);
+            vm.StatsHeader.SetSortOption(NoteSortOption.TitleAsc);
+            await vm.RefreshNotesListAsync();
+            Assert.Equal(1, ws.CurrentPage);
+
+            // Bulk selection still covers every page.
+            ws.SelectAllNotesForBulk();
+            Assert.Equal(120, ws.BulkSelectedCount);
+            Assert.Empty(bindingGate.Errors);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
 }

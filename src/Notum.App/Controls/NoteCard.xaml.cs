@@ -22,6 +22,12 @@ public partial class NoteCard : UserControl
     public static readonly DependencyProperty TogglePinCommandProperty = DependencyProperty.Register(
         nameof(TogglePinCommand), typeof(ICommand), typeof(NoteCard));
 
+    public static readonly DependencyProperty DuplicateCommandProperty = DependencyProperty.Register(
+        nameof(DuplicateCommand), typeof(ICommand), typeof(NoteCard));
+
+    public static readonly DependencyProperty DeleteCommandProperty = DependencyProperty.Register(
+        nameof(DeleteCommand), typeof(ICommand), typeof(NoteCard));
+
     public static readonly DependencyProperty IsMultiSelectModeProperty = DependencyProperty.Register(
         nameof(IsMultiSelectMode), typeof(bool), typeof(NoteCard), new PropertyMetadata(false));
 
@@ -33,6 +39,7 @@ public partial class NoteCard : UserControl
 
     private Point _dragStartPoint;
     private bool _isDragging;
+    private Note? _menuNote;
 
     public bool IsSelected
     {
@@ -74,6 +81,18 @@ public partial class NoteCard : UserControl
     {
         get => (ICommand?)GetValue(TogglePinCommandProperty);
         set => SetValue(TogglePinCommandProperty, value);
+    }
+
+    public ICommand? DuplicateCommand
+    {
+        get => (ICommand?)GetValue(DuplicateCommandProperty);
+        set => SetValue(DuplicateCommandProperty, value);
+    }
+
+    public ICommand? DeleteCommand
+    {
+        get => (ICommand?)GetValue(DeleteCommandProperty);
+        set => SetValue(DeleteCommandProperty, value);
     }
 
     public ICommand? ToggleBulkSelectCommand
@@ -165,6 +184,32 @@ public partial class NoteCard : UserControl
         if (DataContext is Note note && OpenCommand?.CanExecute(note) == true)
         {
             OpenCommand.Execute(note);
+        }
+    }
+
+    // Notes in the trash can be neither pinned nor copied, and deleting them there would be permanent.
+    private void Card_OnContextMenuOpening(object sender, ContextMenuEventArgs e) =>
+        e.Handled = DataContext is not Note { IsDeleted: false };
+
+    private void CardMenu_OnOpened(object sender, RoutedEventArgs e)
+    {
+        // The list recycles cards, so remember the note the menu was opened for.
+        _menuNote = DataContext as Note;
+        PinMenuItem.Header = _menuNote?.IsPinned == true ? "Sabitlemeyi Kaldır" : "Sabitle";
+        PinMenuItem.Visibility = _menuNote?.IsArchived == true ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void PinMenuItem_OnClick(object sender, RoutedEventArgs e) => ExecuteForMenuNote(TogglePinCommand);
+
+    private void DuplicateMenuItem_OnClick(object sender, RoutedEventArgs e) => ExecuteForMenuNote(DuplicateCommand);
+
+    private void DeleteMenuItem_OnClick(object sender, RoutedEventArgs e) => ExecuteForMenuNote(DeleteCommand);
+
+    private void ExecuteForMenuNote(ICommand? command)
+    {
+        if (_menuNote is { } note && command?.CanExecute(note) == true)
+        {
+            command.Execute(note);
         }
     }
 

@@ -4,7 +4,15 @@
              xmlns:services="clr-namespace:Notum.App.Services"
              Focusable="True"
              FocusVisualStyle="{x:Null}"
+             ContextMenuOpening="Card_OnContextMenuOpening"
              KeyDown="UserControl_OnKeyDown">
+    <UserControl.ContextMenu>
+        <ContextMenu Style="{StaticResource GlassContextMenuStyle}" Opened="CardMenu_OnOpened">
+            <MenuItem x:Name="PinMenuItem" Header="Sabitle" Click="PinMenuItem_OnClick"/>
+            <MenuItem x:Name="DuplicateMenuItem" Header="Notu Kopyala" Click="DuplicateMenuItem_OnClick"/>
+            <MenuItem x:Name="DeleteMenuItem" Header="Sil (Çöp Kutusuna Taşı)" Foreground="{DynamicResource AccentRedLightBrush}" Click="DeleteMenuItem_OnClick"/>
+        </ContextMenu>
+    </UserControl.ContextMenu>
     <Border x:Name="CardRoot"
             CornerRadius="13"
             BorderThickness="1"

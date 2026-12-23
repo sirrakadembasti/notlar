@@ -76,14 +76,14 @@ public partial class NoteListView : UserControl
         {
             _vm = vm;
             _vm.PropertyChanged += OnVmPropertyChanged;
-            _vm.Notes.CollectionChanged += OnNotesCollectionChanged;
+            _vm.PagedNotes.CollectionChanged += OnNotesCollectionChanged;
         }
         else if (_vm is not null)
         {
             _vm.PropertyChanged -= OnVmPropertyChanged;
-            _vm.Notes.CollectionChanged -= OnNotesCollectionChanged;
+            _vm.PagedNotes.CollectionChanged -= OnNotesCollectionChanged;
             _vm.PropertyChanged += OnVmPropertyChanged;
-            _vm.Notes.CollectionChanged += OnNotesCollectionChanged;
+            _vm.PagedNotes.CollectionChanged += OnNotesCollectionChanged;
         }
         RebuildCardRows();
         ApplyPaneLayout();
@@ -95,7 +95,7 @@ public partial class NoteListView : UserControl
         if (_vm is not null)
         {
             _vm.PropertyChanged -= OnVmPropertyChanged;
-            _vm.Notes.CollectionChanged -= OnNotesCollectionChanged;
+            _vm.PagedNotes.CollectionChanged -= OnNotesCollectionChanged;
         }
     }
 
@@ -104,10 +104,10 @@ public partial class NoteListView : UserControl
     private void RebuildCardRows()
     {
         CardRows.Clear();
-        if (_vm is null || _vm.Notes.Count == 0) return;
+        if (_vm is null || _vm.PagedNotes.Count == 0) return;
 
         int cols = Math.Max(1, CardGridColumns);
-        var notes = _vm.Notes;
+        var notes = _vm.PagedNotes;
         for (int i = 0; i < notes.Count; i += cols)
         {
             int count = Math.Min(cols, notes.Count - i);
@@ -147,14 +147,14 @@ public partial class NoteListView : UserControl
         if (_vm is not null)
         {
             _vm.PropertyChanged -= OnVmPropertyChanged;
-            _vm.Notes.CollectionChanged -= OnNotesCollectionChanged;
+            _vm.PagedNotes.CollectionChanged -= OnNotesCollectionChanged;
         }
 
         _vm = DataContext as NoteWorkspaceViewModel;
         if (_vm is not null)
         {
             _vm.PropertyChanged += OnVmPropertyChanged;
-            _vm.Notes.CollectionChanged += OnNotesCollectionChanged;
+            _vm.PagedNotes.CollectionChanged += OnNotesCollectionChanged;
             RebuildCardRows();
             ApplyPaneLayout();
         }
@@ -174,6 +174,16 @@ public partial class NoteListView : UserControl
         {
             ApplyPaneLayout();
         }
+        else if (e.PropertyName == nameof(NoteWorkspaceViewModel.CurrentPage))
+        {
+            ScrollToFirstNote();
+        }
+    }
+
+    private void ScrollToFirstNote()
+    {
+        if (CardRows.Count > 0) CardGridListBox.ScrollIntoView(CardRows[0]);
+        if (_vm is { PagedNotes.Count: > 0 }) SplitListBox.ScrollIntoView(_vm.PagedNotes[0]);
     }
 
     private void ApplyPaneLayout()

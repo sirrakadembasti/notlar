@@ -49,26 +49,6 @@
             <Setter Property="MinWidth" Value="24"/>
         </Style>
 
-        <Style x:Key="DarkMenuItemStyle" TargetType="MenuItem">
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Padding" Value="10,6"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="MenuItem">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter ContentSource="Header"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsHighlighted" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentBlueBgBrush}"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
     </UserControl.Resources>
 
     <Border x:Name="SidebarRootBorder"
@@ -260,11 +240,7 @@
                                         HorizontalContentAlignment="Stretch"
                                         Margin="0,0.5">
                                     <Button.ContextMenu>
-                                        <ContextMenu Background="{DynamicResource BgPopupBrush}"
-                                                     BorderBrush="{DynamicResource BorderHoverBrush}"
-                                                     BorderThickness="1"
-                                                     Padding="4"
-                                                     ItemContainerStyle="{StaticResource DarkMenuItemStyle}">
+                                        <ContextMenu Style="{StaticResource GlassContextMenuStyle}">
                                             <MenuItem Header="Klasörü Düzenle"
                                                       Command="{Binding PlacementTarget.Tag.EditNotebookCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                       CommandParameter="{Binding}"/>

@@ -244,7 +244,9 @@
                                         <controls:NoteCard IsCompact="False"
                                                            IsGridCard="False"
                                                            OpenCommand="{Binding DataContext.OpenNoteCommand, RelativeSource={RelativeSource AncestorType={x:Type views:CalendarAgendaView}}}"
-                                                           TogglePinCommand="{Binding DataContext.TogglePinCommand, RelativeSource={RelativeSource AncestorType={x:Type views:CalendarAgendaView}}}">
+                                                           TogglePinCommand="{Binding DataContext.TogglePinCommand, RelativeSource={RelativeSource AncestorType={x:Type views:CalendarAgendaView}}}"
+                                                           DuplicateCommand="{Binding DataContext.DuplicateNoteCommand, RelativeSource={RelativeSource AncestorType={x:Type views:CalendarAgendaView}}}"
+                                                           DeleteCommand="{Binding DataContext.DeleteNoteCommand, RelativeSource={RelativeSource AncestorType={x:Type views:CalendarAgendaView}}}">
                                             <controls:NoteCard.IsSelected>
                                                 <MultiBinding Converter="{StaticResource NoteSelectedMultiConverter}">
                                                     <Binding/>

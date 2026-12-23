@@ -154,8 +154,13 @@ public partial class App : Application
             {
                 if (mainWindow.WindowState == WindowState.Minimized && _root.MainViewModel.MinimizeToTray)
                 {
-                    mainWindow.Hide();
-                    _ = AppLogger.RunSafeAsync(() => _root.MainViewModel.OnClosingAsync(), "App.MinimizeToTrayFlush");
+                    // Minimizing keeps the taskbar button; only closing hides the window to the tray.
+                    // The "lock when back from the tray" choice still covers a minimized window.
+                    _ = AppLogger.RunSafeAsync(async () =>
+                    {
+                        await _root.MainViewModel.OnClosingAsync();
+                        _root.MainViewModel.OnRestoredFromTray();
+                    }, "App.MinimizeFlush");
                 }
             };
             mainWindow.ShouldHideToTrayOnClose = () => !_allowRealClose && _root.MainViewModel.MinimizeToTray;

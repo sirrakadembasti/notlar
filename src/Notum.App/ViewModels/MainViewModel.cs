@@ -28,6 +28,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private bool _initialSettingsApplied;
     private int _notesQueryVersion;
+    private (NavigationFilter, long?, string?, ArchiveSubFilter, NoteSortOption)? _lastNotesQuery;
     private bool _disposed;
     internal PasswordAttemptThrottle DashboardUnlockThrottle
     {
@@ -239,6 +240,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
             await RefreshAllAsync(reloadEditor: false);
             await CalendarAgenda.RefreshMonthAsync();
         }, "CalendarAgenda.TogglePinRequested");
+        CalendarAgenda.DuplicateNoteRequested += (_, note) => RunEventAsync(() => DuplicateNoteFromListAsync(note.Id), "CalendarAgenda.DuplicateNoteRequested");
+        CalendarAgenda.DeleteNoteRequested += (_, note) => RunEventAsync(() => DeleteNoteFromListAsync(note.Id), "CalendarAgenda.DeleteNoteRequested");
         CalendarAgenda.ToggleReminderRequested += (_, reminder) => RunEventAsync(async () =>
         {
             await _reminderRepo.ToggleCompleteAsync(reminder.Id);
@@ -261,6 +264,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
             }
             await RefreshAllAsync(reloadEditor: false);
         }, "Workspace.TogglePinRequested");
+        Workspace.DuplicateNoteRequested += (_, note) => RunEventAsync(() => DuplicateNoteFromListAsync(note.Id), "Workspace.DuplicateNoteRequested");
+        Workspace.DeleteNoteRequested += (_, note) => RunEventAsync(() => DeleteNoteFromListAsync(note.Id), "Workspace.DeleteNoteRequested");
 
         Workspace.QuickAddSubmitted += (_, title) => RunEventAsync(() => CreateQuickNoteAsync(title), "Workspace.QuickAddSubmitted");
         Workspace.ClearTagFilterRequested += (_, _) => RunEventAsync(async () =>
@@ -294,24 +299,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             await RefreshNotificationsAsync();
         }), "Workspace.Editor.NoteSaved");
         Workspace.Editor.AddReminderRequested += (_, note) => RunEventAsync(() => HandleAddReminderAsync(note), "Workspace.Editor.AddReminderRequested");
-        Workspace.Editor.NoteRemoved += (_, _) => RunEventAsync(async () =>
-        {
-            await RefreshAllAsync(reloadEditor: false);
-            await RefreshNotificationsAsync();
-            if (Workspace.ViewMode == WorkspaceViewMode.SplitEditor)
-            {
-                var next = Workspace.Notes.FirstOrDefault();
-                Workspace.SelectedNote = next;
-                Workspace.IsEditorOpen = true;
-                await Workspace.Editor.LoadNoteAsync(next);
-            }
-            else
-            {
-                Workspace.IsEditorOpen = false;
-                Workspace.SelectedNote = null;
-                await Workspace.Editor.LoadNoteAsync(null);
-            }
-        }, "Workspace.Editor.NoteRemoved");
+        Workspace.Editor.NoteRemoved += (_, _) => RunEventAsync(() => RefreshAfterRemovalAsync(activeNoteRemoved: true), "Workspace.Editor.NoteRemoved");
 
         CommandPalette.NoteChosen += (_, note) => RunEventAsync(async () =>
         {
@@ -357,6 +345,45 @@ public partial class MainViewModel : ObservableObject, IDisposable
         await CalendarAgenda.SelectDateAndRefreshAsync(date, forceRefreshMonth: !wasOpen);
     }
 
+    private async Task RefreshAfterRemovalAsync(bool activeNoteRemoved)
+    {
+        await RefreshAllAsync(reloadEditor: false);
+        await RefreshNotificationsAsync();
+        if (!activeNoteRemoved) return;
+
+        if (Workspace.ViewMode == WorkspaceViewMode.SplitEditor)
+        {
+            var next = Workspace.PagedNotes.FirstOrDefault();
+            Workspace.SelectedNote = next;
+            Workspace.IsEditorOpen = true;
+            await Workspace.Editor.LoadNoteAsync(next);
+        }
+        else
+        {
+            Workspace.IsEditorOpen = false;
+            Workspace.SelectedNote = null;
+            await Workspace.Editor.LoadNoteAsync(null);
+        }
+    }
+
+    public async Task DuplicateNoteFromListAsync(long noteId)
+    {
+        if (IsDashboardLocked) return;
+        await _autoSaveService.FlushAsync();
+        var copy = await _noteRepo.DuplicateAsync(noteId);
+        await RefreshAllAsync(reloadEditor: false);
+        Workspace.RevealNote(copy.Id);
+    }
+
+    /// <summary>Moves the note to the trash, where it can still be restored.</summary>
+    public async Task DeleteNoteFromListAsync(long noteId)
+    {
+        if (IsDashboardLocked) return;
+        await _autoSaveService.FlushAsync();
+        await _noteRepo.SoftDeleteAsync(noteId);
+        await RefreshAfterRemovalAsync(activeNoteRemoved: Workspace.Editor.CurrentNote?.Id == noteId);
+    }
+
     private async Task SyncSplitEditorAfterFilterChangeAsync()
     {
         if (Workspace.ViewMode != WorkspaceViewMode.SplitEditor) return;
@@ -364,7 +391,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         var match = activeId.HasValue ? Workspace.Notes.FirstOrDefault(n => n.Id == activeId.Value) : null;
         if (match is null)
         {
-            var next = Workspace.Notes.FirstOrDefault();
+            var next = Workspace.PagedNotes.FirstOrDefault();
             Workspace.SelectedNote = next;
             await Workspace.Editor.LoadNoteAsync(next);
         }
@@ -610,19 +637,21 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public async Task RefreshNotesListAsync()
     {
         int queryVersion = Interlocked.Increment(ref _notesQueryVersion);
-        var notes = await _noteRepo.QueryNotesAsync(
-            Sidebar.ActiveFilter == NavigationFilter.Calendar ? NavigationFilter.AllNotes : Sidebar.ActiveFilter,
-            Sidebar.SelectedNotebook?.Id,
-            Workspace.ActiveTagFilter,
-            Workspace.ArchiveSubFilter,
-            StatsHeader.SelectedSortItem.Option);
+        var query = (
+            Filter: Sidebar.ActiveFilter == NavigationFilter.Calendar ? NavigationFilter.AllNotes : Sidebar.ActiveFilter,
+            NotebookId: Sidebar.SelectedNotebook?.Id,
+            Tag: Workspace.ActiveTagFilter,
+            Archive: Workspace.ArchiveSubFilter,
+            Sort: StatsHeader.SelectedSortItem.Option);
+        var notes = await _noteRepo.QueryNotesAsync(query.Filter, query.NotebookId, query.Tag, query.Archive, query.Sort);
 
         if (queryVersion != _notesQueryVersion)
         {
             return;
         }
 
-        Workspace.SetNotes(notes);
+        Workspace.SetNotes(notes, resetPage: query != _lastNotesQuery);
+        _lastNotesQuery = query;
     }
 
     private async Task RefreshSidebarInsightsAsync()
@@ -779,6 +808,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         await RefreshNotesListAsync();
         Workspace.SelectedNote = Workspace.Notes.FirstOrDefault(n => n.Id == note.Id) ?? note;
+        Workspace.RevealNote(note.Id);
         Workspace.IsEditorOpen = true;
         await Workspace.Editor.LoadNoteAsync(note);
     }

@@ -220,7 +220,7 @@
                                     CornerRadius="10"
                                     Padding="12,10"
                                     Margin="0,0,0,14">
-                                <CheckBox Content="Küçült veya Kapat tıklandığında Sistem Tepsisine (Tray) gizle"
+                                <CheckBox Content="Kapat tıklandığında sistem tepsisinde çalışmaya devam et"
                                           IsChecked="{Binding MinimizeToTray}"
                                           FontSize="12"/>
                             </Border>
@@ -1005,7 +1005,7 @@
                                                   IsChecked="{Binding DashboardLockOnStartup}"
                                                   FontSize="12"
                                                   Margin="0,0,0,6"/>
-                                        <CheckBox Content="Sistem tepsisinden (Tray) açıldığında tekrar kilitle"
+                                        <CheckBox Content="Küçültülünce veya sistem tepsisinden açılınca tekrar kilitle"
                                                   IsChecked="{Binding DashboardLockOnTrayRestore}"
                                                   FontSize="12"
                                                   Margin="0,0,0,6"/>

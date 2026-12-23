@@ -164,10 +164,8 @@ public class Faz4ArchitectureAndPerformanceTests : IDisposable
         Assert.Equal("Ayarlar", LocalizationService.GetString("Str_Settings"));
 
         // Populate 200 notes into Workspace and render virtualized CardGridListBox
-        for (int i = 0; i < 200; i++)
-        {
-            vm.Workspace.Notes.Add(new Note { Id = 1000 + i, Title = $"Kart Notu {i}", Excerpt = "Özet" });
-        }
+        vm.Workspace.SetNotes(Enumerable.Range(0, 200)
+            .Select(i => new Note { Id = 1000 + i, Title = $"Kart Notu {i}", Excerpt = "Özet" }));
         await vm.Workspace.SwitchViewModeCommand.ExecuteAsync("Card");
 
         var listView = new NoteListView { DataContext = vm.Workspace };
@@ -186,7 +184,8 @@ public class Faz4ArchitectureAndPerformanceTests : IDisposable
         {
             host.Show();
             listView.UpdateLayout();
-            Assert.Equal(100, listView.CardRows.Count); // 200 notes / 2 columns = 100 virtualized rows
+            Assert.Equal(20, vm.Workspace.PageCount);
+            Assert.Equal(5, listView.CardRows.Count); // 10 notes per page / 2 columns = 5 rows
 
             var cardList = Assert.IsType<ListBox>(listView.FindName("CardGridListBox"));
             Assert.True(VirtualizingPanel.GetIsVirtualizing(cardList));

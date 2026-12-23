@@ -38,6 +38,8 @@ public partial class CalendarAgendaViewModel : ObservableObject
 
     public event EventHandler<Note>? OpenNoteRequested;
     public event EventHandler<Note>? TogglePinRequested;
+    public event EventHandler<Note>? DuplicateNoteRequested;
+    public event EventHandler<Note>? DeleteNoteRequested;
     public event EventHandler<DateTime>? CreateNoteForDateRequested;
     public event EventHandler<Reminder>? ToggleReminderRequested;
     public event EventHandler<long>? OpenNoteByIdRequested;
@@ -252,6 +254,18 @@ public partial class CalendarAgendaViewModel : ObservableObject
     private void TogglePin(Note? note)
     {
         if (note is not null) TogglePinRequested?.Invoke(this, note);
+    }
+
+    [RelayCommand]
+    private void DuplicateNote(Note? note)
+    {
+        if (note is not null) DuplicateNoteRequested?.Invoke(this, note);
+    }
+
+    [RelayCommand]
+    private void DeleteNote(Note? note)
+    {
+        if (note is not null) DeleteNoteRequested?.Invoke(this, note);
     }
 
     [RelayCommand]

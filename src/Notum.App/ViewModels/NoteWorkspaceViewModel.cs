@@ -2,8 +2,12 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Notum.App.Models;
+using Notum.App.Services;
 
 namespace Notum.App.ViewModels;
+
+/// <summary>One numbered button of the note list pager. A gap means page numbers were skipped before it.</summary>
+public sealed record NotePageItem(int Number, bool IsCurrent, bool HasGapBefore);
 
 public partial class NoteWorkspaceViewModel : ObservableObject
 {
@@ -22,7 +26,28 @@ public partial class NoteWorkspaceViewModel : ObservableObject
     [ObservableProperty] private Notebook? _bulkTargetNotebook;
     [ObservableProperty] private string _bulkTagText = string.Empty;
 
+    public const int NotesPerPage = 10;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(PreviousPageCommand))]
+    [NotifyCanExecuteChangedFor(nameof(NextPageCommand))]
+    private int _currentPage = 1;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasMultiplePages))]
+    [NotifyCanExecuteChangedFor(nameof(NextPageCommand))]
+    private int _pageCount = 1;
+
+    [ObservableProperty] private string _pageRangeText = string.Empty;
+
+    private bool _suppressReveal;
+
+    /// <summary>Every note of the active filter; bulk selection and counters work on this list.</summary>
     public ObservableCollection<Note> Notes { get; } = [];
+    /// <summary>The slice of <see cref="Notes"/> the list and card views show.</summary>
+    public ObservableCollection<Note> PagedNotes { get; } = [];
+    public ObservableCollection<NotePageItem> PageItems { get; } = [];
+    public bool HasMultiplePages => PageCount > 1;
     public ObservableCollection<long> SelectedNoteIds { get; } = [];
     public ObservableCollection<Notebook> AvailableNotebooks { get; } = [];
     public NoteEditorViewModel Editor { get; }
@@ -47,6 +72,8 @@ public partial class NoteWorkspaceViewModel : ObservableObject
 
     public event EventHandler<Note>? NoteSelected;
     public event EventHandler<Note>? TogglePinRequested;
+    public event EventHandler<Note>? DuplicateNoteRequested;
+    public event EventHandler<Note>? DeleteNoteRequested;
     public event EventHandler<string>? QuickAddSubmitted;
     public event EventHandler? ClearTagFilterRequested;
     public event EventHandler<ArchiveSubFilter>? ArchiveSubFilterChanged;
@@ -63,12 +90,14 @@ public partial class NoteWorkspaceViewModel : ObservableObject
         Editor = editor;
         Editor.CloseRequested += (_, _) =>
         {
-            if (ViewMode == WorkspaceViewMode.SplitEditor)
-            {
-                ViewMode = WorkspaceViewMode.Card;
-            }
+            // Going back to the list must not change the view the user picked: the split view
+            // keeps its list and only empties the editor pane.
             IsEditorOpen = false;
             SelectedNote = null;
+            if (ViewMode == WorkspaceViewMode.SplitEditor)
+            {
+                _ = AppLogger.RunSafeAsync(() => Editor.LoadNoteAsync(null), "Workspace.CloseSplitEditor");
+            }
         };
     }
 
@@ -118,16 +147,67 @@ public partial class NoteWorkspaceViewModel : ObservableObject
         OnPropertyChanged(nameof(IsTrashTab));
     }
 
-    public void SetNotes(IEnumerable<Note> notes)
+    partial void OnSelectedNoteChanged(Note? value)
     {
-        var prevId = SelectedNote?.Id;
-        var incoming = notes.ToList();
+        if (value is not null && !_suppressReveal) RevealNote(value.Id);
+    }
 
-        if (Notes.Count == 0)
+    /// <summary>Turns to the page that holds the note, if the active filter lists it.</summary>
+    public void RevealNote(long noteId)
+    {
+        if (PageOf(noteId) is { } page) ShowPage(page);
+    }
+
+    private int? PageOf(long noteId)
+    {
+        for (int i = 0; i < Notes.Count; i++)
+        {
+            if (Notes[i].Id == noteId) return i / NotesPerPage + 1;
+        }
+        return null;
+    }
+
+    private void ShowPage(int page)
+    {
+        PageCount = Math.Max(1, (Notes.Count + NotesPerPage - 1) / NotesPerPage);
+        page = Math.Clamp(page, 1, PageCount);
+        int first = (page - 1) * NotesPerPage;
+        var slice = Notes.Skip(first).Take(NotesPerPage).ToList();
+        SyncNotes(PagedNotes, slice);
+        CurrentPage = page;
+        PageRangeText = slice.Count == 0 ? string.Empty : $"{first + 1}–{first + slice.Count} / {Notes.Count} not";
+
+        // At most five numbers so the pager also fits the narrowest list: first, last and the ones around the current page.
+        int from = Math.Clamp(page - 1, 1, Math.Max(1, PageCount - 3));
+        int to = Math.Clamp(page + 1, Math.Min(4, PageCount), PageCount);
+        var numbers = Enumerable.Range(from, to - from + 1).Append(1).Append(PageCount).Distinct().Order().ToList();
+        var items = numbers.Select((n, i) => new NotePageItem(n, n == page, i > 0 && n - numbers[i - 1] > 1)).ToList();
+        if (!items.SequenceEqual(PageItems))
+        {
+            PageItems.Clear();
+            foreach (var item in items) PageItems.Add(item);
+        }
+    }
+
+    private bool CanGoToPreviousPage() => CurrentPage > 1;
+    private bool CanGoToNextPage() => CurrentPage < PageCount;
+
+    [RelayCommand(CanExecute = nameof(CanGoToPreviousPage))]
+    private void PreviousPage() => ShowPage(CurrentPage - 1);
+
+    [RelayCommand(CanExecute = nameof(CanGoToNextPage))]
+    private void NextPage() => ShowPage(CurrentPage + 1);
+
+    [RelayCommand]
+    private void GoToPage(int page) => ShowPage(page);
+
+    private static void SyncNotes(ObservableCollection<Note> current, IReadOnlyList<Note> incoming)
+    {
+        if (current.Count == 0)
         {
             foreach (var note in incoming)
             {
-                Notes.Add(note);
+                current.Add(note);
             }
         }
         else
@@ -135,11 +215,11 @@ public partial class NoteWorkspaceViewModel : ObservableObject
             var incomingIds = incoming.Select(n => n.Id).ToHashSet();
 
             // 1. Remove deleted/filtered-out items without triggering CollectionChanged.Reset
-            for (int i = Notes.Count - 1; i >= 0; i--)
+            for (int i = current.Count - 1; i >= 0; i--)
             {
-                if (!incomingIds.Contains(Notes[i].Id))
+                if (!incomingIds.Contains(current[i].Id))
                 {
-                    Notes.RemoveAt(i);
+                    current.RemoveAt(i);
                 }
             }
 
@@ -148,9 +228,9 @@ public partial class NoteWorkspaceViewModel : ObservableObject
             {
                 var target = incoming[i];
                 int existingIdx = -1;
-                for (int j = i; j < Notes.Count; j++)
+                for (int j = i; j < current.Count; j++)
                 {
-                    if (Notes[j].Id == target.Id)
+                    if (current[j].Id == target.Id)
                     {
                         existingIdx = j;
                         break;
@@ -159,25 +239,47 @@ public partial class NoteWorkspaceViewModel : ObservableObject
 
                 if (existingIdx < 0)
                 {
-                    Notes.Insert(i, target);
+                    current.Insert(i, target);
                 }
                 else
                 {
                     if (existingIdx != i)
                     {
-                        Notes.Move(existingIdx, i);
+                        current.Move(existingIdx, i);
                     }
-                    if (!AreNoteListFieldsEqual(Notes[i], target))
+                    if (!AreNoteListFieldsEqual(current[i], target))
                     {
-                        Notes[i] = target;
+                        current[i] = target;
                     }
                 }
             }
         }
 
+    }
+
+    /// <param name="notes">Every note of the active filter, in display order.</param>
+    /// <param name="resetPage">True when the filter or the order changed, so the list starts over at page one.</param>
+    public void SetNotes(IEnumerable<Note> notes, bool resetPage = false)
+    {
+        var prevId = SelectedNote?.Id;
+        bool selectionWasVisible = prevId.HasValue && PagedNotes.Any(n => n.Id == prevId.Value);
+        SyncNotes(Notes, notes.ToList());
+
+        // Saving can move the open note to another page; follow it only if it was in sight.
+        int? followed = selectionWasVisible && prevId.HasValue ? PageOf(prevId.Value) : null;
+        ShowPage(resetPage ? 1 : followed ?? CurrentPage);
+
         if (prevId.HasValue)
         {
-            SelectedNote = Notes.FirstOrDefault(n => n.Id == prevId.Value);
+            _suppressReveal = true;
+            try
+            {
+                SelectedNote = Notes.FirstOrDefault(n => n.Id == prevId.Value);
+            }
+            finally
+            {
+                _suppressReveal = false;
+            }
         }
 
         int pinned = Notes.Count(n => n.IsPinned);
@@ -287,7 +389,7 @@ public partial class NoteWorkspaceViewModel : ObservableObject
             ViewMode = mode;
             if (mode == WorkspaceViewMode.SplitEditor)
             {
-                var target = SelectedNote ?? Notes.FirstOrDefault();
+                var target = SelectedNote ?? PagedNotes.FirstOrDefault();
                 if (target is not null)
                 {
                     OpenNote(target);
@@ -317,6 +419,18 @@ public partial class NoteWorkspaceViewModel : ObservableObject
         {
             TogglePinRequested?.Invoke(this, note);
         }
+    }
+
+    [RelayCommand]
+    private void DuplicateNote(Note? note)
+    {
+        if (note is not null) DuplicateNoteRequested?.Invoke(this, note);
+    }
+
+    [RelayCommand]
+    private void DeleteNote(Note? note)
+    {
+        if (note is not null) DeleteNoteRequested?.Invoke(this, note);
     }
 
     [RelayCommand]
