@@ -39,7 +39,7 @@ public class TemplateRepository : ITemplateRepository
         return list;
     }
 
-    public async Task<NoteTemplate> CreateAsync(string name, string category, string content)
+    public async Task<NoteTemplate> CreateAsync(string name, string category, string content, bool enforceLimit = true)
     {
         var cleanName = string.IsNullOrWhiteSpace(name) ? "Özel Şablon" : name.Trim();
         var cleanCat = string.IsNullOrWhiteSpace(category) ? "Özel" : category.Trim();
@@ -49,15 +49,18 @@ public class TemplateRepository : ITemplateRepository
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             INSERT INTO NoteTemplates (Name, Category, Content, IsBuiltIn, CreatedAt)
-            VALUES ($name, $cat, $content, 0, $created);
-            SELECT last_insert_rowid();
+            SELECT $name, $cat, $content, 0, $created
+            WHERE $max < 0 OR (SELECT COUNT(*) FROM NoteTemplates WHERE IsBuiltIn = 0) < $max;
+            SELECT CASE changes() WHEN 0 THEN 0 ELSE last_insert_rowid() END;
             """;
         cmd.Parameters.AddWithValue("$name", cleanName);
         cmd.Parameters.AddWithValue("$cat", cleanCat);
         cmd.Parameters.AddWithValue("$content", content ?? string.Empty);
         cmd.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(now));
+        cmd.Parameters.AddWithValue("$max", enforceLimit ? CollectionLimits.MaxCustomTemplates : -1);
 
         var id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
+        if (id == 0) throw LimitReachedException.ForTemplates();
         return new NoteTemplate
         {
             Id = id,

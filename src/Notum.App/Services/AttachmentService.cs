@@ -46,7 +46,7 @@ public class AttachmentService : IAttachmentService
 
     public void UpdateMaxFileSizeMb(double maxSizeMb)
     {
-        double clamped = Math.Clamp(maxSizeMb, 0.5, 100.0);
+        double clamped = Math.Clamp(maxSizeMb, 0.5, CollectionLimits.MaxAttachmentMegabytesPerNote);
         MaxFileSizeBytes = (long)(clamped * 1024 * 1024);
     }
 
@@ -66,6 +66,7 @@ public class AttachmentService : IAttachmentService
                 $"\"{fileName}\" dosyası ({fileMb:0.##} MB), izin verilen maksimum dosya boyutu limitini ({MaxFileSizeMb:0.##} MB) aşıyor. Bu limiti Ayarlar > Genel & Editör bölümünden değiştirebilirsiniz.");
         }
 
+        await EnsureRoomForAsync(noteId, info.Length);
         var noteDir = Path.Combine(_factory.AttachmentsRoot, noteId.ToString(CultureInfo.InvariantCulture));
         Directory.CreateDirectory(noteDir);
 
@@ -127,6 +128,7 @@ public class AttachmentService : IAttachmentService
                 $"\"{safeFileName}\" dosyası ({fileMb:0.##} MB), izin verilen maksimum dosya boyutu limitini ({MaxFileSizeMb:0.##} MB) aşıyor. Bu limiti Ayarlar > Genel & Editör bölümünden değiştirebilirsiniz.");
         }
 
+        await EnsureRoomForAsync(noteId, data.LongLength);
         var noteDir = Path.Combine(_factory.AttachmentsRoot, noteId.ToString(CultureInfo.InvariantCulture));
         Directory.CreateDirectory(noteDir);
 
@@ -136,6 +138,17 @@ public class AttachmentService : IAttachmentService
             await destStream.WriteAsync(data);
         }
         return await PersistCopiedFileAsync(noteId, safeFileName, destPath, data.LongLength);
+    }
+
+    /// <summary>Spares the copy when the limit is already reached; the insert itself makes the binding check.</summary>
+    private async Task EnsureRoomForAsync(long noteId, long newBytes)
+    {
+        var existing = await _repository.GetByNoteIdAsync(noteId);
+        if (existing.Count >= CollectionLimits.MaxAttachmentsPerNote
+            || existing.Sum(a => a.FileSizeBytes) + newBytes > CollectionLimits.MaxAttachmentBytesPerNote)
+        {
+            throw LimitReachedException.ForAttachments();
+        }
     }
 
     public string ResolveAttachmentPath(string storedPath) => _factory.ResolveAttachmentPath(storedPath);
@@ -183,7 +196,7 @@ public class AttachmentService : IAttachmentService
         try
         {
             var storedRelative = _factory.ToRelativeAttachmentPath(destPath);
-            return await _repository.AddAsync(noteId, fileName, storedRelative, sizeBytes);
+            return await _repository.AddAsync(noteId, fileName, storedRelative, sizeBytes, enforceLimit: true);
         }
         catch
         {

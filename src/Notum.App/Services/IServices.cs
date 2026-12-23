@@ -60,6 +60,11 @@ public class MarkdownImportResult
     public int FailedCount { get; set; }
     public List<string> ImportedTitles { get; } = [];
     public List<string> FailedFiles { get; } = [];
+    /// <summary>Files left out (and counted as failed) because their text exceeds the note length limit.</summary>
+    public int TooLongCount { get; set; }
+    /// <summary>Folders and tags not created because their limit is reached; their notes are still imported.</summary>
+    public HashSet<string> SkippedNotebooks { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public HashSet<string> SkippedTags { get; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 public interface IBackupService : IDisposable

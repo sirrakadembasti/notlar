@@ -393,7 +393,7 @@ public class MainViewModelTests : IDisposable
     {
         public Task<List<Attachment>> GetByNoteIdAsync(long noteId) => Task.FromResult(new List<Attachment>());
         public Task<List<Attachment>> GetAllForExportAsync() => Task.FromResult(new List<Attachment>());
-        public Task<Attachment> AddAsync(long noteId, string fileName, string storedPath, long fileSizeBytes) =>
+        public Task<Attachment> AddAsync(long noteId, string fileName, string storedPath, long fileSizeBytes, bool enforceLimit = false) =>
             throw new InvalidOperationException("Simulated DB insert failure");
         public Task DeleteAsync(long id) => Task.CompletedTask;
     }

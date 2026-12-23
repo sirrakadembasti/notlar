@@ -157,8 +157,9 @@ public class TagRepository : ITagRepository
         return await GetByNoteIdInternalAsync(conn, noteId);
     }
 
-    public async Task SetNoteTagsAsync(long noteId, IEnumerable<string> tagNames)
+    public async Task<IReadOnlyList<string>> SetNoteTagsAsync(long noteId, IEnumerable<string> tagNames, bool enforceLimit = true)
     {
+        var skipped = new List<string>();
         await using var conn = _factory.CreateConnection();
         await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync();
 
@@ -172,7 +173,17 @@ public class TagRepository : ITagRepository
 
         foreach (var raw in tagNames.Select(NormalizeTagName).Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            var tagId = await EnsureTagAsync(conn, raw, tx);
+            long tagId;
+            try
+            {
+                tagId = await EnsureTagAsync(conn, raw, tx, enforceLimit);
+            }
+            catch (LimitReachedException)
+            {
+                skipped.Add(raw);
+                continue;
+            }
+
             await using var ins = conn.CreateCommand();
             ins.Transaction = tx;
             ins.CommandText = "INSERT OR IGNORE INTO NoteTags (NoteId, TagId) VALUES ($n, $t);";
@@ -182,6 +193,7 @@ public class TagRepository : ITagRepository
         }
 
         await tx.CommitAsync();
+        return skipped;
     }
 
     public async Task<Tag> CreateAsync(string rawName, string colorHex)
@@ -197,14 +209,17 @@ public class TagRepository : ITagRepository
         var now = DateTime.Now;
         cmd.CommandText = """
             INSERT INTO Tags (Name, ColorHex, CreatedAt)
-            VALUES ($name, $color, $created);
-            SELECT last_insert_rowid();
+            SELECT $name, $color, $created
+            WHERE $max < 0 OR (SELECT COUNT(*) FROM Tags) < $max;
+            SELECT CASE changes() WHEN 0 THEN 0 ELSE last_insert_rowid() END;
             """;
         cmd.Parameters.AddWithValue("$name", clean);
         cmd.Parameters.AddWithValue("$color", colorHex);
         cmd.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(now));
+        cmd.Parameters.AddWithValue("$max", CollectionLimits.MaxTags);
 
         var id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
+        if (id == 0) throw LimitReachedException.ForTags();
         return new Tag
         {
             Id = id,
@@ -241,7 +256,7 @@ public class TagRepository : ITagRepository
         await cmd.ExecuteNonQueryAsync();
     }
 
-    private static async Task<long> EnsureTagAsync(SqliteConnection conn, string cleanName, SqliteTransaction? tx = null)
+    private static async Task<long> EnsureTagAsync(SqliteConnection conn, string cleanName, SqliteTransaction? tx = null, bool enforceLimit = true)
     {
         await using (var find = conn.CreateCommand())
         {
@@ -260,12 +275,15 @@ public class TagRepository : ITagRepository
         create.Transaction = tx;
         create.CommandText = """
             INSERT INTO Tags (Name, ColorHex, CreatedAt)
-            VALUES ($name, $color, $created);
-            SELECT last_insert_rowid();
+            SELECT $name, $color, $created
+            WHERE $max < 0 OR (SELECT COUNT(*) FROM Tags) < $max;
+            SELECT CASE changes() WHEN 0 THEN 0 ELSE last_insert_rowid() END;
             """;
         create.Parameters.AddWithValue("$name", cleanName);
         create.Parameters.AddWithValue("$color", color);
         create.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(DateTime.UtcNow));
-        return Convert.ToInt64(await create.ExecuteScalarAsync());
+        create.Parameters.AddWithValue("$max", enforceLimit ? CollectionLimits.MaxTags : -1);
+        var id = Convert.ToInt64(await create.ExecuteScalarAsync());
+        return id != 0 ? id : throw LimitReachedException.ForTags();
     }
 }

@@ -69,23 +69,30 @@ public class AttachmentRepository : IAttachmentRepository
         return list;
     }
 
-    public async Task<Attachment> AddAsync(long noteId, string fileName, string storedPath, long fileSizeBytes)
+    public async Task<Attachment> AddAsync(long noteId, string fileName, string storedPath, long fileSizeBytes, bool enforceLimit = false)
     {
         var now = DateTime.Now;
         await using var conn = _factory.CreateConnection();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             INSERT INTO Attachments (NoteId, FileName, StoredPath, FileSizeBytes, CreatedAt)
-            VALUES ($noteId, $name, $path, $size, $created);
-            SELECT last_insert_rowid();
+            SELECT $noteId, $name, $path, $size, $created
+            WHERE $enforce = 0 OR (
+                SELECT COUNT(*) < $maxCount AND COALESCE(SUM(FileSizeBytes), 0) + $size <= $maxBytes
+                FROM Attachments WHERE NoteId = $noteId);
+            SELECT CASE changes() WHEN 0 THEN 0 ELSE last_insert_rowid() END;
             """;
         cmd.Parameters.AddWithValue("$noteId", noteId);
         cmd.Parameters.AddWithValue("$name", fileName);
         cmd.Parameters.AddWithValue("$path", storedPath);
         cmd.Parameters.AddWithValue("$size", fileSizeBytes);
         cmd.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(now));
+        cmd.Parameters.AddWithValue("$enforce", enforceLimit ? 1 : 0);
+        cmd.Parameters.AddWithValue("$maxCount", CollectionLimits.MaxAttachmentsPerNote);
+        cmd.Parameters.AddWithValue("$maxBytes", CollectionLimits.MaxAttachmentBytesPerNote);
 
         var id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
+        if (id == 0) throw LimitReachedException.ForAttachments();
         return new Attachment
         {
             Id = id,

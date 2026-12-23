@@ -645,7 +645,8 @@ public class NoteRepository : INoteRepository
         var source = await GetByIdAsync(noteId)
             ?? throw new InvalidOperationException("Çoğaltılacak not bulunamadı.");
 
-        var copyTitle = $"{source.Title} (Kopya)";
+        const string copySuffix = " (Kopya)";
+        var copyTitle = CollectionLimits.Shorten(source.Title, CollectionLimits.MaxNoteTitleLength - copySuffix.Length) + copySuffix;
         if (source.IsLocked)
         {
             var now = DateTime.UtcNow;
@@ -927,15 +928,23 @@ public class NoteRepository : INoteRepository
         DeleteAttachmentFolder(id);
     }
 
-    public async Task EmptyTrashAsync()
+    public Task EmptyTrashAsync() => DeleteTrashAsync(cutoffUtc: null);
+
+    public Task<IReadOnlyList<long>> PurgeExpiredTrashAsync(DateTime cutoffUtc) => DeleteTrashAsync(cutoffUtc);
+
+    private async Task<IReadOnlyList<long>> DeleteTrashAsync(DateTime? cutoffUtc)
     {
+        // A note without a deletion date has an unknown age, so only emptying the whole trash removes it.
+        const string condition = "IsDeleted = 1 AND ($cutoff IS NULL OR DeletedAt < $cutoff)";
+        object cutoff = cutoffUtc.HasValue ? SqliteTime.ToUtcIso(cutoffUtc.Value) : DBNull.Value;
         var deletedEntries = new List<(long Id, string SyncId)>();
         await using var conn = _factory.CreateConnection();
         await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync();
         await using (var selectCmd = conn.CreateCommand())
         {
             selectCmd.Transaction = tx;
-            selectCmd.CommandText = "SELECT Id, SyncId FROM Notes WHERE IsDeleted = 1;";
+            selectCmd.CommandText = $"SELECT Id, SyncId FROM Notes WHERE {condition};";
+            selectCmd.Parameters.AddWithValue("$cutoff", cutoff);
             await using var reader = await selectCmd.ExecuteReaderAsync();
             while (await reader.ReadAsync())
             {
@@ -955,7 +964,8 @@ public class NoteRepository : INoteRepository
         await using (var cmd = conn.CreateCommand())
         {
             cmd.Transaction = tx;
-            cmd.CommandText = "DELETE FROM Notes WHERE IsDeleted = 1;";
+            cmd.CommandText = $"DELETE FROM Notes WHERE {condition};";
+            cmd.Parameters.AddWithValue("$cutoff", cutoff);
             await cmd.ExecuteNonQueryAsync();
         }
 
@@ -964,6 +974,7 @@ public class NoteRepository : INoteRepository
         {
             DeleteAttachmentFolder(id);
         }
+        return deletedEntries.Select(e => e.Id).ToList();
     }
 
     private static async Task RecordNoteTombstoneAndOutboxAsync(SqliteConnection conn, SqliteTransaction tx, string syncId)

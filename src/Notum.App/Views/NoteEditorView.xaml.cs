@@ -10,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using Notum.App.Data;
 using Notum.App.Models;
 using Notum.App.Services;
 using Notum.App.ViewModels;
@@ -26,6 +27,7 @@ public partial class NoteEditorView : UserControl
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
         EditorTextBox.TextChanged += EditorTextBox_OnTextChanged;
+        DataObject.AddPastingHandler(EditorTextBox, EditorTextBox_OnPasting);
         SizeChanged += (_, e) =>
         {
             IsCompactToolbar = e.NewSize.Width < CompactToolbarWidth;
@@ -164,6 +166,7 @@ public partial class NoteEditorView : UserControl
             return;
         }
 
+        if (!HasRoomFor(insertion.Length - replaceLength)) return;
         EditorTextBox.Focus();
         EditorTextBox.BeginChange();
         try
@@ -254,8 +257,30 @@ public partial class NoteEditorView : UserControl
         InsertRawIntoEditor(raw);
     }
 
+    /// <summary>
+    /// MaxLength stops only typing. Text that would not fit is refused as a whole, with a message, because
+    /// cutting it silently would lose the end of it. A note that is already too long can still be shortened.
+    /// </summary>
+    private bool HasRoomFor(int addedLength)
+    {
+        if (addedLength <= 0 || EditorTextBox.Text.Length + addedLength <= CollectionLimits.MaxNoteContentLength) return true;
+        _vm?.ShowWarningMessage?.Invoke(
+            $"Bir not en fazla {CollectionLimits.MaxNoteContentLength} karakter olabilir. Eklemek istediğiniz metin sığmadığı için eklenmedi.");
+        return false;
+    }
+
+    private void EditorTextBox_OnPasting(object sender, DataObjectPastingEventArgs e)
+    {
+        if (e.SourceDataObject.GetData(DataFormats.UnicodeText, autoConvert: true) is string text
+            && !HasRoomFor(text.Length - EditorTextBox.SelectionLength))
+        {
+            e.CancelCommand();
+        }
+    }
+
     private void InsertRawIntoEditor(string insertion)
     {
+        if (!HasRoomFor(insertion.Length - EditorTextBox.SelectionLength)) return;
         var current = EditorTextBox.Text ?? string.Empty;
         var selStart = Math.Clamp(EditorTextBox.SelectionStart, 0, current.Length);
         EditorTextBox.Focus();
@@ -457,6 +482,11 @@ public partial class NoteEditorView : UserControl
             {
                 await _vm.AttachDroppedFileAsync(file);
             }
+            catch (LimitReachedException ex)
+            {
+                MessageBox.Show(ex.Message, "Dosya Eki Sınırı", MessageBoxButton.OK, MessageBoxImage.Warning);
+                break;
+            }
             catch (Exception ex)
             {
                 MessageBox.Show($"Dosya eklenemedi: {ex.Message}", "Notum", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -582,7 +612,7 @@ public partial class NoteEditorView : UserControl
         if (replaceAll)
         {
             var updated = ReplaceAllTurkish(text, query, replacement);
-            if (!string.Equals(updated, text, StringComparison.Ordinal))
+            if (!string.Equals(updated, text, StringComparison.Ordinal) && HasRoomFor(updated.Length - text.Length))
             {
                 EditorTextBox.BeginChange();
                 try
@@ -598,7 +628,8 @@ public partial class NoteEditorView : UserControl
         }
         else
         {
-            if (TurkishCompareInfo.Compare(EditorTextBox.SelectedText, query, CompareOptions.IgnoreCase) == 0)
+            if (TurkishCompareInfo.Compare(EditorTextBox.SelectedText, query, CompareOptions.IgnoreCase) == 0
+                && HasRoomFor(replacement.Length - EditorTextBox.SelectionLength))
             {
                 EditorTextBox.BeginChange();
                 try
@@ -637,7 +668,7 @@ public partial class NoteEditorView : UserControl
         }
         catch (InvalidOperationException ex)
         {
-            MessageBox.Show(ex.Message, "Dosya Boyutu Limiti", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(ex.Message, "Dosya Eki Sınırı", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         catch (Exception ex)
         {

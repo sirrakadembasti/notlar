@@ -14,6 +14,7 @@ public sealed class AppCompositionRoot : IDisposable
     public IBackupService BackupService { get; }
     public IMarkdownImportService MarkdownImportService { get; }
     public IDatabaseMaintenanceService MaintenanceService { get; }
+    public RetentionService RetentionService { get; }
     public MainViewModel MainViewModel { get; }
     public (bool IsHealthy, string Details) StartupHealth { get; }
 
@@ -26,6 +27,7 @@ public sealed class AppCompositionRoot : IDisposable
         IBackupService backupService,
         IMarkdownImportService markdownImportService,
         IDatabaseMaintenanceService maintenanceService,
+        RetentionService retentionService,
         MainViewModel mainViewModel,
         (bool IsHealthy, string Details) startupHealth)
     {
@@ -37,6 +39,7 @@ public sealed class AppCompositionRoot : IDisposable
         BackupService = backupService;
         MarkdownImportService = markdownImportService;
         MaintenanceService = maintenanceService;
+        RetentionService = retentionService;
         MainViewModel = mainViewModel;
         StartupHealth = startupHealth;
     }
@@ -98,6 +101,10 @@ public sealed class AppCompositionRoot : IDisposable
         notificationService.DueRemindersUpdated += (_, _) =>
             _ = AppLogger.RunSafeAsync(() => mainVm.RefreshNotificationsAsync(), "NotificationService.DueRemindersUpdated");
 
+        var retentionService = new RetentionService(noteRepo, settingsRepo, factory);
+        retentionService.TrashPurged += (_, ids) =>
+            _ = AppLogger.RunSafeAsync(() => effectiveDispatcher.InvokeAsync(() => mainVm.OnTrashPurgedAsync(ids)), "RetentionService.TrashPurged");
+
         return new AppCompositionRoot(
             factory,
             settingsRepo,
@@ -107,6 +114,7 @@ public sealed class AppCompositionRoot : IDisposable
             backupService,
             markdownImportService,
             maintenanceService,
+            retentionService,
             mainVm,
             startupHealth);
     }
@@ -116,6 +124,7 @@ public sealed class AppCompositionRoot : IDisposable
 
     public void Dispose()
     {
+        RetentionService.Dispose();
         BackupService.Dispose();
         NotificationService.Dispose();
         MainViewModel.Dispose();

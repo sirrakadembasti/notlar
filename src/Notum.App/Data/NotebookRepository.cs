@@ -43,7 +43,7 @@ public class NotebookRepository : INotebookRepository
         return list;
     }
 
-    public async Task<Notebook> CreateAsync(string name, string colorHex)
+    public async Task<Notebook> CreateAsync(string name, string colorHex, bool enforceLimit = true)
     {
         var now = DateTime.Now;
         await using var conn = _factory.CreateConnection();
@@ -54,8 +54,9 @@ public class NotebookRepository : INotebookRepository
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             INSERT INTO Notebooks (Name, ColorHex, SortOrder, CreatedAt, UpdatedAt)
-            VALUES ($name, $color, $sort, $created, $updated);
-            SELECT last_insert_rowid();
+            SELECT $name, $color, $sort, $created, $updated
+            WHERE $max < 0 OR (SELECT COUNT(*) FROM Notebooks) < $max;
+            SELECT CASE changes() WHEN 0 THEN 0 ELSE last_insert_rowid() END;
             """;
         cmd.Parameters.AddWithValue("$name", name.Trim());
         cmd.Parameters.AddWithValue("$color", colorHex);
@@ -63,7 +64,10 @@ public class NotebookRepository : INotebookRepository
         cmd.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(now));
         cmd.Parameters.AddWithValue("$updated", SqliteTime.ToUtcIso(now));
 
+        cmd.Parameters.AddWithValue("$max", enforceLimit ? CollectionLimits.MaxNotebooks : -1);
+
         var id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
+        if (id == 0) throw LimitReachedException.ForNotebooks();
         return new Notebook
         {
             Id = id,

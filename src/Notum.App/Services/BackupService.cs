@@ -12,7 +12,6 @@ namespace Notum.App.Services;
 
 public class BackupService : IBackupService
 {
-    private const int MaxRetainedAutoBackups = 10;
 
     // Shared by backup creation and restore, so that every backup Notum creates can also be restored.
     internal const long MaxArchiveBytes = 5L * 1024 * 1024 * 1024;
@@ -472,22 +471,30 @@ public class BackupService : IBackupService
         await CreateFullZipBackupAsync(filePath);
         await _settingsRepo.SetAsync("LastAutoBackupUtc", SqliteTime.ToUtcIso(DateTime.UtcNow));
 
-        PruneOldBackups(folder, MaxRetainedAutoBackups);
+        PruneOldBackups(folder, CollectionLimits.MaxAutoBackupTotalBytes);
         return filePath;
     }
 
-    private static void PruneOldBackups(string folder, int keepCount)
+    /// <summary>
+    /// Keeps the newest backups up to the count and total size limits. The newest few stay whatever their size,
+    /// so a large archive cannot leave the user with a single backup.
+    /// </summary>
+    internal static void PruneOldBackups(string folder, long maxTotalBytes)
     {
         try
         {
-            var oldFiles = Directory.GetFiles(folder, "Notum_AutoBackup_*.zip")
+            var backups = Directory.GetFiles(folder, "Notum_AutoBackup_*.zip")
                 .Concat(Directory.GetFiles(folder, $"Notum_AutoBackup_*{BackupEncryptionService.EncryptedExtension}"))
-                .OrderByDescending(File.GetCreationTimeUtc)
-                .Skip(keepCount)
+                .Select(path => new FileInfo(path))
+                .OrderByDescending(file => file.CreationTimeUtc)
                 .ToList();
-            foreach (var f in oldFiles)
+            long totalBytes = 0;
+            for (int i = 0; i < backups.Count; i++)
             {
-                try { File.Delete(f); } catch { }
+                totalBytes += backups[i].Length;
+                if (i < CollectionLimits.MinAutoBackups) continue;
+                if (i < CollectionLimits.MaxAutoBackups && totalBytes <= maxTotalBytes) continue;
+                try { backups[i].Delete(); } catch { }
             }
         }
         catch

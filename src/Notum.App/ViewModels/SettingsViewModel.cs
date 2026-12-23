@@ -49,6 +49,8 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string _selectedFontFamily = "Segoe UI Variable";
     [ObservableProperty] private int _autoSaveSeconds = 10;
     [ObservableProperty] private int _maxAttachmentSizeMb = 3;
+    [ObservableProperty] private bool _trashAutoDeleteEnabled = true;
+    public string TrashAutoDeleteLabel { get; } = $"Çöp kutusundaki notları {CollectionLimits.TrashRetentionDays} gün sonra kalıcı olarak sil";
     [ObservableProperty] private bool _minimizeToTray = true;
     [ObservableProperty] private ViewModeOptionItem _selectedDefaultViewMode;
     [ObservableProperty] private SortOptionItem _selectedDefaultSort;
@@ -259,7 +261,7 @@ public partial class SettingsViewModel : ObservableObject
 
         if (double.TryParse(all.GetValueOrDefault("MaxAttachmentSizeMb", "3"), NumberStyles.Float, CultureInfo.InvariantCulture, out var maxMb))
         {
-            MaxAttachmentSizeMb = Math.Clamp((int)Math.Round(maxMb), 1, 100);
+            MaxAttachmentSizeMb = Math.Clamp((int)Math.Round(maxMb), 1, CollectionLimits.MaxAttachmentMegabytesPerNote);
         }
 
         if (Enum.TryParse<WorkspaceViewMode>(all.GetValueOrDefault("DefaultViewMode", "SplitEditor"), out var vmMode))
@@ -282,6 +284,7 @@ public partial class SettingsViewModel : ObservableObject
         }
 
         MinimizeToTray = string.Equals(all.GetValueOrDefault("MinimizeToTray", "true"), "true", StringComparison.OrdinalIgnoreCase);
+        TrashAutoDeleteEnabled = RetentionService.IsTrashAutoDeleteEnabled(all);
         AutoBackupEnabled = string.Equals(all.GetValueOrDefault("AutoBackupEnabled", "false"), "true", StringComparison.OrdinalIgnoreCase);
         if (int.TryParse(all.GetValueOrDefault("AutoBackupIntervalHours", "24"), out var backupHrs))
         {
@@ -353,7 +356,7 @@ public partial class SettingsViewModel : ObservableObject
     {
         var clampedSize = Math.Clamp(EditorFontSize, 10, 28);
         var clampedSec = Math.Clamp(AutoSaveSeconds, 5, 60);
-        var clampedMaxMb = Math.Clamp(MaxAttachmentSizeMb, 1, 100);
+        var clampedMaxMb = Math.Clamp(MaxAttachmentSizeMb, 1, CollectionLimits.MaxAttachmentMegabytesPerNote);
 
         await _settingsRepo.SetManyAsync(new Dictionary<string, string>
         {
@@ -363,7 +366,8 @@ public partial class SettingsViewModel : ObservableObject
             ["MaxAttachmentSizeMb"] = clampedMaxMb.ToString(CultureInfo.InvariantCulture),
             ["DefaultViewMode"] = SelectedDefaultViewMode.Mode.ToString(),
             ["DefaultSortOption"] = SelectedDefaultSort.Option.ToString(),
-            ["MinimizeToTray"] = MinimizeToTray ? "true" : "false"
+            ["MinimizeToTray"] = MinimizeToTray ? "true" : "false",
+            [RetentionService.TrashAutoDeleteKey] = TrashAutoDeleteEnabled ? "true" : "false"
         });
 
         await _onAppDataChanged();
@@ -668,7 +672,7 @@ public partial class SettingsViewModel : ObservableObject
             await RefreshFoldersAsync();
             await RefreshTagsAsync();
             var failedSuffix = res.FailedCount > 0 ? $", {res.FailedCount} dosya hatalı/atlandı" : string.Empty;
-            SetSuccess($"{res.ImportedCount} Markdown notu içe aktarıldı ({res.SkippedDuplicateCount} mükerrer atlandı{failedSuffix}).");
+            SetSuccess($"{res.ImportedCount} Markdown notu içe aktarıldı ({res.SkippedDuplicateCount} mükerrer atlandı{failedSuffix}).{DescribeSkippedByLimit(res)}");
         }
         catch (Exception ex)
         {
@@ -699,13 +703,24 @@ public partial class SettingsViewModel : ObservableObject
             await RefreshFoldersAsync();
             await RefreshTagsAsync();
             var failedSuffix = res.FailedCount > 0 ? $", {res.FailedCount} dosya hatalı/atlandı" : string.Empty;
-            SetSuccess($"{res.ImportedCount} Markdown notu klasörden içe aktarıldı ({res.SkippedDuplicateCount} mükerrer atlandı{failedSuffix}).");
+            SetSuccess($"{res.ImportedCount} Markdown notu klasörden içe aktarıldı ({res.SkippedDuplicateCount} mükerrer atlandı{failedSuffix}).{DescribeSkippedByLimit(res)}");
         }
         catch (Exception ex)
         {
             AppLogger.LogError("SettingsViewModel.ImportMarkdownFolder", ex);
             SetError($"Klasörden içe aktarma hatası: {AppLogger.FormatUserFriendlyError(ex)}");
         }
+    }
+
+    private static string DescribeSkippedByLimit(MarkdownImportResult result)
+    {
+        var parts = new List<string>();
+        if (result.SkippedNotebooks.Count > 0) parts.Add($"{result.SkippedNotebooks.Count} klasör (en fazla {CollectionLimits.MaxNotebooks})");
+        if (result.SkippedTags.Count > 0) parts.Add($"{result.SkippedTags.Count} etiket (en fazla {CollectionLimits.MaxTags})");
+        var text = parts.Count == 0 ? string.Empty : $" Sınır dolduğu için oluşturulmadı: {string.Join(", ", parts)}.";
+        return result.TooLongCount == 0
+            ? text
+            : $"{text} {result.TooLongCount} dosya {CollectionLimits.MaxNoteContentLength} karakterden uzun olduğu için alınmadı.";
     }
 
     /// <summary>
@@ -1064,6 +1079,10 @@ public partial class SettingsViewModel : ObservableObject
                 SetSuccess($"\"{draft.Name}\" teması güncellendi.");
             }
         }
+        catch (LimitReachedException ex)
+        {
+            SetError(ex.Message);
+        }
         catch (SqliteException)
         {
             SetError("Bu isimde bir tema zaten mevcut.");
@@ -1165,6 +1184,10 @@ public partial class SettingsViewModel : ObservableObject
             }
             await _onAppDataChanged();
         }
+        catch (LimitReachedException ex)
+        {
+            SetError(ex.Message);
+        }
         catch (SqliteException)
         {
             SetError("Bu isimde bir klasör zaten mevcut.");
@@ -1239,6 +1262,10 @@ public partial class SettingsViewModel : ObservableObject
                 SetSuccess($"#{TagRepository.NormalizeTagName(clean)} etiketi güncellendi.");
             }
             await _onAppDataChanged();
+        }
+        catch (LimitReachedException ex)
+        {
+            SetError(ex.Message);
         }
         catch (SqliteException)
         {

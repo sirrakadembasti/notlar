@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using Notum.App.Data;
 using Notum.App.Models;
 
 namespace Notum.App.Views.Dialogs;
@@ -23,7 +24,7 @@ public partial class ReminderDialog : Window
     public ReminderDialog(Note note)
     {
         InitializeComponent();
-        TitleBox.Text = note.Title;
+        TitleBox.Text = CollectionLimits.Shorten(note.Title, CollectionLimits.MaxNameLength);
 
         var initial = DateTime.Now.AddHours(1);
         _selectedDate = initial.Date;

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Notum.App.Data;
 using Notum.App.Models;
 using Notum.App.Services;
 
@@ -52,6 +53,10 @@ public partial class NoteWorkspaceViewModel : ObservableObject
     public ObservableCollection<Notebook> AvailableNotebooks { get; } = [];
     public NoteEditorViewModel Editor { get; }
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowTrashRetentionHint))]
+    private bool _isTrashAutoDeleteEnabled = true;
+
     public int BulkSelectedCount => SelectedNoteIds.Count;
     public bool HasBulkSelection => SelectedNoteIds.Count > 0;
     public bool AreAllNotesBulkSelected => Notes.Count > 0 && Notes.All(n => SelectedNoteIds.Contains(n.Id));
@@ -69,6 +74,8 @@ public partial class NoteWorkspaceViewModel : ObservableObject
     public bool ShowContextualBar => HasActiveTagFilter || IsArchiveView;
     public bool HasNotes => Notes.Count > 0;
     public bool IsTrashTab => ArchiveSubFilter == ArchiveSubFilter.Trash;
+    public bool ShowTrashRetentionHint => IsTrashTab && IsTrashAutoDeleteEnabled;
+    public string TrashRetentionHint { get; } = $"{CollectionLimits.TrashRetentionDays} gün sonra kalıcı silinir";
 
     public event EventHandler<Note>? NoteSelected;
     public event EventHandler<Note>? TogglePinRequested;
@@ -145,6 +152,7 @@ public partial class NoteWorkspaceViewModel : ObservableObject
     partial void OnArchiveSubFilterChanged(ArchiveSubFilter value)
     {
         OnPropertyChanged(nameof(IsTrashTab));
+        OnPropertyChanged(nameof(ShowTrashRetentionHint));
     }
 
     partial void OnSelectedNoteChanged(Note? value)

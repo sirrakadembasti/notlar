@@ -113,16 +113,19 @@ public class ReminderRepository : IReminderRepository
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             INSERT INTO Reminders (NoteId, Title, RemindAt, IsCompleted, Recurrence, CreatedAt)
-            VALUES ($noteId, $title, $remindAt, 0, $recurrence, $created);
-            SELECT last_insert_rowid();
+            SELECT $noteId, $title, $remindAt, 0, $recurrence, $created
+            WHERE (SELECT COUNT(*) FROM Reminders WHERE NoteId = $noteId AND IsCompleted = 0) < $max;
+            SELECT CASE changes() WHEN 0 THEN 0 ELSE last_insert_rowid() END;
             """;
         cmd.Parameters.AddWithValue("$noteId", noteId);
         cmd.Parameters.AddWithValue("$title", title.Trim());
         cmd.Parameters.AddWithValue("$remindAt", SqliteTime.ToUtcIso(remindAt));
         cmd.Parameters.AddWithValue("$recurrence", normRecurrence);
         cmd.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(now));
+        cmd.Parameters.AddWithValue("$max", CollectionLimits.MaxActiveRemindersPerNote);
 
         var id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
+        if (id == 0) throw LimitReachedException.ForReminders();
         return new Reminder
         {
             Id = id,
@@ -197,6 +200,18 @@ public class ReminderRepository : IReminderRepository
             remindAt = SqliteTime.ParseToLocal(reader.GetString(2));
             wasCompleted = reader.GetInt32(3) == 1;
             recurrence = reader.IsDBNull(4) ? "None" : reader.GetString(4);
+        }
+
+        if (wasCompleted)
+        {
+            await using var countCmd = conn.CreateCommand();
+            countCmd.Transaction = tx;
+            countCmd.CommandText = "SELECT COUNT(*) FROM Reminders WHERE NoteId = $noteId AND IsCompleted = 0;";
+            countCmd.Parameters.AddWithValue("$noteId", noteId);
+            if (Convert.ToInt64(await countCmd.ExecuteScalarAsync()) >= CollectionLimits.MaxActiveRemindersPerNote)
+            {
+                throw LimitReachedException.ForReminders();
+            }
         }
 
         await using (var cmd = conn.CreateCommand())

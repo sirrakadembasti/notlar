@@ -497,6 +497,10 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
         LiveStatsText = ChecklistTotal > 0
             ? $"{WordCount} kelime • {CharCount} krk • {ReadingMinutes} dk • Liste {ChecklistCompleted}/{ChecklistTotal}"
             : $"{WordCount} kelime • {CharCount} karakter • ~{ReadingMinutes} dk okuma";
+        if (markdown.Length >= CollectionLimits.MaxNoteContentLength * 9 / 10)
+        {
+            LiveStatsText = $"{markdown.Length} / {CollectionLimits.MaxNoteContentLength} karakter • {WordCount} kelime";
+        }
 
         ChecklistItems.Clear();
         foreach (var item in metrics.ChecklistItems)
@@ -618,7 +622,16 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
     private async Task AddTagAsync()
     {
         if (CurrentNote is null || !CanEditActiveContent || string.IsNullOrWhiteSpace(NewTagText)) return;
-        var updatedTags = await _tagRepo.AddTagToNoteAsync(CurrentNote.Id, NewTagText);
+        List<Tag> updatedTags;
+        try
+        {
+            updatedTags = await _tagRepo.AddTagToNoteAsync(CurrentNote.Id, NewTagText);
+        }
+        catch (LimitReachedException ex)
+        {
+            ShowWarningMessage?.Invoke(ex.Message);
+            return;
+        }
         Tags.Clear();
         foreach (var t in updatedTags) Tags.Add(t);
         CurrentNote.Tags = updatedTags;
@@ -716,7 +729,14 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
     private async Task ToggleReminderCompleteAsync(Reminder? reminder)
     {
         if (CurrentNote is null || !CanEditActiveContent || reminder is null) return;
-        await _reminderRepo.ToggleCompleteAsync(reminder.Id);
+        try
+        {
+            await _reminderRepo.ToggleCompleteAsync(reminder.Id);
+        }
+        catch (LimitReachedException ex)
+        {
+            ShowWarningMessage?.Invoke(ex.Message);
+        }
         await RefreshRemindersAsync();
         NoteSaved?.Invoke(this, EventArgs.Empty);
     }

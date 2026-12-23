@@ -1,6 +1,7 @@
 <UserControl x:Class="Notum.App.Views.NoteEditorView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:data="clr-namespace:Notum.App.Data"
              xmlns:views="clr-namespace:Notum.App.Views"
              xmlns:services="clr-namespace:Notum.App.Services"
              xmlns:sys="clr-namespace:System;assembly=mscorlib"
@@ -268,6 +269,7 @@
                            Padding="2,4"
                            Visibility="{Binding Title, Converter={StaticResource NullOrEmptyToVisibilityConverter}, ConverterParameter=Invert}"/>
                 <TextBox x:Name="TitleTextBox"
+                         MaxLength="{x:Static data:CollectionLimits.MaxNoteTitleLength}"
                          Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}"
                          IsReadOnly="{Binding IsTitleReadOnly}"
                          GotKeyboardFocus="TitleTextBox_OnGotKeyboardFocus"
@@ -345,6 +347,7 @@
                                    VerticalAlignment="Center"
                                    Visibility="{Binding NewTagText, Converter={StaticResource NullOrEmptyToVisibilityConverter}, ConverterParameter=Invert}"/>
                         <TextBox x:Name="NewTagTextBox"
+                                 MaxLength="{x:Static data:CollectionLimits.MaxTagNameLength}"
                                  Text="{Binding NewTagText, UpdateSourceTrigger=PropertyChanged}"
                                  Background="Transparent"
                                  BorderThickness="0"
@@ -539,6 +542,7 @@
                                Padding="5,6"
                                Visibility="{Binding Content, Converter={StaticResource NullOrEmptyToVisibilityConverter}, ConverterParameter=Invert}"/>
                     <TextBox x:Name="EditorTextBox"
+                             MaxLength="{x:Static data:CollectionLimits.MaxNoteContentLength}"
                              Text="{Binding Content, UpdateSourceTrigger=PropertyChanged}"
                              IsReadOnly="{Binding IsDeleted}"
                              FontFamily="{Binding EditorFontFamily}"

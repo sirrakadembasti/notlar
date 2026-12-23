@@ -49,7 +49,8 @@ public class AutoSaveServiceTests
         Assert.False(saved);
         Assert.Contains(2, ticks);
 
-        await Task.Delay(1300);
+        // A busy machine may fire the timer late, so wait for the save instead of a fixed time.
+        for (int i = 0; i < 100 && !(saved && service.State == AutoSaveState.Saved); i++) await Task.Delay(100);
         Assert.True(saved);
         Assert.Equal(AutoSaveState.Saved, service.State);
     }

@@ -65,7 +65,15 @@ public partial class MarkdownImportService : IMarkdownImportService
                 {
                     title = Path.GetFileNameWithoutExtension(path);
                 }
-                title = title.Trim();
+                title = CollectionLimits.Shorten(title, CollectionLimits.MaxNoteTitleLength);
+
+                if (body.Length > CollectionLimits.MaxNoteContentLength)
+                {
+                    result.TooLongCount++;
+                    result.FailedCount++;
+                    result.FailedFiles.Add($"{Path.GetFileName(path)} ({CollectionLimits.MaxNoteContentLength} karakter sınırı aşıldı)");
+                    continue;
+                }
 
                 var notebookName = meta.GetValueOrDefault("notebook") ?? meta.GetValueOrDefault("folder");
                 if (string.IsNullOrWhiteSpace(notebookName) && !string.IsNullOrWhiteSpace(rootFolderForNotebooks))
@@ -80,14 +88,21 @@ public partial class MarkdownImportService : IMarkdownImportService
                 long? notebookId = null;
                 if (!string.IsNullOrWhiteSpace(notebookName))
                 {
-                    var cleanNb = notebookName.Trim();
+                    var cleanNb = CollectionLimits.Shorten(notebookName, CollectionLimits.MaxNameLength);
                     var nb = existingNotebooks.FirstOrDefault(x => x.Name.Equals(cleanNb, StringComparison.OrdinalIgnoreCase));
                     if (nb is null)
                     {
-                        nb = await _notebookRepo.CreateAsync(cleanNb, "#3B82F6");
-                        existingNotebooks.Add(nb);
+                        try
+                        {
+                            nb = await _notebookRepo.CreateAsync(cleanNb, "#3B82F6");
+                            existingNotebooks.Add(nb);
+                        }
+                        catch (LimitReachedException)
+                        {
+                            result.SkippedNotebooks.Add(cleanNb);
+                        }
                     }
-                    notebookId = nb.Id;
+                    notebookId = nb?.Id;
                 }
 
                 bool isDuplicate = existingNotes.Any(x =>
@@ -120,7 +135,7 @@ public partial class MarkdownImportService : IMarkdownImportService
                     foreach (var t in tagMeta.Trim('[', ']').Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                     {
                         var clean = t.Trim('"', '\'', '#', ' ');
-                        if (!string.IsNullOrWhiteSpace(clean)) tags.Add(clean);
+                        if (!string.IsNullOrWhiteSpace(clean)) tags.Add(CollectionLimits.Shorten(clean, CollectionLimits.MaxTagNameLength));
                     }
                 }
 
@@ -131,7 +146,7 @@ public partial class MarkdownImportService : IMarkdownImportService
 
                 if (tags.Count > 0)
                 {
-                    await _tagRepo.SetNoteTagsAsync(imported.Id, tags);
+                    result.SkippedTags.UnionWith(await _tagRepo.SetNoteTagsAsync(imported.Id, tags));
                 }
 
                 existingNotes.Add(imported);

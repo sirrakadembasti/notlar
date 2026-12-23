@@ -1,6 +1,7 @@
 <Window x:Class="Notum.App.Views.Dialogs.SettingsDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:data="clr-namespace:Notum.App.Data"
         xmlns:services="clr-namespace:Notum.App.Services"
         Title="Ayarlar"
         Width="880" Height="620"
@@ -87,9 +88,17 @@
             <!-- Header -->
             <Grid Grid.Row="0" Margin="0,0,0,14">
                 <StackPanel>
-                    <TextBlock Text="Gelişmiş Ayarlar &amp; Yönetim Merkezi"
-                               FontSize="18" FontWeight="SemiBold"
-                               Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Gelişmiş Ayarlar &amp; Yönetim Merkezi"
+                                   FontSize="18" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <TextBlock x:Name="VersionText"
+                                   Text="{x:Static services:AppInfo.VersionLabel}"
+                                   FontSize="12"
+                                   VerticalAlignment="Bottom"
+                                   Margin="12,0,0,3"
+                                   Foreground="{DynamicResource TextMutedBrush}"/>
+                    </StackPanel>
                     <TextBlock Text="Editör, tema, klasör, etiket, yedekleme/dışa aktarma, güvenlik ve kısayol ayarlarını buradan yönetin."
                                FontSize="12"
                                Foreground="{DynamicResource TextSecondaryBrush}"
@@ -220,9 +229,15 @@
                                     CornerRadius="10"
                                     Padding="12,10"
                                     Margin="0,0,0,14">
-                                <CheckBox Content="Kapat tıklandığında sistem tepsisinde çalışmaya devam et"
-                                          IsChecked="{Binding MinimizeToTray}"
-                                          FontSize="12"/>
+                                <StackPanel>
+                                    <CheckBox Content="Kapat tıklandığında sistem tepsisinde çalışmaya devam et"
+                                              IsChecked="{Binding MinimizeToTray}"
+                                              FontSize="12"/>
+                                    <CheckBox Content="{Binding TrashAutoDeleteLabel}"
+                                              IsChecked="{Binding TrashAutoDeleteEnabled}"
+                                              FontSize="12"
+                                              Margin="0,10,0,0"/>
+                                </StackPanel>
                             </Border>
 
                             <Button Content="Genel Ayarları Kaydet ve Uygula"
@@ -303,7 +318,7 @@
                                 <StackPanel>
                                     <StackPanel Margin="0,0,0,10">
                                         <TextBlock Text="Tema Adı" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
-                                        <TextBox Text="{Binding ThemeName, UpdateSourceTrigger=PropertyChanged}" Style="{DynamicResource GlassTextBoxStyle}"/>
+                                        <TextBox MaxLength="{x:Static data:CollectionLimits.MaxNameLength}" Text="{Binding ThemeName, UpdateSourceTrigger=PropertyChanged}" Style="{DynamicResource GlassTextBoxStyle}"/>
                                     </StackPanel>
 
                                     <Grid Margin="0,0,0,8">
@@ -495,7 +510,7 @@
                         <Border Grid.Column="2" Background="{DynamicResource BgSurfaceBrush}" BorderBrush="{DynamicResource BorderCardBrush}" BorderThickness="1" CornerRadius="12" Padding="16">
                             <StackPanel>
                                 <TextBlock Text="Klasör Adı" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6"/>
-                                <TextBox Text="{Binding FolderName, UpdateSourceTrigger=PropertyChanged}" Style="{DynamicResource GlassTextBoxStyle}" Margin="0,0,0,14"/>
+                                <TextBox MaxLength="{x:Static data:CollectionLimits.MaxNameLength}" Text="{Binding FolderName, UpdateSourceTrigger=PropertyChanged}" Style="{DynamicResource GlassTextBoxStyle}" Margin="0,0,0,14"/>
 
                                 <TextBlock Text="Klasör Rengi" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,8"/>
                                 <ItemsControl ItemsSource="{Binding ColorPalette}" Margin="0,0,0,18">
@@ -604,7 +619,7 @@
                         <Border Grid.Column="2" Background="{DynamicResource BgSurfaceBrush}" BorderBrush="{DynamicResource BorderCardBrush}" BorderThickness="1" CornerRadius="12" Padding="16">
                             <StackPanel>
                                 <TextBlock Text="Etiket Adı (# olmadan yazabilirsiniz)" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6"/>
-                                <TextBox Text="{Binding TagName, UpdateSourceTrigger=PropertyChanged}" Style="{DynamicResource GlassTextBoxStyle}" Margin="0,0,0,14"/>
+                                <TextBox MaxLength="{x:Static data:CollectionLimits.MaxTagNameLength}" Text="{Binding TagName, UpdateSourceTrigger=PropertyChanged}" Style="{DynamicResource GlassTextBoxStyle}" Margin="0,0,0,14"/>
 
                                 <TextBlock Text="Etiket Rengi" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,8"/>
                                 <ItemsControl ItemsSource="{Binding ColorPalette}" Margin="0,0,0,18">

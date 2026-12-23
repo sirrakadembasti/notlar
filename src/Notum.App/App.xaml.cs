@@ -114,6 +114,10 @@ public partial class App : Application
             }
             _root.NotificationService.Start();
             _root.BackupService.Start();
+            if (_root.StartupHealth.IsHealthy)
+            {
+                _root.RetentionService.Start();
+            }
 
             var mainWindow = _root.CreateMainWindow();
             MainWindow = mainWindow;

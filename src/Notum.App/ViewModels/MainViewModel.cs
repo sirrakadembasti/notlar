@@ -384,6 +384,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
         await RefreshAfterRemovalAsync(activeNoteRemoved: Workspace.Editor.CurrentNote?.Id == noteId);
     }
 
+    /// <summary>Refreshes the screen after old notes in the trash were deleted for good.</summary>
+    public Task OnTrashPurgedAsync(IReadOnlyList<long> noteIds) =>
+        RefreshAfterRemovalAsync(activeNoteRemoved: Workspace.Editor.CurrentNote is { } open && noteIds.Contains(open.Id));
+
     private async Task SyncSplitEditorAfterFilterChangeAsync()
     {
         if (Workspace.ViewMode != WorkspaceViewMode.SplitEditor) return;
@@ -540,6 +544,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
 
         MinimizeToTray = string.Equals(all.GetValueOrDefault("MinimizeToTray", "true"), "true", StringComparison.OrdinalIgnoreCase);
+        Workspace.IsTrashAutoDeleteEnabled = RetentionService.IsTrashAutoDeleteEnabled(all);
         Shortcuts.Load(all.GetValueOrDefault(ShortcutMap.SettingKey));
 
         await _lockCoordinator.ReloadSettingsAsync(applyStartupLock: false);
@@ -879,6 +884,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private async Task HandleAddNotebookAsync()
     {
         if (ShowNotebookDialog is null) return;
+        if (Sidebar.Notebooks.Count >= CollectionLimits.MaxNotebooks)
+        {
+            ShowWarningMessage?.Invoke(LimitReachedException.ForNotebooks().Message);
+            return;
+        }
         var existingNames = Sidebar.Notebooks.Select(n => n.Name).ToList();
         var (confirmed, name, color) = await ShowNotebookDialog(null, existingNames);
         if (!confirmed || string.IsNullOrWhiteSpace(name)) return;
@@ -938,6 +948,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private async Task HandleAddReminderAsync(Note note)
     {
         if (ShowReminderDialog is null) return;
+        if ((await _reminderRepo.GetByNoteIdAsync(note.Id)).Count(r => !r.IsCompleted) >= CollectionLimits.MaxActiveRemindersPerNote)
+        {
+            ShowWarningMessage?.Invoke(LimitReachedException.ForReminders().Message);
+            return;
+        }
         var (confirmed, title, remindAt, recurrence) = await ShowReminderDialog(note);
         if (!confirmed || string.IsNullOrWhiteSpace(title)) return;
         await _reminderRepo.CreateAsync(note.Id, title, remindAt, recurrence);
@@ -1082,12 +1097,19 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private async Task SaveNoteAsTemplateAsync(Note note)
     {
         if (_templateRepo is null) return;
-        var cleanTitle = NoteEditorViewModel.IsDefaultPlaceholderTitle(note.Title) ? "Yeni Şablon" : note.Title;
+        // Room for the suffixes below keeps the name within the limit.
+        var cleanTitle = NoteEditorViewModel.IsDefaultPlaceholderTitle(note.Title)
+            ? "Yeni Şablon"
+            : CollectionLimits.Shorten(note.Title, CollectionLimits.MaxNameLength - " Şablonu (HHmmss)".Length);
         var content = Workspace.Editor.Content;
         try
         {
             await _templateRepo.CreateAsync($"{cleanTitle} Şablonu", "Özel", content);
             ShowWarningMessage?.Invoke($"\"{cleanTitle} Şablonu\" kaydedildi.");
+        }
+        catch (LimitReachedException ex)
+        {
+            ShowWarningMessage?.Invoke(ex.Message);
         }
         catch (SqliteException)
         {
@@ -1106,6 +1128,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (match is not null)
         {
             await OpenNoteByIdAsync(match.Id);
+            return;
+        }
+
+        if (clean.Length > CollectionLimits.MaxNoteTitleLength)
+        {
+            ShowWarningMessage?.Invoke($"Not başlığı en fazla {CollectionLimits.MaxNoteTitleLength} karakter olabilir. Bağlantıdaki adı kısaltın.");
             return;
         }
 
@@ -1128,7 +1156,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         if (IsDashboardLocked || noteIds.Count == 0 || string.IsNullOrWhiteSpace(rawTag)) return;
         await _autoSaveService.FlushAsync();
-        await _bulkOps.AddTagToNotesAsync(noteIds, rawTag);
+        try
+        {
+            await _bulkOps.AddTagToNotesAsync(noteIds, rawTag);
+        }
+        catch (LimitReachedException ex)
+        {
+            ShowWarningMessage?.Invoke(ex.Message);
+            return;
+        }
         Workspace.ExitMultiSelectMode();
         await RefreshAllAsync(reloadEditor: false);
     }

@@ -49,7 +49,7 @@ public class ThemeRepository : IThemeRepository
         return await reader.ReadAsync() ? ReadTheme(reader) : null;
     }
 
-    public async Task<AppTheme> CreateAsync(AppTheme theme)
+    public async Task<AppTheme> CreateAsync(AppTheme theme, bool enforceLimit = true)
     {
         var now = DateTime.Now;
         await using var conn = _factory.CreateConnection();
@@ -59,18 +59,21 @@ public class ThemeRepository : IThemeRepository
                 Name, IsBuiltIn, BgPrimaryHex, BgPanelHex, BgSurfaceHex,
                 AccentPrimaryHex, AccentSecondaryHex, TextPrimaryHex, TextSecondaryHex,
                 IsLightTheme, CreatedAt, UpdatedAt
-            ) VALUES (
+            )
+            SELECT
                 $name, 0, $bgPrimary, $bgPanel, $bgSurface,
                 $acc1, $acc2, $txt1, $txt2,
                 $isLight, $created, $updated
-            );
-            SELECT last_insert_rowid();
+            WHERE $max < 0 OR (SELECT COUNT(*) FROM AppThemes WHERE IsBuiltIn = 0) < $max;
+            SELECT CASE changes() WHEN 0 THEN 0 ELSE last_insert_rowid() END;
             """;
         BindThemeParams(cmd, theme);
         cmd.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(now));
         cmd.Parameters.AddWithValue("$updated", SqliteTime.ToUtcIso(now));
+        cmd.Parameters.AddWithValue("$max", enforceLimit ? CollectionLimits.MaxCustomThemes : -1);
 
         var id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
+        if (id == 0) throw LimitReachedException.ForThemes();
         return (await GetByIdAsync(id))!;
     }
 

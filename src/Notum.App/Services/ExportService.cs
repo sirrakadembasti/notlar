@@ -53,6 +53,7 @@ public class ExportService : IExportService
         "DefaultSortOption",
         "MinimizeToTray",
         "AutoBackupEnabled",
+        RetentionService.TrashAutoDeleteKey,
         "AutoBackupIntervalHours",
         ShortcutMap.SettingKey
     };
@@ -268,7 +269,7 @@ public class ExportService : IExportService
             if (match is null)
             {
                 var color = ThemeService.TryNormalizeHexColor(nb.ColorHex, out var norm) ? norm : "#3B82F6";
-                match = await _notebookRepo.CreateAsync(nb.Name, color);
+                match = await _notebookRepo.CreateAsync(nb.Name, color, enforceLimit: false);
                 existingNotebooks.Add(match);
             }
             notebookIdMap[nb.Id] = match.Id;
@@ -304,7 +305,7 @@ public class ExportService : IExportService
             var created = await _noteRepo.ImportNoteAsync(note, mappedNbId);
             if (note.Tags.Count > 0)
             {
-                await _tagRepo.SetNoteTagsAsync(created.Id, note.Tags.Select(t => t.Name));
+                await _tagRepo.SetNoteTagsAsync(created.Id, note.Tags.Select(t => t.Name), enforceLimit: false);
             }
             existingNotes.Add(created);
             noteIdMap[note.Id] = created.Id;
@@ -340,7 +341,7 @@ public class ExportService : IExportService
                     continue;
                 }
 
-                var createdTemplate = await effectiveTemplateRepo.CreateAsync(cleanName, template.Category, template.Content);
+                var createdTemplate = await effectiveTemplateRepo.CreateAsync(cleanName, template.Category, template.Content, enforceLimit: false);
                 existingTemplates.Add(createdTemplate);
             }
         }
@@ -455,7 +456,7 @@ public class ExportService : IExportService
                     TextSecondaryHex = ThemeService.TryNormalizeHexColor(theme.TextSecondaryHex, out var c7) ? c7 : "#94A3B8",
                     IsLightTheme = theme.IsLightTheme
                 };
-                var createdTheme = await _themeRepo.CreateAsync(sanitized);
+                var createdTheme = await _themeRepo.CreateAsync(sanitized, enforceLimit: false);
                 existingThemes.Add(createdTheme);
                 themeIdMap[theme.Id] = createdTheme.Id;
             }
@@ -527,7 +528,7 @@ public class ExportService : IExportService
             case "maxattachmentsizemb":
                 if (double.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out var maxMb) && double.IsFinite(maxMb))
                 {
-                    sanitized = Math.Clamp(maxMb, 0.5, 100.0).ToString("0.##", CultureInfo.InvariantCulture);
+                    sanitized = Math.Clamp(maxMb, 0.5, CollectionLimits.MaxAttachmentMegabytesPerNote).ToString("0.##", CultureInfo.InvariantCulture);
                     return true;
                 }
                 return false;
@@ -542,6 +543,7 @@ public class ExportService : IExportService
 
             case "minimizetotray":
             case "autobackupenabled":
+            case "trashautodeleteenabled":
                 if (bool.TryParse(val, out var boolVal))
                 {
                     sanitized = boolVal ? "true" : "false";

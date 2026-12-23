@@ -40,6 +40,8 @@ public interface INoteRepository
     Task RestoreAsync(long id);
     Task PermanentDeleteAsync(long id);
     Task EmptyTrashAsync();
+    /// <summary>Permanently deletes the notes moved to the trash before the given time and returns their ids.</summary>
+    Task<IReadOnlyList<long>> PurgeExpiredTrashAsync(DateTime cutoffUtc);
     Task TouchLastOpenedAsync(long id);
     Task<List<Note>> GetRecentOpenedAsync(int limit = 5);
     Task<DashboardStats> GetSidebarCountsAsync();
@@ -57,7 +59,8 @@ public interface INoteRepository
 public interface INotebookRepository
 {
     Task<List<Notebook>> GetAllWithCountsAsync();
-    Task<Notebook> CreateAsync(string name, string colorHex);
+    /// <exception cref="LimitReachedException">The folder limit is reached and <paramref name="enforceLimit"/> is true.</exception>
+    Task<Notebook> CreateAsync(string name, string colorHex, bool enforceLimit = true);
     Task UpdateAsync(long id, string name, string colorHex);
     Task DeleteAsync(long id);
 }
@@ -69,7 +72,8 @@ public interface ITagRepository
     Task<List<Tag>> AddTagToNoteAsync(long noteId, string rawTagName);
     Task BulkAddTagToNotesAsync(IReadOnlyList<long> noteIds, string rawTagName);
     Task<List<Tag>> RemoveTagFromNoteAsync(long noteId, long tagId);
-    Task SetNoteTagsAsync(long noteId, IEnumerable<string> tagNames);
+    /// <returns>The tag names left out because the tag limit is reached.</returns>
+    Task<IReadOnlyList<string>> SetNoteTagsAsync(long noteId, IEnumerable<string> tagNames, bool enforceLimit = true);
     Task<Tag> CreateAsync(string rawName, string colorHex);
     Task UpdateAsync(long id, string rawName, string colorHex);
     Task DeleteAsync(long id);
@@ -96,7 +100,7 @@ public interface IAttachmentRepository
 {
     Task<List<Attachment>> GetByNoteIdAsync(long noteId);
     Task<List<Attachment>> GetAllForExportAsync();
-    Task<Attachment> AddAsync(long noteId, string fileName, string storedPath, long fileSizeBytes);
+    Task<Attachment> AddAsync(long noteId, string fileName, string storedPath, long fileSizeBytes, bool enforceLimit = false);
     Task DeleteAsync(long id);
 }
 
@@ -112,7 +116,7 @@ public interface IThemeRepository
 {
     Task<List<AppTheme>> GetAllAsync();
     Task<AppTheme?> GetByIdAsync(long id);
-    Task<AppTheme> CreateAsync(AppTheme theme);
+    Task<AppTheme> CreateAsync(AppTheme theme, bool enforceLimit = true);
     Task<bool> UpdateAsync(AppTheme theme);
     Task<bool> DeleteAsync(long id);
 }
@@ -120,7 +124,7 @@ public interface IThemeRepository
 public interface ITemplateRepository
 {
     Task<List<NoteTemplate>> GetAllAsync();
-    Task<NoteTemplate> CreateAsync(string name, string category, string content);
+    Task<NoteTemplate> CreateAsync(string name, string category, string content, bool enforceLimit = true);
     Task<bool> UpdateAsync(NoteTemplate template);
     Task<bool> DeleteAsync(long id);
 }
