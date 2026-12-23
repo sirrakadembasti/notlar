@@ -46,6 +46,7 @@ public partial class SettingsDialog : Window
             return dlg.ShowDialog() == true ? dlg.EnteredPassword : null;
         };
         _viewModel.CloseDialogRequested += (_, _) => Close();
+        Activated += (_, _) => _viewModel.CheckManualStartupAdd();
         DataContext = _viewModel;
         Loaded += async (_, _) =>
         {

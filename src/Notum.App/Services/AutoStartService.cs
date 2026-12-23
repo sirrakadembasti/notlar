@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using System.Text;
+using System.Windows;
 using Microsoft.Win32;
 
 namespace Notum.App.Services;
@@ -15,6 +17,11 @@ public interface IAutoStartService
 
     /// <summary>The shortcut the installer leaves next to the application; the user can also copy it by hand.</summary>
     string PreparedShortcutPath { get; }
+
+    /// <summary>
+    /// Puts the prepared shortcut on the clipboard and opens the Startup folder, so that the user only has to paste it.
+    /// </summary>
+    bool PrepareManualAdd();
 }
 
 /// <summary>
@@ -32,17 +39,19 @@ public sealed class AutoStartService : IAutoStartService
     private readonly string _shortcutPath;
     private readonly string _runKey;
     private readonly string _approvedKey;
+    private readonly Action<string> _openFolder;
 
     public AutoStartService()
         : this(Environment.ProcessPath ?? string.Empty, Environment.GetFolderPath(Environment.SpecialFolder.Startup), WindowsKey)
     {
     }
 
-    internal AutoStartService(string exePath, string startupFolder, string registryRoot)
+    internal AutoStartService(string exePath, string startupFolder, string registryRoot, Action<string>? openFolder = null)
     {
         _exePath = exePath;
         _shortcutPath = Path.Combine(startupFolder, ShortcutName);
         _runKey = registryRoot + @"\Run";
+        _openFolder = openFolder ?? (folder => Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true })?.Dispose());
         _approvedKey = registryRoot + @"\Explorer\StartupApproved";
     }
 
@@ -72,6 +81,24 @@ public sealed class AutoStartService : IAutoStartService
     }
 
     public string PreparedShortcutPath => Path.Combine(Path.GetDirectoryName(_exePath) ?? string.Empty, "Baslangic", ShortcutName);
+
+    public bool PrepareManualAdd()
+    {
+        if (!File.Exists(PreparedShortcutPath)) return false;
+        try
+        {
+            Clipboard.SetFileDropList([PreparedShortcutPath]);
+            var folder = Path.GetDirectoryName(_shortcutPath)!;
+            Directory.CreateDirectory(folder);
+            _openFolder(folder);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ExternalException)
+        {
+            AppLogger.LogError("AutoStartService.PrepareManualAdd", ex);
+            return false;
+        }
+    }
 
     private void AddShortcut()
     {

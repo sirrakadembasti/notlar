@@ -230,10 +230,17 @@
                                     Padding="12,10"
                                     Margin="0,0,0,14">
                                 <StackPanel>
-                                    <CheckBox Content="Windows açıldığında Notum'u başlat"
-                                              IsChecked="{Binding StartWithWindows}"
-                                              FontSize="12"
-                                              Margin="0,0,0,10"/>
+                                    <WrapPanel Margin="0,0,0,10">
+                                        <CheckBox Content="Windows açıldığında Notum'u başlat"
+                                                  IsChecked="{Binding StartWithWindows}"
+                                                  FontSize="12"
+                                                  VerticalAlignment="Center"/>
+                                        <Button Content="Başlangıca ekle"
+                                                Command="{Binding AddToStartupByHandCommand}"
+                                                Style="{StaticResource GlassPillButtonStyle}"
+                                                Margin="12,0,0,0"
+                                                Visibility="{Binding IsManualStartupAddOffered, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                    </WrapPanel>
                                     <CheckBox Content="Kapat tıklandığında sistem tepsisinde çalışmaya devam et"
                                               IsChecked="{Binding MinimizeToTray}"
                                               FontSize="12"/>

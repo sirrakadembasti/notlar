@@ -52,7 +52,7 @@ dotnet test
 - **Yeni sürüm numarası:** `powershell -ExecutionPolicy Bypass -File kurulum\surum-degistir.ps1 1.1.0`
 - **Kurulum dosyası:** `powershell -ExecutionPolicy Bypass -File kurulum\kurulum-olustur.ps1` → `dagitim\Notum-Kurulum-<sürüm>.exe` (.NET 9 SDK ve Inno Setup 6 gerekir).
 - Kurulum yönetici izni istemez ve .NET'i içinde taşır. Yeni sürüm eskisinin üzerine kurulur; kaldırınca notlar silinmez. Yeni kurulum boş başlar; örnek veri içermez.
-- **Windows ile başlatma:** Kurulumda işaretli gelir, sonradan **Ayarlar > Genel & Editör**'den değiştirilir. Kullanıcının Başlangıç klasörüne kısayol konur, olmazsa kullanıcının `Run` kaydı denenir; ikisi de yönetici izni istemez. Kurumun güvenlik yazılımı ikisini de engellerse kurulum, kısayolu elle ekleme adımlarını gösterir. Kalıcı çözüm için bilgi işlem birimi Notum'u güvenilir uygulama olarak tanımlamalıdır.
+- **Windows ile başlatma:** Kurulumda işaretli gelir, sonradan **Ayarlar > Genel & Editör**'den değiştirilir. Kullanıcının Başlangıç klasörüne kısayol konur, olmazsa kullanıcının `Run` kaydı denenir; ikisi de yönetici izni istemez. Kurumun güvenlik yazılımı ikisini de engellerse **Başlangıca ekle** düğmesi kısayolu panoya kopyalayıp Başlangıç klasörünü açar; kullanıcı Ctrl+V ile yapıştırır (kurulumda ve Ayarlar'da). Kalıcı çözüm için bilgi işlem birimi Notum'u güvenilir uygulama olarak tanımlamalıdır.
 
 ## Sınırlar
 

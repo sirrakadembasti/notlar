@@ -158,6 +158,37 @@ public sealed class ShortcutAndLayoutTests : IDisposable
     }
 
     [Fact]
+    public Task Settings_OfferTheStartupButton_OnlyWhenItIsNeeded() => WpfTestHost.RunAsync(async () =>
+    {
+        using var bindingGate = new WpfUiVerificationTests.BindingErrorCapture();
+        using var vm = CreateMainViewModel();
+        await vm.InitializeAsync();
+        var settings = CreateSettingsViewModel(vm);
+        var dialog = new SettingsDialog(settings)
+        {
+            Left = -20000, Top = -20000, ShowInTaskbar = false, ShowActivated = false,
+            WindowStartupLocation = WindowStartupLocation.Manual
+        };
+        try
+        {
+            await settings.InitializeAsync();
+            dialog.Show();
+            dialog.UpdateLayout();
+            var button = Descendants<Button>(dialog).Single(b => b.Content as string == "Başlangıca ekle");
+            Assert.False(button.IsVisible);
+
+            settings.IsManualStartupAddOffered = true;
+            dialog.UpdateLayout();
+            Assert.True(button.IsVisible);
+            Assert.Same(settings.AddToStartupByHandCommand, button.Command);
+        }
+        finally
+        {
+            dialog.Close();
+        }
+    });
+
+    [Fact]
     public Task RecordingInSettings_ChangesTheKeyTheMainWindowReactsTo() => WpfTestHost.RunAsync(async () =>
     {
         using var bindingGate = new WpfUiVerificationTests.BindingErrorCapture();

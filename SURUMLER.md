@@ -6,6 +6,11 @@ Sürüm numarası üç bölümdür: **büyük.küçük.düzeltme**.
 - **Küçük** (1.1.0): yeni özellikler
 - **Düzeltme** (1.0.1): yalnızca hata düzeltmeleri
 
+## 1.2.0 - 23.12.2026
+
+- Güvenlik yazılımı Windows ile başlatmayı engellerse kurulumda tek düğme yeter: "Başlangıca ekle" kısayolu panoya kopyalar ve Başlangıç klasörünü açar, siz Ctrl+V'ye basarsınız. Sonuç kendiliğinden görünür.
+- Aynı düğme, ayar engellendiğinde Ayarlar > Genel & Editör'de de çıkar.
+
 ## 1.1.0 - 23.12.2026
 
 - Kurulumda "Windows açıldığında Notum'u başlat" seçeneği (işaretli gelir); aynı ayar Ayarlar > Genel & Editör'de de var. Yönetici izni gerekmez.

@@ -53,6 +53,7 @@ public partial class SettingsViewModel : ObservableObject
     public string TrashAutoDeleteLabel { get; } = $"Çöp kutusundaki notları {CollectionLimits.TrashRetentionDays} gün sonra kalıcı olarak sil";
     [ObservableProperty] private bool _minimizeToTray = true;
     [ObservableProperty] private bool _startWithWindows;
+    [ObservableProperty] private bool _isManualStartupAddOffered;
     // Kept by Windows, not in the database: a restored backup must not change how this computer starts.
     public IAutoStartService? AutoStart { get; init; }
     [ObservableProperty] private ViewModeOptionItem _selectedDefaultViewMode;
@@ -378,13 +379,37 @@ public partial class SettingsViewModel : ObservableObject
         if (AutoStart is not null && AutoStart.IsEnabled() != StartWithWindows && !AutoStart.SetEnabled(StartWithWindows))
         {
             StartWithWindows = AutoStart.IsEnabled();
-            SetError(StartWithWindows || !File.Exists(AutoStart.PreparedShortcutPath)
-                ? "Diğer ayarlar kaydedildi, ancak bu bilgisayarın güvenlik ayarları Windows başlangıç ayarını değiştirmeye izin vermedi."
-                : "Diğer ayarlar kaydedildi, ancak güvenlik ayarları Notum'un kendini başlangıca eklemesine izin vermedi. Elle eklemek için "
-                  + $"{AutoStart.PreparedShortcutPath} dosyasını kopyalayın, Windows+R'ye shell:startup yazıp açılan klasöre yapıştırın.");
+            IsManualStartupAddOffered = !StartWithWindows && File.Exists(AutoStart.PreparedShortcutPath);
+            SetError(IsManualStartupAddOffered
+                ? "Diğer ayarlar kaydedildi. Güvenlik ayarları başlangıca eklemeyi size bırakıyor: Başlangıca ekle düğmesine basın."
+                : "Diğer ayarlar kaydedildi, ancak bu bilgisayarın güvenlik ayarları Windows başlangıç ayarını değiştirmeye izin vermedi.");
             return;
         }
+        IsManualStartupAddOffered = false;
         SetSuccess("Genel, editör ve sistem tepsisi ayarları kaydedildi.");
+    }
+
+    [RelayCommand]
+    private void AddToStartupByHand()
+    {
+        if (AutoStart is null) return;
+        if (AutoStart.PrepareManualAdd())
+        {
+            SetSuccess("Açılan klasörde boş bir yere tıklayıp Ctrl+V'ye basın, sonra bu pencereye dönün.");
+        }
+        else
+        {
+            SetError($"Kısayol kopyalanamadı. {AutoStart.PreparedShortcutPath} dosyasını kopyalayın, Windows+R'ye shell:startup yazıp açılan klasöre yapıştırın.");
+        }
+    }
+
+    /// <summary>Called when the user comes back to the window, possibly after pasting the shortcut.</summary>
+    public void CheckManualStartupAdd()
+    {
+        if (!IsManualStartupAddOffered || AutoStart?.IsEnabled() != true) return;
+        IsManualStartupAddOffered = false;
+        StartWithWindows = true;
+        SetSuccess("Tamam, Notum Windows ile birlikte açılacak.");
     }
 
     [RelayCommand]

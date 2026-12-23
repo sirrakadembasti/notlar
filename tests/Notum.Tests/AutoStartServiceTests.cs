@@ -126,13 +126,24 @@ public sealed class AutoStartServiceTests : IDisposable
         Assert.True(File.Exists(Shortcut));
         Assert.False(vm.IsErrorMessage);
 
-        var refused = CreateVm(new RefusingService());
+        var refusing = new RefusingService();
+        var refused = CreateVm(refusing);
         await refused.InitializeAsync();
         refused.StartWithWindows = true;
         await refused.SaveGeneralSettingsAsync();
         Assert.False(refused.StartWithWindows);
         Assert.True(refused.IsErrorMessage);
-        Assert.Contains("shell:startup", refused.StatusMessage);
+        Assert.True(refused.IsManualStartupAddOffered);
+
+        refused.AddToStartupByHandCommand.Execute(null);
+        Assert.False(refused.IsErrorMessage);
+        refused.CheckManualStartupAdd();
+        Assert.True(refused.IsManualStartupAddOffered); // Nothing pasted yet.
+
+        refusing.Pasted = true;
+        refused.CheckManualStartupAdd();
+        Assert.False(refused.IsManualStartupAddOffered);
+        Assert.True(refused.StartWithWindows);
     }
 
     public void Dispose()
@@ -144,7 +155,9 @@ public sealed class AutoStartServiceTests : IDisposable
 
     private sealed class RefusingService : IAutoStartService
     {
-        public bool IsEnabled() => false;
+        public bool Pasted { get; set; }
+        public bool IsEnabled() => Pasted;
+        public bool PrepareManualAdd() => true;
         public bool SetEnabled(bool enabled) => false;
         public string PreparedShortcutPath => typeof(AutoStartService).Assembly.Location;
     }
