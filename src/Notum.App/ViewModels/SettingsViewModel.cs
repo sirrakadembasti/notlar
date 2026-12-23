@@ -52,6 +52,9 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _trashAutoDeleteEnabled = true;
     public string TrashAutoDeleteLabel { get; } = $"Çöp kutusundaki notları {CollectionLimits.TrashRetentionDays} gün sonra kalıcı olarak sil";
     [ObservableProperty] private bool _minimizeToTray = true;
+    [ObservableProperty] private bool _startWithWindows;
+    // Kept by Windows, not in the database: a restored backup must not change how this computer starts.
+    public IAutoStartService? AutoStart { get; init; }
     [ObservableProperty] private ViewModeOptionItem _selectedDefaultViewMode;
     [ObservableProperty] private SortOptionItem _selectedDefaultSort;
 
@@ -285,6 +288,7 @@ public partial class SettingsViewModel : ObservableObject
 
         MinimizeToTray = string.Equals(all.GetValueOrDefault("MinimizeToTray", "true"), "true", StringComparison.OrdinalIgnoreCase);
         TrashAutoDeleteEnabled = RetentionService.IsTrashAutoDeleteEnabled(all);
+        StartWithWindows = AutoStart?.IsEnabled() == true;
         AutoBackupEnabled = string.Equals(all.GetValueOrDefault("AutoBackupEnabled", "false"), "true", StringComparison.OrdinalIgnoreCase);
         if (int.TryParse(all.GetValueOrDefault("AutoBackupIntervalHours", "24"), out var backupHrs))
         {
@@ -371,6 +375,15 @@ public partial class SettingsViewModel : ObservableObject
         });
 
         await _onAppDataChanged();
+        if (AutoStart is not null && AutoStart.IsEnabled() != StartWithWindows && !AutoStart.SetEnabled(StartWithWindows))
+        {
+            StartWithWindows = AutoStart.IsEnabled();
+            SetError(StartWithWindows || !File.Exists(AutoStart.PreparedShortcutPath)
+                ? "Diğer ayarlar kaydedildi, ancak bu bilgisayarın güvenlik ayarları Windows başlangıç ayarını değiştirmeye izin vermedi."
+                : "Diğer ayarlar kaydedildi, ancak güvenlik ayarları Notum'un kendini başlangıca eklemesine izin vermedi. Elle eklemek için "
+                  + $"{AutoStart.PreparedShortcutPath} dosyasını kopyalayın, Windows+R'ye shell:startup yazıp açılan klasöre yapıştırın.");
+            return;
+        }
         SetSuccess("Genel, editör ve sistem tepsisi ayarları kaydedildi.");
     }
 

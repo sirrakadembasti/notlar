@@ -286,7 +286,7 @@ public sealed class StabilityAndCoreFeaturesTests : IDisposable
         Assert.True(health.IsHealthy);
         Assert.Equal("ok", health.Details);
 
-        using var root = AppCompositionRoot.Create(migDbPath, new ImmediateDispatcherService(), seedIfEmpty: false);
+        using var root = AppCompositionRoot.Create(migDbPath, new ImmediateDispatcherService());
         Assert.True(root.StartupHealth.IsHealthy);
     }
 

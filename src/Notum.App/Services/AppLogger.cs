@@ -11,7 +11,8 @@ public static class AppLogger
 
     private static readonly object LogLock = new();
 
-    private static string LogDir => Path.Combine(
+    /// <summary>Settable so that the tests do not write into the user's own log.</summary>
+    internal static string LogDir { get; set; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Notum");
 

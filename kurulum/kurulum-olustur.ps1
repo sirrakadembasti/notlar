@@ -31,7 +31,7 @@ $yayin = Join-Path $gecici 'yayin'
 Write-Host "Notum $surum yayımlanıyor (.NET $dotnetSurumu dahil)..."
 # --artifacts-path, projenin kendi bin ve obj klasörlerine dokunulmamasını sağlar.
 dotnet publish (Join-Path $kok 'src\Notum.App\Notum.App.csproj') -c Release -r win-x64 --self-contained true `
-    "-p:RuntimeFrameworkVersion=$dotnetSurumu" -p:SatelliteResourceLanguages=tr -warnaserror `
+    "-p:RuntimeFrameworkVersion=$dotnetSurumu" -p:SatelliteResourceLanguages=tr -p:WarningsNotAsErrors=NU1900 -warnaserror `
     --artifacts-path (Join-Path $gecici 'derleme') -o $yayin --nologo -v quiet
 if ($LASTEXITCODE -ne 0) { throw 'Yayımlama başarısız oldu.' }
 

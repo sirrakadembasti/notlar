@@ -51,7 +51,8 @@ dotnet test
 - **Sürüm** yalnızca `Directory.Build.props` içinde yazılır; `Notum.exe`, Ayarlar penceresinin başlığı ve kurulum dosyası oradan okur. Yenilikler `SURUMLER.md` dosyasındadır.
 - **Yeni sürüm numarası:** `powershell -ExecutionPolicy Bypass -File kurulum\surum-degistir.ps1 1.1.0`
 - **Kurulum dosyası:** `powershell -ExecutionPolicy Bypass -File kurulum\kurulum-olustur.ps1` → `dagitim\Notum-Kurulum-<sürüm>.exe` (.NET 9 SDK ve Inno Setup 6 gerekir).
-- Kurulum yönetici izni istemez ve .NET'i içinde taşır. Yeni sürüm eskisinin üzerine kurulur; kaldırınca notlar silinmez.
+- Kurulum yönetici izni istemez ve .NET'i içinde taşır. Yeni sürüm eskisinin üzerine kurulur; kaldırınca notlar silinmez. Yeni kurulum boş başlar; örnek veri içermez.
+- **Windows ile başlatma:** Kurulumda işaretli gelir, sonradan **Ayarlar > Genel & Editör**'den değiştirilir. Kullanıcının Başlangıç klasörüne kısayol konur, olmazsa kullanıcının `Run` kaydı denenir; ikisi de yönetici izni istemez. Kurumun güvenlik yazılımı ikisini de engellerse kurulum, kısayolu elle ekleme adımlarını gösterir. Kalıcı çözüm için bilgi işlem birimi Notum'u güvenilir uygulama olarak tanımlamalıdır.
 
 ## Sınırlar
 
@@ -73,7 +74,7 @@ Sınırlar yalnızca yeni eklemeleri engeller; var olan veya yedekten geri yükl
 - `Directory.Packages.props` & `.github/workflows/ci.yml` — Merkezi NuGet paket sürüm yönetimi (CPM) ve Windows runner'lı GitHub Actions CI (`Release -warnaserror` derleme + test) hattı.
 - `Notum.csproj` — Ana dizinden `dotnet build`, `dotnet run` ve `dotnet test` komutlarını yönlendiren kök proje dosyası.
 - `src/Notum.App/` — .NET 9 WPF masaüstü uygulaması (ViewModel, View, `ThemeService`, SQLite veri katmanı, senkronizasyon hazırlık modülleri ve servisler).
-- `tests/Notum.Tests/` — 202 adet xUnit birim, güvenlik, kriptografi/kararlılık, şifreli yedek zarfı, oturum/boşta kilit, WikiLink otomatik tamamlama, şema geçişi yedeği & `quick_check`, Türkçe arama, mimari/performans, senkronizasyon/DPAPI/Circuit Breaker, 5.000 not stres/eşzamanlılık, erişilebilirlik, UX/regresyon, yedek bütünlüğü, kilitli not düz metin kalıntısı, büyük yedek geri yükleme, WCAG AA kontrast ve STA WPF arayüz doğrulama testi.
+- `tests/Notum.Tests/` — 207 adet xUnit birim, güvenlik, kriptografi/kararlılık, şifreli yedek zarfı, oturum/boşta kilit, WikiLink otomatik tamamlama, şema geçişi yedeği & `quick_check`, Türkçe arama, mimari/performans, senkronizasyon/DPAPI/Circuit Breaker, 5.000 not stres/eşzamanlılık, erişilebilirlik, UX/regresyon, yedek bütünlüğü, kilitli not düz metin kalıntısı, büyük yedek geri yükleme, WCAG AA kontrast ve STA WPF arayüz doğrulama testi.
 
 ## Veri Saklama
 

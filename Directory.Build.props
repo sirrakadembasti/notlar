@@ -2,7 +2,7 @@
   <!-- Uygulamanın sürümü yalnızca burada yazılır; Notum.exe, Ayarlar penceresi ve kurulum dosyası buradan okur.
        Değiştirmek için: kurulum/surum-degistir.ps1 -->
   <PropertyGroup>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Product>Notum</Product>
     <Company>Notum</Company>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>

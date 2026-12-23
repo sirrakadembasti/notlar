@@ -44,11 +44,11 @@ public sealed class AppCompositionRoot : IDisposable
         StartupHealth = startupHealth;
     }
 
-    public static AppCompositionRoot Create(string? databasePath = null, IDispatcherService? dispatcher = null, bool seedIfEmpty = true)
+    public static AppCompositionRoot Create(string? databasePath = null, IDispatcherService? dispatcher = null)
     {
         var factory = new SqliteConnectionFactory(databasePath);
         var initializer = new DatabaseInitializer(factory);
-        initializer.Initialize(seedIfEmpty: seedIfEmpty);
+        initializer.Initialize();
         var startupHealth = initializer.RunQuickCheck();
         if (startupHealth.IsHealthy)
         {

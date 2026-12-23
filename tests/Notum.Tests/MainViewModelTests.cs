@@ -460,10 +460,16 @@ public class MainViewModelTests : IDisposable
     public async Task AppCompositionRoot_CreatesMainViewModelAndDisposesCleanly()
     {
         var rootDb = Path.Combine(_tempDir, "composition.db");
-        using var root = AppCompositionRoot.Create(rootDb, new ImmediateDispatcherService(), seedIfEmpty: true);
+        using var root = AppCompositionRoot.Create(rootDb, new ImmediateDispatcherService());
         await root.MainViewModel.InitializeAsync();
 
-        Assert.Equal(6, root.MainViewModel.Workspace.Notes.Count);
+        // A new installation carries no sample content.
+        Assert.Empty(root.MainViewModel.Workspace.Notes);
+        Assert.Empty(await root.MainViewModel.NotebookRepository.GetAllWithCountsAsync());
+        Assert.Empty(await root.MainViewModel.TagRepository.GetAllWithCountsAsync());
+
+        await root.MainViewModel.CreateNewNoteAsync();
+        Assert.Single(root.MainViewModel.Workspace.Notes);
         Assert.NotNull(root.MainViewModel.Workspace.Editor.CurrentNote);
     }
 

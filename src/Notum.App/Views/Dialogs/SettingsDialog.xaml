@@ -230,6 +230,10 @@
                                     Padding="12,10"
                                     Margin="0,0,0,14">
                                 <StackPanel>
+                                    <CheckBox Content="Windows açıldığında Notum'u başlat"
+                                              IsChecked="{Binding StartWithWindows}"
+                                              FontSize="12"
+                                              Margin="0,0,0,10"/>
                                     <CheckBox Content="Kapat tıklandığında sistem tepsisinde çalışmaya devam et"
                                               IsChecked="{Binding MinimizeToTray}"
                                               FontSize="12"/>
@@ -1328,8 +1332,7 @@
                            FontSize="12"
                            VerticalAlignment="Center"
                            Margin="0,0,100,0"
-                           TextTrimming="CharacterEllipsis"
-                           ToolTip="{Binding StatusMessage}">
+                           TextWrapping="Wrap">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
                             <Setter Property="Foreground" Value="{DynamicResource AccentGreenLightBrush}"/>

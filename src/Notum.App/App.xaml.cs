@@ -51,10 +51,11 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        bool startedAtSignIn = e.Args.Contains(AutoStartService.StartupArgument);
         _instanceMutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out bool createdNew);
         if (!createdNew)
         {
-            SignalExistingInstance();
+            if (!startedAtSignIn) SignalExistingInstance();
             Shutdown();
             return;
         }
@@ -156,7 +157,7 @@ public partial class App : Application
 
             mainWindow.StateChanged += (_, _) =>
             {
-                if (mainWindow.WindowState == WindowState.Minimized && _root.MainViewModel.MinimizeToTray)
+                if (mainWindow.IsLoaded && mainWindow.WindowState == WindowState.Minimized && _root.MainViewModel.MinimizeToTray)
                 {
                     // Minimizing keeps the taskbar button; only closing hides the window to the tray.
                     // The "lock when back from the tray" choice still covers a minimized window.
@@ -184,6 +185,8 @@ public partial class App : Application
             };
             _idleLockMonitor.Start();
 
+            // At sign-in Notum waits on the taskbar instead of covering the user's screen.
+            if (startedAtSignIn) mainWindow.WindowState = WindowState.Minimized;
             mainWindow.Show();
         }
         catch (Exception ex)

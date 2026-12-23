@@ -153,7 +153,7 @@ public class Faz3BugFixesAndUxTests : IDisposable
             cmd.CommandText = "DELETE FROM Notes; DELETE FROM Notebooks;";
             cmd.ExecuteNonQuery();
         }
-        new DatabaseInitializer(seedFactory).Initialize(seedIfEmpty: true);
+        new DatabaseInitializer(seedFactory).Initialize();
 
         var noteRepo = new NoteRepository(seedFactory);
         var remaining = await noteRepo.GetAllForExportAsync();

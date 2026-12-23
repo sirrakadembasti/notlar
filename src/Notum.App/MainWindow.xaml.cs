@@ -134,7 +134,8 @@ public partial class MainWindow : Window
                     () => _viewModel.LockDashboard(),
                     _maintenanceService)
                 {
-                    SelectedTabIndex = tabIndex
+                    SelectedTabIndex = tabIndex,
+                    AutoStart = new AutoStartService()
                 };
                 return new SettingsDialog(settingsVm);
             });
