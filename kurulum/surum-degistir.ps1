@@ -1,6 +1,6 @@
 ﻿<#
   Uygulamanın sürümünü değiştirir ve SURUMLER.md dosyasına yeni bir başlık açar.
-  Kullanım:  powershell -ExecutionPolicy Bypass -File kurulum\surum-degistir.ps1 1.1.0
+  Kullanım:  powershell -ExecutionPolicy Bypass -File kurulum\surum-degistir.ps1 1.3.0
 #>
 [CmdletBinding()]
 param([Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$YeniSurum)
