@@ -105,6 +105,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public Func<string?>? ShowBulkExportSavePath { get; set; }
     public Action? FocusEditorTitleRequested { get; set; }
 
+    /// <summary>Shared with the About tab of the settings window; does nothing in tests, where no update service is given.</summary>
+    public UpdateViewModel Updates { get; init; } = new();
+
+    [RelayCommand]
+    private Task ShowUpdateAsync() => ShowSettingsDialogWithTab?.Invoke(SettingsViewModel.AboutTabIndex) ?? Task.CompletedTask;
+
     public MainViewModel(
         INoteRepository noteRepo,
         INotebookRepository notebookRepo,

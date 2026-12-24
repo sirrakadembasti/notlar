@@ -19,6 +19,8 @@
 
   <ItemGroup>
     <Resource Include="Assets\notum.ico" />
+    <EmbeddedResource Include="..\..\LICENSE" LogicalName="LICENSE" />
+    <EmbeddedResource Include="..\..\UCUNCU-TARAF-LISANSLARI.txt" LogicalName="UCUNCU-TARAF-LISANSLARI.txt" />
   </ItemGroup>
 
   <ItemGroup>

@@ -135,7 +135,8 @@ public partial class MainWindow : Window
                     _maintenanceService)
                 {
                     SelectedTabIndex = tabIndex,
-                    AutoStart = new AutoStartService()
+                    AutoStart = new AutoStartService(),
+                    Updates = _viewModel.Updates
                 };
                 return new SettingsDialog(settingsVm);
             });

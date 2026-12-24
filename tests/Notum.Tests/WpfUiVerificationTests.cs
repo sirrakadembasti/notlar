@@ -449,7 +449,7 @@ public class WpfUiVerificationTests : IDisposable
                 _factory.DatabasePath, () => Task.CompletedTask);
             var settingsDlg = new SettingsDialog(settingsVm);
             await settingsVm.InitializeAsync();
-            for (int tabIndex = 0; tabIndex < 7; tabIndex++)
+            for (int tabIndex = 0; tabIndex < 8; tabIndex++)
             {
                 settingsVm.SelectedTabIndex = tabIndex;
                 settingsDlg.Measure(new Size(880, 620));
@@ -905,7 +905,7 @@ public class WpfUiVerificationTests : IDisposable
                     () => Task.CompletedTask, backupService, expService, mdImport, vm.Workspace.Notes.FirstOrDefault());
                 var settingsDlg = new SettingsDialog(settingsVm);
                 await settingsVm.InitializeAsync();
-                for (int tab = 0; tab < 7; tab++)
+                for (int tab = 0; tab < 8; tab++)
                 {
                     settingsVm.SelectedTabIndex = tab;
                     settingsDlg.Measure(new Size(880, 620));

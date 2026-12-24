@@ -15,6 +15,7 @@ public sealed class AppCompositionRoot : IDisposable
     public IMarkdownImportService MarkdownImportService { get; }
     public IDatabaseMaintenanceService MaintenanceService { get; }
     public RetentionService RetentionService { get; }
+    public UpdateService UpdateService { get; }
     public MainViewModel MainViewModel { get; }
     public (bool IsHealthy, string Details) StartupHealth { get; }
 
@@ -28,6 +29,7 @@ public sealed class AppCompositionRoot : IDisposable
         IMarkdownImportService markdownImportService,
         IDatabaseMaintenanceService maintenanceService,
         RetentionService retentionService,
+        UpdateService updateService,
         MainViewModel mainViewModel,
         (bool IsHealthy, string Details) startupHealth)
     {
@@ -40,6 +42,7 @@ public sealed class AppCompositionRoot : IDisposable
         MarkdownImportService = markdownImportService;
         MaintenanceService = maintenanceService;
         RetentionService = retentionService;
+        UpdateService = updateService;
         MainViewModel = mainViewModel;
         StartupHealth = startupHealth;
     }
@@ -81,6 +84,13 @@ public sealed class AppCompositionRoot : IDisposable
         IMarkdownImportService markdownImportService = new MarkdownImportService(noteRepo, notebookRepo, tagRepo);
         IDispatcherService effectiveDispatcher = dispatcher ?? new WpfDispatcherService();
 
+        var updateService = new UpdateService(System.IO.Path.GetDirectoryName(factory.DatabasePath)!);
+        var updates = new UpdateViewModel(updateService, settingsRepo, async () =>
+        {
+            await autoSaveService.FlushAsync();
+            await Task.Run(initializer.BackupBeforeUpdate);
+        });
+
         var mainVm = new MainViewModel(
             noteRepo,
             notebookRepo,
@@ -95,7 +105,10 @@ public sealed class AppCompositionRoot : IDisposable
             effectiveDispatcher,
             templateRepo,
             backupService,
-            markdownImportService);
+            markdownImportService)
+        {
+            Updates = updates
+        };
 
         IReminderNotificationService notificationService = new ReminderNotificationService(reminderRepo);
         notificationService.DueRemindersUpdated += (_, _) =>
@@ -115,6 +128,7 @@ public sealed class AppCompositionRoot : IDisposable
             markdownImportService,
             maintenanceService,
             retentionService,
+            updateService,
             mainVm,
             startupHealth);
     }
@@ -125,6 +139,7 @@ public sealed class AppCompositionRoot : IDisposable
     public void Dispose()
     {
         RetentionService.Dispose();
+        UpdateService.Dispose();
         BackupService.Dispose();
         NotificationService.Dispose();
         MainViewModel.Dispose();

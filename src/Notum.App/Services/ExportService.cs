@@ -37,6 +37,7 @@ public class ExportService : IExportService
         "EditorFontSize",
         "EditorFontFamily",
         SpellCheckKey,
+        ViewModels.UpdateViewModel.AutoCheckKey,
         "AutoSaveDelayMs",
         "MaxAttachmentSizeMb",
         "DefaultViewMode",
@@ -527,6 +528,7 @@ public class ExportService : IExportService
                 return false;
 
             case "spellcheckenabled":
+            case "updatecheckenabled":
             case "minimizetotray":
             case "autobackupenabled":
             case "trashautodeleteenabled":

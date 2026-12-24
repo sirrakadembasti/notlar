@@ -35,6 +35,15 @@ dotnet publish (Join-Path $kok 'src\Notum.App\Notum.App.csproj') -c Release -r w
     --artifacts-path (Join-Path $gecici 'derleme') -o $yayin --nologo -v quiet
 if ($LASTEXITCODE -ne 0) { throw 'Yayımlama başarısız oldu.' }
 
+# Kurulumla birlikte dağıtılan bileşenlerin lisansları.
+$lisanslar = New-Item -ItemType Directory -Force (Join-Path $yayin 'Lisanslar')
+Copy-Item (Join-Path $kok 'LICENSE') (Join-Path $lisanslar 'Notum.txt')
+Copy-Item (Join-Path $kok 'UCUNCU-TARAF-LISANSLARI.txt') $lisanslar
+$paketler = ((dotnet nuget locals global-packages --list) -replace '^[^:]+:\s*', '').Trim()
+$netPaketi = Join-Path $paketler "microsoft.netcore.app.runtime.win-x64\$dotnetSurumu"
+Copy-Item (Join-Path $netPaketi 'LICENSE.TXT') (Join-Path $lisanslar 'NET.txt')
+Copy-Item (Join-Path $netPaketi 'THIRD-PARTY-NOTICES.TXT') (Join-Path $lisanslar 'NET-bildirimler.txt')
+
 Write-Host 'Kurulum dosyası hazırlanıyor...'
 & $InnoDerleyici /Qp "/DSurum=$surum" "/DYayinKlasoru=$yayin" "/DCiktiKlasoru=$dagitim" (Join-Path $PSScriptRoot 'Notum.iss')
 if ($LASTEXITCODE -ne 0) { throw 'Kurulum dosyası oluşturulamadı.' }

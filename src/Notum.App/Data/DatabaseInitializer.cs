@@ -185,6 +185,14 @@ public class DatabaseInitializer
         write.ExecuteNonQuery();
     }
 
+    /// <summary>Uygulama güncellenmeden önceki kopya; son iki kopya kalır. Alınamazsa hata verir, güncelleme yapılmaz.</summary>
+    public void BackupBeforeUpdate()
+    {
+        using var conn = _factory.CreateConnection();
+        if (!TryCreateBackup(conn, "pre-update")) throw new IOException("Notların yedeği alınamadı; güncelleme durduruldu.");
+        PruneOldBackups(Path.GetDirectoryName(_factory.DatabasePath)!, Path.GetFileNameWithoutExtension(_factory.DatabasePath), "pre-update-");
+    }
+
     private void TryCreatePreMigrationBackup(SqliteConnection sourceConn, int fromVersion) =>
         TryCreateBackup(sourceConn, $"pre-v{fromVersion}");
 
@@ -206,7 +214,7 @@ public class DatabaseInitializer
                 sourceConn.BackupDatabase(destConn);
             }
 
-            PruneOldPreMigrationBackups(dir, baseName);
+            PruneOldBackups(dir, baseName, "pre-v");
             return true;
         }
         catch (Exception ex)
@@ -216,11 +224,11 @@ public class DatabaseInitializer
         }
     }
 
-    private static void PruneOldPreMigrationBackups(string dir, string baseName)
+    private static void PruneOldBackups(string dir, string baseName, string label)
     {
         try
         {
-            var oldFiles = Directory.GetFiles(dir, $"{baseName}.pre-v*.db")
+            var oldFiles = Directory.GetFiles(dir, $"{baseName}.{label}*.db")
                 .OrderByDescending(File.GetLastWriteTimeUtc)
                 .Skip(MaxRetainedPreMigrationBackups)
                 .ToList();

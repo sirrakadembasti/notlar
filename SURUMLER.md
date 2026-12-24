@@ -6,6 +6,14 @@ Sürüm numarası üç bölümdür: **büyük.küçük.düzeltme**.
 - **Küçük** (1.1.0): yeni özellikler
 - **Düzeltme** (1.0.1): yalnızca hata düzeltmeleri
 
+## 1.5.0 - 24.12.2026
+
+- Ayarlar'da **Hakkında** sekmesi var: sürüm, yapan kişi, lisans ve kullanılan açık kaynak bileşenler.
+- Notum yeni sürümü GitHub'dan günde bir kez denetler ve üst çubukta haber verir; bu denetim Hakkında sekmesinden kapatılabilir. Notlarınız ve bilgileriniz gönderilmez.
+- **Güncelle** düğmesi notlarınızı yedekler, kurulum dosyasını indirip doğrular ve Notum'u güncellenmiş olarak yeniden açar. Siz istemeden güncelleme indirilmez.
+- Notum artık MIT lisansıyla açık kaynaktır. Kurulum dosyaları GitHub'daki Releases sayfasında yayımlanır.
+- 1.4.1 ve öncesinde bu özellik olmadığı için 1.5.0 bir kez elle kurulmalıdır.
+
 ## 1.4.1 - 24.12.2026
 
 - Kurulum türü yalnızca ilk kurulumda sorulur; güncellemeler sormadan önceki türle devam eder. Türü değiştirmek için Notum kaldırılıp yeniden kurulur, notlar silinmez.

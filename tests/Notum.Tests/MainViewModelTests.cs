@@ -60,7 +60,7 @@ public class MainViewModelTests : IDisposable
 
         _vm.Workspace.Editor.ToggleSpellCheckCommand.Execute(null);
         var settings = new SettingsRepository(_factory);
-        for (int i = 0; i < 100 && await settings.GetAsync(ExportService.SpellCheckKey) is null; i++) await Task.Delay(20);
+        for (int i = 0; i < 100 && await settings.GetAsync(ExportService.SpellCheckKey) != "false"; i++) await Task.Delay(20);
         Assert.Equal("false", await settings.GetAsync(ExportService.SpellCheckKey));
 
         await _vm.InitializeAsync();

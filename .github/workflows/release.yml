@@ -1,0 +1,58 @@
+name: Notum Yayın
+
+# v1.5.0 gibi bir etiket gönderilince testleri çalıştırır, kurulum dosyasını üretir ve Releases sayfasında yayımlar.
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Etiket ile sürüm aynı mı
+        run: |
+          $surum = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+          if ("v$surum" -ne $env:GITHUB_REF_NAME) { throw "Etiket $env:GITHUB_REF_NAME, uygulama sürümü ise $surum." }
+          kurulum/surum-notu.ps1 $surum | Out-File notlar.md -Encoding utf8
+          "SURUM=$surum" >> $env:GITHUB_ENV
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Test
+        run: dotnet test tests/Notum.Tests/Notum.Tests.csproj -c Release
+
+      - name: Inno Setup 6
+        run: |
+          if (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") { return }
+          $dosya = Join-Path $env:RUNNER_TEMP 'innosetup.exe'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe' -OutFile $dosya
+          $imza = Get-AuthenticodeSignature $dosya
+          if ($imza.Status -ne 'Valid' -or $imza.SignerCertificate.Subject -notmatch 'O=Pyrsys B\.V\.') { throw 'Inno Setup imzası doğrulanamadı.' }
+          $kurulum = Start-Process $dosya '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS' -Wait -PassThru
+          if ($kurulum.ExitCode -ne 0) { throw "Inno Setup kurulamadı: $($kurulum.ExitCode)" }
+
+      - name: Kurulum dosyasını üret
+        run: kurulum/kurulum-olustur.ps1
+
+      - name: Yayımla
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dosya = "dagitim/Notum-Kurulum-$env:SURUM.exe"
+          $kod = (Get-FileHash $dosya -Algorithm SHA256).Hash.ToLowerInvariant()
+          "`nKurulum dosyasının SHA-256 kodu: ``$kod``" >> notlar.md
+          gh release create $env:GITHUB_REF_NAME $dosya --verify-tag --title "Notum $env:SURUM" --notes-file notlar.md
+          if ($LASTEXITCODE -ne 0) { throw 'Yayın oluşturulamadı.' }

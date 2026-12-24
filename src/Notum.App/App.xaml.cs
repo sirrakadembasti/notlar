@@ -11,11 +11,13 @@ public partial class App : Application
 {
     private const string SingleInstanceMutexName = "Local\\Notum_SingleInstance_Mutex_v1";
     private const string ActivatePipeCommand = "ACTIVATE";
+    private const string UpdatedArgument = "--guncellendi"; // Passed by the installer (kurulum/Notum.iss) after an update.
     private static readonly string SingleInstancePipeName = BuildPipeName();
 
     private AppCompositionRoot? _root;
     private ITrayNotificationService? _trayService;
     private IdleLockMonitor? _idleLockMonitor;
+    private System.Windows.Threading.DispatcherTimer? _updateTimer;
     private Mutex? _instanceMutex;
     private CancellationTokenSource? _pipeCts;
     private bool _allowRealClose;
@@ -194,6 +196,11 @@ public partial class App : Application
             // At sign-in Notum waits on the taskbar instead of covering the user's screen.
             if (startedAtSignIn) mainWindow.WindowState = WindowState.Minimized;
             mainWindow.Show();
+            StartUpdateChecks(_root, mainWindow);
+            if (e.Args.Contains(UpdatedArgument))
+            {
+                _trayService.ShowReminderToast("Notum güncellendi", $"Artık {AppInfo.Version} sürümünü kullanıyorsunuz.", 0);
+            }
         }
         catch (Exception ex)
         {
@@ -209,6 +216,29 @@ public partial class App : Application
                 MessageBoxImage.Error);
             Shutdown(-1);
         }
+    }
+
+    private void StartUpdateChecks(AppCompositionRoot root, MainWindow mainWindow)
+    {
+        var updates = root.MainViewModel.Updates;
+        updates.ShutdownRequested += (_, _) =>
+        {
+            // The installer is waiting for Notum to close and opens the new version itself.
+            _allowRealClose = true;
+            foreach (var dialog in mainWindow.OwnedWindows.Cast<Window>().ToList()) dialog.Close();
+            mainWindow.Close();
+        };
+        // Notum can stay open for days, so the due date is looked at again from time to time.
+        _updateTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromHours(3) };
+        _updateTimer.Tick += (_, _) => _ = AppLogger.RunSafeAsync(updates.CheckIfDueAsync, "App.UpdateCheck");
+        _updateTimer.Start();
+        _ = AppLogger.RunSafeAsync(async () =>
+        {
+            await Task.Run(root.UpdateService.DeleteDownloads);
+            await updates.LoadAsync();
+            await Task.Delay(TimeSpan.FromSeconds(5)); // The first screen comes first.
+            await updates.CheckIfDueAsync();
+        }, "App.UpdateCheck");
     }
 
     private void OnSessionEnding(object sender, SessionEndingCancelEventArgs e)
@@ -296,6 +326,7 @@ public partial class App : Application
             _pipeCts.Dispose();
             _pipeCts = null;
         }
+        _updateTimer?.Stop();
         _idleLockMonitor?.Dispose();
         _trayService?.Dispose();
         _root?.Dispose();

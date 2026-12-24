@@ -38,7 +38,12 @@ public partial class SettingsViewModel : ObservableObject
     private string _dashboardLockSalt = string.Empty;
     private string _dashboardLockHash = string.Empty;
 
+    public const int AboutTabIndex = 7;
+
     public string DatabasePath { get; }
+
+    // Tab 8: About
+    public UpdateViewModel Updates { get; init; } = new();
 
     [ObservableProperty] private int _selectedTabIndex;
     [ObservableProperty] private string _statusMessage = string.Empty;

@@ -99,7 +99,7 @@
                                    Margin="12,0,0,3"
                                    Foreground="{DynamicResource TextMutedBrush}"/>
                     </StackPanel>
-                    <TextBlock Text="Editör, tema, klasör, etiket, yedekleme/dışa aktarma, güvenlik ve kısayol ayarlarını buradan yönetin."
+                    <TextBlock Text="Editör, tema, klasör, etiket, yedekleme, güvenlik, kısayol ve güncelleme ayarlarını buradan yönetin."
                                FontSize="12"
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                Margin="0,2,0,0"/>
@@ -113,7 +113,7 @@
                 </Button>
             </Grid>
 
-            <!-- 7 Functional Tabs -->
+            <!-- 8 Functional Tabs -->
             <TabControl Grid.Row="1"
                         SelectedIndex="{Binding SelectedTabIndex}"
                         Background="Transparent"
@@ -1330,6 +1330,110 @@
                             </ItemsControl>
                         </ScrollViewer>
                     </Grid>
+                </TabItem>
+
+                <!-- Tab 8: Hakkında -->
+                <TabItem Header="Hakkında" Style="{StaticResource DarkTabItemStyle}">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <Border Background="{DynamicResource BgSurfaceBrush}"
+                                    BorderBrush="{DynamicResource BorderCardBrush}"
+                                    BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,12">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="Notum" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                            <TextBlock Text="{x:Static services:AppInfo.VersionLabel}" FontSize="12.5" VerticalAlignment="Bottom" Margin="10,0,0,1" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                        </StackPanel>
+                                        <TextBlock FontSize="12.5" Margin="0,6,0,0" Foreground="{DynamicResource TextSecondaryBrush}">
+                                            <Run Text="Yapan:"/> <Run Text="{x:Static services:AppInfo.Author}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                        </TextBlock>
+                                        <TextBlock Text="Açık kaynaktır (MIT lisansı): ücretsiz kullanabilir, değiştirebilir ve paylaşabilirsiniz."
+                                                   FontSize="12.5" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="GitHub sayfası"
+                                            Style="{StaticResource GlassPillButtonStyle}"
+                                            Command="{Binding Updates.OpenRepositoryCommand}"
+                                            VerticalAlignment="Center" Padding="14,7" Margin="16,0,0,0"/>
+                                </Grid>
+                            </Border>
+
+                            <Border Background="{DynamicResource BgSurfaceBrush}"
+                                    BorderBrush="{DynamicResource BorderCardBrush}"
+                                    BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,12">
+                                <StackPanel>
+                                    <TextBlock Text="Güncelleme" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                    <TextBlock x:Name="UpdateStatusText" Text="{Binding Updates.StatusText}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Updates.HasUpdate}" Value="True">
+                                                        <Setter Property="Foreground" Value="{DynamicResource AccentBlueLightBrush}"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Updates.IsError}" Value="True">
+                                                        <Setter Property="Foreground" Value="{DynamicResource AccentRedLightBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBox Text="{Binding Updates.ReleaseNotes, Mode=OneWay}"
+                                             IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                                             Background="Transparent" BorderThickness="0" Padding="0" MaxHeight="110" FontSize="12" Margin="0,8,0,0"
+                                             Foreground="{DynamicResource TextSecondaryBrush}"
+                                             AutomationProperties.Name="Yeni sürümdeki yenilikler"
+                                             Visibility="{Binding Updates.HasUpdate, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                    <Grid Margin="0,10,0,0" Visibility="{Binding Updates.IsDownloading, Converter={StaticResource BoolToVisibilityConverter}}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ProgressBar Maximum="1" Height="6" Value="{Binding Updates.Progress, Mode=OneWay}"
+                                                     BorderThickness="0" VerticalAlignment="Center"
+                                                     Background="{DynamicResource BorderCardBrush}" Foreground="{DynamicResource AccentBlueBrush}"
+                                                     AutomationProperties.Name="İndirme durumu"/>
+                                        <Button Grid.Column="1" Content="Vazgeç" Style="{StaticResource GlassPillButtonStyle}"
+                                                Command="{Binding Updates.CancelDownloadCommand}" Padding="12,5" Margin="12,0,0,0"/>
+                                    </Grid>
+                                    <WrapPanel Margin="0,12,0,0">
+                                        <Button x:Name="InstallUpdateButton" Content="Güncelle" Style="{StaticResource GradientPrimaryButtonStyle}"
+                                                Command="{Binding Updates.InstallCommand}" Padding="20,8" Margin="0,0,8,0"
+                                                Visibility="{Binding Updates.HasUpdate, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                        <Button Content="Güncellemeleri denetle" Style="{StaticResource GlassPillButtonStyle}"
+                                                Command="{Binding Updates.CheckCommand}" Padding="14,7" Margin="0,0,8,0"/>
+                                        <Button Content="İndirme sayfası" Style="{StaticResource GlassPillButtonStyle}"
+                                                Command="{Binding Updates.OpenReleasePageCommand}" Padding="14,7"/>
+                                    </WrapPanel>
+                                    <CheckBox Content="Yeni sürümü günde bir kez kendiliğinden denetle"
+                                              IsChecked="{Binding Updates.IsAutoCheckEnabled}" FontSize="12" Margin="0,12,0,0"/>
+                                    <TextBlock Text="Denetim yalnızca GitHub'daki sürüm numarasını okur; notlarınız ve bilgileriniz gönderilmez. Siz istemeden güncelleme indirilmez."
+                                               FontSize="11.5" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource TextMutedBrush}"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Background="{DynamicResource BgSurfaceBrush}"
+                                    BorderBrush="{DynamicResource BorderCardBrush}"
+                                    BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,12">
+                                <StackPanel>
+                                    <TextBlock Text="Lisans" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                    <TextBox Text="{x:Static services:AppInfo.License}"
+                                             IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                                             Background="Transparent" BorderThickness="0" Padding="0" Height="110" FontSize="11.5" Margin="0,8,0,0"
+                                             Foreground="{DynamicResource TextSecondaryBrush}" AutomationProperties.Name="Notum lisansı"/>
+                                    <TextBlock Text="Kullanılan açık kaynak bileşenler" FontSize="13" FontWeight="SemiBold" Margin="0,14,0,0" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                    <TextBox Text="{x:Static services:AppInfo.ThirdPartyLicenses}"
+                                             IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                                             Background="Transparent" BorderThickness="0" Padding="0" Height="130" FontSize="11.5" Margin="0,8,0,0"
+                                             Foreground="{DynamicResource TextSecondaryBrush}" AutomationProperties.Name="Bileşen lisansları"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
                 </TabItem>
             </TabControl>
 

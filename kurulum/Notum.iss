@@ -9,7 +9,8 @@ AppId={{8E0D3E0B-5B0C-4C39-9F0E-6B7B1D2C4A51}
 AppName=Notum
 AppVersion={#Surum}
 AppVerName=Notum {#Surum}
-AppPublisher=Notum
+AppPublisher=sirrakadembasti
+AppPublisherURL=https://github.com/sirrakadembasti/notlar
 VersionInfoVersion={#Surum}
 ; Kurulum türünü kullanıcı seçer: Program Files (yönetici izni ister) ya da kendi klasörü (istemez). Seçim sihirbazdan önce sorulur,
 ; çünkü Windows yönetici iznini yalnızca program başlarken verir. Güncellemede sorulmaz, önceki tür kullanılır; türü değiştirmek
@@ -61,12 +62,18 @@ Name: "{app}\Baslangic\Notum"; Filename: "{app}\Notum.exe"; Parameters: "--basla
 
 [Run]
 Filename: "{app}\Notum.exe"; Description: "Notum'u şimdi aç"; Flags: nowait postinstall skipifsilent
+; Uygulama içinden güncellemede yeni sürüm kendiliğinden, kullanıcının kendi izniyle açılır.
+Filename: "{app}\Notum.exe"; Parameters: "--guncellendi"; Flags: nowait runasoriginaluser; Check: Guncelleme
 
 [Code]
 // Windows ile başlatma: önce hazır kısayol Başlangıç klasörüne kopyalanır, olmazsa Run kaydı denenir. Standart kurulumda
 // ikisi de tüm kullanıcılar içindir (ortak klasör, HKLM), diğerinde yalnızca kuran kullanıcı içindir. Kurumun güvenlik yazılımı ikisini de reddederse engel aşılmaya
 // çalışılmaz: kısayol panoya konur, kullanıcı onu kendi Başlangıç klasörüne kendi eliyle yapıştırır. Adlar AutoStartService.cs ile aynı olmalıdır.
+// Uygulama içinden güncelleme (UpdateService.cs): Notum bu dosyayı /SILENT ve /GUNCELLEME=1 ile açar. Kurulum gereken izinleri
+// aldıktan sonra Notum'a "hazırım" işareti verir; Notum notu kaydedip kapanır. Onay reddedilirse işaret gitmez, Notum açık kalır.
 const
+  NotumKilidi = '{#SetupSetting("AppMutex")}';
+  HazirIsareti = 'Local\Notum_Guncelleme_Hazir_v1';
   CalistirAnahtari = 'Software\Microsoft\Windows\CurrentVersion\Run';
   OnayAnahtari = 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved';
   KaldirmaAnahtari = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#StringChange(SetupSetting("AppId"), "{{", "{")}_is1';
@@ -86,7 +93,12 @@ var
   EskiVar: Boolean;             // Standart kurulumdan sonra kullanıcı klasöründeki eski kopya kaldırılacak
   EskiBaslangicKapali: Boolean; // Kullanıcı eski kopyada Windows ile başlatmayı kapatmıştı
   EskiKaldirildi: Boolean;
+  NotumKapandi: Boolean;        // Güncelleme için kapatıldı; kurulum yarıda kalırsa eski sürüm yeniden açılır
+  Kuruldu: Boolean;
 
+function OpenEvent(Erisim: LongWord; Miras: BOOL; Ad: String): LongWord; external 'OpenEventW@kernel32.dll stdcall';
+function SetEvent(Isaret: LongWord): BOOL; external 'SetEvent@kernel32.dll stdcall';
+function CloseHandle(Tutamac: LongWord): BOOL; external 'CloseHandle@kernel32.dll stdcall';
 function OpenClipboard(Pencere: HWND): BOOL; external 'OpenClipboard@user32.dll stdcall';
 function EmptyClipboard: BOOL; external 'EmptyClipboard@user32.dll stdcall';
 function SetClipboardData(Bicim: LongWord; Bellek: LongWord): LongWord; external 'SetClipboardData@user32.dll stdcall';
@@ -246,6 +258,29 @@ begin
   Result := ExecAsOriginalUser(Dosya, Parametreler, '', SW_HIDE, ewWaitUntilTerminated, Kod) and (Kod = 0);
 end;
 
+function Guncelleme: Boolean;
+begin
+  Result := ExpandConstant('{param:GUNCELLEME|0}') = '1';
+end;
+
+procedure NotumunKapanmasiniBekle;
+var
+  Isaret: LongWord;
+  Sayac: Integer;
+begin
+  Isaret := OpenEvent(2, False, HazirIsareti);   // EVENT_MODIFY_STATE
+  if Isaret = 0 then Exit;
+  SetEvent(Isaret);
+  CloseHandle(Isaret);
+  NotumKapandi := True;
+  // Kapanmazsa Inno Setup'ın kendi "Notum çalışıyor" uyarısı çıkar.
+  for Sayac := 1 to 150 do
+  begin
+    if not CheckForMutexes(NotumKilidi) then Exit;
+    Sleep(200);
+  end;
+end;
+
 function InitializeSetup: Boolean;
 var
   Eklendi: String;
@@ -259,12 +294,14 @@ begin
       SuppressibleMsgBox('Notum bu bilgisayarda standart kurulumla zaten kurulu; Başlat menüsünden açabilirsiniz.' + #13#10#13#10
         + 'Güncellemek için kurulumu yeniden açın; tür sorulursa "Standart kurulum" seçeneğini seçin.', mbInformation, MB_OK, IDOK);
       Result := False;
-    end;
+    end
+    else if Guncelleme then NotumunKapanmasiniBekle;
     Exit;
   end;
 
   BaskaHesap := not KullaniciOlarak(ExpandConstant('{cmd}'),
     '/c if /i "%APPDATA%"=="' + ExpandConstant('{userappdata}') + '" (exit 0) else (exit 1)');
+  if Guncelleme then NotumunKapanmasiniBekle;
   if WizardSilent then Exit;
   if not KullaniciOlarak(ExpandConstant('{sys}\reg.exe'), 'query "HKCU\' + KaldirmaAnahtari + '" /v UninstallString') then Exit;
   case TaskDialogMsgBox('Notum kullanıcı klasörünüzde de kurulu',
@@ -294,6 +331,7 @@ procedure CurStepChanged(CurStep: TSetupStep);
 var
   Kaldirici: String;
 begin
+  if CurStep = ssPostInstall then Kuruldu := True;
   if (CurStep <> ssPostInstall) or not EskiVar then Exit;
   // Eski kopya kullanıcınındır: yönetici olarak değil, kullanıcının kendisi olarak kaldırılır.
   if BaskaHesap then
@@ -339,7 +377,12 @@ begin
 end;
 
 procedure DeinitializeSetup;
+var
+  Klasor: String;
+  Kod: Integer;
 begin
+  if NotumKapandi and not Kuruldu and RegQueryStringValue(HKA, KaldirmaAnahtari, 'InstallLocation', Klasor) then
+    ExecAsOriginalUser(AddBackslash(Klasor) + 'Notum.exe', '', '', SW_SHOWNORMAL, ewNoWait, Kod);
   if DenetimSayaci <> 0 then KillTimer(0, DenetimSayaci);
 end;
 
