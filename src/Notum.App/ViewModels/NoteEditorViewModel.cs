@@ -87,6 +87,8 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
     private int _wikiLinkRequestVersion;
 
     private string? _sessionPassword;
+    /// <summary>Kilidi açık notun ek anahtarları; not mühürlenince bellekten silinir.</summary>
+    private AttachmentVault? _vault;
     private readonly Dictionary<long, PasswordAttemptThrottle> _noteUnlockThrottles = [];
     internal Func<DateTimeOffset>? ThrottleUtcNowProvider { get; set; }
 
@@ -117,6 +119,8 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
     public bool HasNoteLockHint => IsLockedAndSealed && !string.IsNullOrWhiteSpace(NoteLockHint);
     public bool CanEditActiveContent => IsEditable && !IsLockedAndSealed;
     public bool IsTitleReadOnly => !CanEditActiveContent;
+    /// <summary>Önceki sürümde kilitlenmiş ya da eski yedekten gelmiş not: ekleri ilk açılışta şifrelenecek.</summary>
+    public bool HasUnprotectedAttachments => IsLockedAndSealed && Attachments.Any(a => !a.IsEncrypted);
     public bool ShowNoteAttachments => HasAttachments && !IsLockedAndSealed;
     public bool ShowNoteReminders => HasReminders && !IsLockedAndSealed;
     public bool CanPrint => HasNote && !IsLockedAndSealed;
@@ -203,13 +207,22 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CanEditActiveContent));
         OnPropertyChanged(nameof(IsTitleReadOnly));
         OnPropertyChanged(nameof(ShowNoteAttachments));
+        OnPropertyChanged(nameof(HasUnprotectedAttachments));
         OnPropertyChanged(nameof(ShowNoteReminders));
         OnPropertyChanged(nameof(ShowFormattingToolbar));
         OnPropertyChanged(nameof(CanPrint));
     }
 
+    private void CloseVault()
+    {
+        _vault?.Dispose();
+        _vault = null;
+        _attachmentService.CloseOpenedCopies();
+    }
+
     public void SealSessionImmediately()
     {
+        CloseVault();
         if (!IsNoteLocked || !IsNoteUnlockedInSession)
         {
             _sessionPassword = null;
@@ -297,6 +310,7 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
         {
             if (!preserveUnlockedSession)
             {
+                CloseVault();
                 _sessionPassword = null;
                 IsNoteUnlockedInSession = false;
                 IsFindReplaceOpen = false;
@@ -364,6 +378,7 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
             }
             else
             {
+                CloseVault();
                 _sessionPassword = null;
                 IsNoteUnlockedInSession = false;
                 Content = fresh.IsLocked ? string.Empty : fresh.Content;
@@ -484,6 +499,7 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
         _analysisCts?.Cancel();
         _analysisCts?.Dispose();
         _analysisCts = null;
+        CloseVault();
         GC.SuppressFinalize(this);
     }
 
@@ -669,7 +685,7 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
         if (CurrentNote is null || !CanEditActiveContent) return;
         int version = _loadVersion;
         long noteId = CurrentNote.Id;
-        var att = await _attachmentService.AttachFileAsync(noteId, filePath);
+        var att = await _attachmentService.AttachFileAsync(noteId, filePath, _vault);
         if (version != _loadVersion || CurrentNote?.Id != noteId) return;
         Attachments.Insert(0, att);
         NotifyCollectionFlags();
@@ -682,7 +698,7 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
         if (attachment is null || IsLockedAndSealed) return;
         try
         {
-            _attachmentService.OpenAttachment(attachment);
+            _attachmentService.OpenAttachment(attachment, _vault);
         }
         catch (Exception ex)
         {
@@ -816,16 +832,18 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
     {
         if (CurrentNote is null || !CanPrint) return null;
         var title = string.IsNullOrWhiteSpace(Title) ? DefaultNewNoteTitle : Title.Trim();
-        return new PrintableNote(title, NotePrintDocument.DescribeNote(CurrentNote), Content, ResolveImagePath: ResolveImageForPrint());
+        return new PrintableNote(title, NotePrintDocument.DescribeNote(CurrentNote), Content, OpenImage: OpenImageForPrint());
     }
 
-    private Func<string, string?> ResolveImageForPrint()
+    private Func<string, System.IO.Stream?> OpenImageForPrint()
     {
         // Resolved now: the PDF is built on another thread, where the live attachment list must not be read.
-        var paths = NoteMarkdown.Parse(Content).SelectMany(l => l.Spans)
+        var images = NoteMarkdown.Parse(Content).SelectMany(l => l.Spans)
             .Where(s => s is { Kind: SpanKind.Image, Url: not null })
-            .Select(s => s.Url!).Distinct().ToDictionary(u => u, ResolveImagePath);
-        return url => paths.GetValueOrDefault(url);
+            .Select(s => s.Url!).Distinct().ToDictionary(u => u, FindAttachment);
+        // Its own copy, so that locking the note meanwhile does not leave the pictures out of the PDF.
+        var vault = images.Values.Any(a => a?.IsEncrypted == true) ? _vault?.Clone() : null;
+        return url => OpenContent(images.GetValueOrDefault(url), vault);
     }
 
     [RelayCommand]
@@ -908,8 +926,11 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
             return false;
         }
 
+        // Deriving a key takes seconds on slow computers, so the key of the files is derived while the text is being decrypted.
+        var openingVault = _attachmentService.OpenVaultAsync(CurrentNote.Id, password);
         if (!NoteEncryptionService.TryDecrypt(CurrentNote.Content, CurrentNote.LockSalt, CurrentNote.LockHash, password, out var plaintext))
         {
+            _ = AppLogger.RunSafeAsync(async () => (await openingVault).Dispose(), "NoteEditorViewModel.DiscardVault");
             int cooldown = throttle.RegisterFailure();
             ShowWarningMessage?.Invoke(cooldown > 0
                 ? $"Girilen parola hatalı. {cooldown} saniye bekleyin."
@@ -918,6 +939,17 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
         }
 
         throttle.Reset();
+        int version = _loadVersion;
+        var note = CurrentNote;
+        // Before the text, because the editor opens the pictures while loading.
+        var vault = await openingVault;
+        if (version != _loadVersion || !IsLockedAndSealed)
+        {
+            vault.Dispose();
+            return false;
+        }
+        CloseVault();
+        _vault = vault;
         _sessionPassword = password;
         _suppressAutoSave = true;
         try
@@ -932,8 +964,39 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
             _suppressAutoSave = false;
         }
 
-        await RefreshBacklinksAsync(CurrentNote, _loadVersion);
+        await RefreshBacklinksAsync(note, version);
+        await ProtectOlderAttachmentsAsync(note.Id, vault);
         return true;
+    }
+
+    /// <summary>Önceki sürümde kilitlenmiş ya da eski yedekten gelmiş notun düz eklerini, parola bilindiği ilk anda şifreler.</summary>
+    private async Task ProtectOlderAttachmentsAsync(long noteId, AttachmentVault vault)
+    {
+        if (CurrentNote?.Id != noteId || Attachments.All(a => a.IsEncrypted)) return;
+        try
+        {
+            ApplyFileChanges(await _attachmentService.EncryptAttachmentsAsync(noteId, vault));
+        }
+        catch (ObjectDisposedException)
+        {
+            // Sealed again before it finished; the files are untouched and the next unlock tries again.
+        }
+        catch (AttachmentProtectionException ex)
+        {
+            AppLogger.LogError("NoteEditorViewModel.ProtectOlderAttachments", ex);
+            ShowWarningMessage?.Invoke($"{ex.Message}\n\nBu notun ekleri henüz şifresiz. Notu bir sonraki açışınızda yeniden denenecek.");
+        }
+    }
+
+    private void ApplyFileChanges(IReadOnlyList<AttachmentFileChange> changes)
+    {
+        foreach (var change in changes)
+        {
+            if (Attachments.FirstOrDefault(a => a.Id == change.AttachmentId) is not { } attachment) continue;
+            attachment.StoredPath = change.NewPath;
+            attachment.IsEncrypted = change.IsEncrypted;
+        }
+        OnPropertyChanged(nameof(HasUnprotectedAttachments));
     }
 
     [RelayCommand]
@@ -959,7 +1022,7 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
         {
             if (ConfirmAction is not null && !ConfirmAction(
                 "Not Kilidini Kalıcı Olarak Kaldır",
-                $"\"{CurrentNote.Title}\" notunun AES-256 şifrelemesi kalıcı olarak kaldırılacak ve içerik düz metin olarak saklanacak. Devam etmek istiyor musunuz?"))
+                $"\"{CurrentNote.Title}\" notunun AES-256 şifrelemesi kalıcı olarak kaldırılacak; içerik ve ekler şifresiz saklanacak. Devam etmek istiyor musunuz?"))
             {
                 return;
             }
@@ -974,15 +1037,31 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
 
     public async Task LockWithPasswordAsync(string password, string? hint = null)
     {
-        if (CurrentNote is null || IsDeleted || string.IsNullOrWhiteSpace(password)) return;
+        // A locked note keeps its password: its text and files can only be read with the one they were locked with.
+        if (CurrentNote is null || IsDeleted || IsNoteLocked || string.IsNullOrWhiteSpace(password)) return;
         int version = _loadVersion;
         long noteId = CurrentNote.Id;
         await _autoSaveService.FlushAsync();
         if (version != _loadVersion || CurrentNote?.Id != noteId) return;
 
-        var plaintext = IsNoteLocked && !IsNoteUnlockedInSession ? string.Empty : Content;
-        var (payload, salt, hash) = NoteEncryptionService.Encrypt(plaintext, password);
-        await _noteRepo.LockNoteAsync(noteId, payload, salt, hash, hint);
+        using (var vault = new AttachmentVault(password))
+        {
+            try
+            {
+                var changes = await _attachmentService.EncryptAttachmentsAsync(noteId, vault, async files =>
+                {
+                    var (payload, salt, hash) = NoteEncryptionService.Encrypt(await ReadLatestTextAsync(noteId, password), password);
+                    await _noteRepo.LockNoteAsync(noteId, payload, salt, hash, hint, files);
+                });
+                if (version == _loadVersion) ApplyFileChanges(changes);
+            }
+            catch (AttachmentProtectionException ex)
+            {
+                AppLogger.LogError("NoteEditorViewModel.Lock", ex);
+                ShowWarningMessage?.Invoke($"Not kilitlenmedi. {ex.Message}");
+                return;
+            }
+        }
 
         var refreshed = await _noteRepo.GetByIdAsync(noteId);
         if (version != _loadVersion || CurrentNote?.Id != noteId)
@@ -1009,6 +1088,20 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
             _suppressAutoSave = false;
         }
         NoteSaved?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Ekler yazılırken geçen sürede not değişmiş, kapatılmış ya da mühürlenmiş olabilir; kilit durumu değişmeden hemen önceki metni verir.
+    /// </summary>
+    private async Task<string> ReadLatestTextAsync(long noteId, string password)
+    {
+        await _autoSaveService.FlushAsync();
+        if (CurrentNote?.Id == noteId && !IsLockedAndSealed) return Content;
+        var stored = await _noteRepo.GetByIdAsync(noteId) ?? throw new InvalidOperationException("Not artık bulunamıyor.");
+        if (!stored.IsLocked) return stored.Content;
+        return NoteEncryptionService.TryDecrypt(stored.Content, stored.LockSalt, stored.LockHash, password, out var text)
+            ? text
+            : throw new InvalidOperationException("Notun metni çözülemedi; hiçbir şey değiştirilmedi.");
     }
 
     public async Task<bool> RemoveLockWithPasswordAsync(string password)
@@ -1048,7 +1141,24 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
         long noteId = CurrentNote.Id;
         await _autoSaveService.FlushAsync();
         if (version != _loadVersion || CurrentNote?.Id != noteId) return false;
-        await _noteRepo.UnlockNotePersistentlyAsync(noteId, plaintext);
+        using (var vault = _vault?.Clone() ?? await _attachmentService.OpenVaultAsync(noteId, password))
+        {
+            try
+            {
+                var changes = await _attachmentService.DecryptAttachmentsAsync(noteId, vault, async files =>
+                {
+                    plaintext = await ReadLatestTextAsync(noteId, password);
+                    await _noteRepo.UnlockNotePersistentlyAsync(noteId, plaintext, files);
+                });
+                if (version == _loadVersion) ApplyFileChanges(changes);
+            }
+            catch (AttachmentProtectionException ex)
+            {
+                AppLogger.LogError("NoteEditorViewModel.RemoveLock", ex);
+                ShowWarningMessage?.Invoke($"Kilit kaldırılmadı. {ex.Message}");
+                return false;
+            }
+        }
         var refreshed = await _noteRepo.GetByIdAsync(noteId);
         if (version != _loadVersion || CurrentNote?.Id != noteId)
         {
@@ -1061,6 +1171,7 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
         try
         {
             if (refreshed is not null) CurrentNote = refreshed;
+            CloseVault();
             IsNoteLocked = false;
             NoteLockHint = string.Empty;
             IsNoteUnlockedInSession = false;
@@ -1079,7 +1190,7 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
     /// <summary>Panodaki ekran görüntüsünü ekler; dosya sınırını aşıyorsa kopyayı küçültüp haber verir.</summary>
     public async Task AttachBytesAndInsertImageAsync(string fileName, byte[] imageBytes)
     {
-        if (CurrentNote is null || !CanEditActiveContent || !ConfirmUnencryptedAttachment()) return;
+        if (CurrentNote is null || !CanEditActiveContent) return;
         int version = _loadVersion;
         long noteId = CurrentNote.Id, limit = _attachmentService.MaxFileSizeBytes;
         bool shrunk = imageBytes.LongLength > limit;
@@ -1093,8 +1204,8 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
             if (prepared.Data is null) throw new InvalidOperationException(prepared.Problem);
             (fileName, imageBytes) = (prepared.FileName, prepared.Data);
         }
-        var att = await _attachmentService.AttachBytesAsync(noteId, fileName, imageBytes);
-        if (version != _loadVersion || CurrentNote?.Id != noteId) return;
+        var att = await _attachmentService.AttachBytesAsync(noteId, fileName, imageBytes, _vault);
+        if (version != _loadVersion || CurrentNote?.Id != noteId || !CanEditActiveContent) return;
         Attachments.Insert(0, att);
         NotifyCollectionFlags();
         RawSnippetInsertRequested?.Invoke(this, ImageMarkdown(att.FileName));
@@ -1102,17 +1213,13 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
         if (shrunk) ShowWarningMessage?.Invoke($"Görsel {_attachmentService.MaxFileSizeMb:0.##} MB sınırını aştığı için küçültülerek eklendi.");
     }
 
-    private bool ConfirmUnencryptedAttachment() => !IsNoteLocked || ConfirmAction is null || ConfirmAction(
-        "Kilitli Nota Dosya Ekle",
-        "Kilitli notun metni şifrelenir, ancak ekleri bu bilgisayarda şifrelenmeden saklanır. Gizli bir dosya eklemeyin. Yine de eklensin mi?");
-
     /// <summary>
     /// Yapıştırılan, sürüklenen veya seçilen dosyaları nota ekler. Görseller metnin içinde görünür, diğer dosyalar tıklanabilir
     /// ad olur. Eklenemeyen dosya ötekileri durdurmaz; sorunların hepsi tek mesajda bildirilir.
     /// </summary>
     public async Task AddFilesAsync(IReadOnlyList<string> paths)
     {
-        if (paths.Count == 0 || CurrentNote is null || !CanEditActiveContent || !ConfirmUnencryptedAttachment()) return;
+        if (paths.Count == 0 || CurrentNote is null || !CanEditActiveContent) return;
         int version = _loadVersion;
         long noteId = CurrentNote.Id, limit = _attachmentService.MaxFileSizeBytes;
         var markdown = new System.Text.StringBuilder();
@@ -1145,9 +1252,9 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
                 }
 
                 var att = image?.Data is { } data
-                    ? await _attachmentService.AttachBytesAsync(noteId, image.FileName, data)
-                    : await _attachmentService.AttachFileAsync(noteId, path);
-                if (version != _loadVersion || CurrentNote?.Id != noteId) return;
+                    ? await _attachmentService.AttachBytesAsync(noteId, image.FileName, data, _vault)
+                    : await _attachmentService.AttachFileAsync(noteId, path, _vault);
+                if (version != _loadVersion || CurrentNote?.Id != noteId || !CanEditActiveContent) return;
                 Attachments.Insert(0, att);
                 markdown.Append(image is { Problem: null } ? ImageMarkdown(att.FileName) : FileMarkdown(att.FileName));
                 if (image?.Problem is { } problem) notes.Add((name, $"notta gösterilemiyor, dosya olarak eklendi: {problem}"));
@@ -1166,7 +1273,7 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
             }
         }
 
-        if (version != _loadVersion || CurrentNote?.Id != noteId) return;
+        if (version != _loadVersion || CurrentNote?.Id != noteId || !CanEditActiveContent) return;
         if (markdown.Length > 0)
         {
             NotifyCollectionFlags();
@@ -1207,16 +1314,19 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
             ?? Attachments.FirstOrDefault(a => string.Equals(a.FileName, decoded, StringComparison.OrdinalIgnoreCase));
     }
 
-    public string? ResolveImagePath(string url)
+    /// <summary>Metindeki görselin içeriği; şifreli ek yalnızca bellekte çözülür.</summary>
+    public System.IO.Stream? OpenImage(string url) => OpenContent(FindAttachment(url), _vault);
+
+    private System.IO.Stream? OpenContent(Attachment? attachment, AttachmentVault? vault)
     {
-        var match = FindAttachment(url);
         try
         {
-            return match is null ? null : _attachmentService.ResolveAttachmentPath(match.StoredPath);
+            return attachment is null ? null : _attachmentService.OpenContent(attachment, vault);
         }
-        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException
+            or System.Security.Cryptography.CryptographicException or ObjectDisposedException)
         {
-            AppLogger.LogError("NoteEditorViewModel.ResolveImagePath", ex);
+            AppLogger.LogError("NoteEditorViewModel.OpenContent", ex);
             return null;
         }
     }
@@ -1341,6 +1451,7 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(HasAttachments));
         OnPropertyChanged(nameof(ShowNoteAttachments));
+        OnPropertyChanged(nameof(HasUnprotectedAttachments));
         OnPropertyChanged(nameof(HasReminders));
         OnPropertyChanged(nameof(ShowNoteReminders));
         OnPropertyChanged(nameof(HasChecklist));

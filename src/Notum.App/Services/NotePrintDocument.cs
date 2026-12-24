@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -9,7 +10,7 @@ using Notum.App.Models;
 namespace Notum.App.Services;
 
 /// <summary>Yazdırılacak bir not. Kilitli notta <see cref="IsLocked"/> verilir ve içerik hiç taşınmaz.</summary>
-public sealed record PrintableNote(string Title, string Details, string Markdown, bool IsLocked = false, Func<string, string?>? ResolveImagePath = null);
+public sealed record PrintableNote(string Title, string Details, string Markdown, bool IsLocked = false, Func<string, Stream?>? OpenImage = null);
 
 /// <summary>Notlardan A4 sayfa düzeninde, açık renkli ve gerçek listeli bir belge kurar; yazıcı ve PDF aynı belgeyi kullanır.</summary>
 public static class NotePrintDocument
@@ -67,7 +68,7 @@ public static class NotePrintDocument
             }
             else
             {
-                AddLines(document.Blocks, NoteMarkdown.Parse(note.Markdown), note.ResolveImagePath, page.Width - 2 * Margin);
+                AddLines(document.Blocks, NoteMarkdown.Parse(note.Markdown), note.OpenImage, page.Width - 2 * Margin);
             }
         }
         if (!color) MakeGray(document);
@@ -110,14 +111,14 @@ public static class NotePrintDocument
         Language = System.Windows.Markup.XmlLanguage.GetLanguage("tr-TR")
     };
 
-    private static void AddLines(BlockCollection target, IReadOnlyList<NoteLine> lines, Func<string, string?>? resolveImage, double width)
+    private static void AddLines(BlockCollection target, IReadOnlyList<NoteLine> lines, Func<string, Stream?>? openImage, double width)
     {
         for (int i = 0; i < lines.Count;)
         {
             var line = lines[i];
             if (line.IsList)
             {
-                AddList(target, lines, ref i, line.Indent, resolveImage, width);
+                AddList(target, lines, ref i, line.Indent, openImage, width);
                 continue;
             }
             if (line.Kind == LineKind.Code)
@@ -136,19 +137,19 @@ public static class NotePrintDocument
                 continue;
             }
             if (TryAddTable(target, lines, ref i)) continue;
-            target.Add(CreateParagraph(line, resolveImage, width));
+            target.Add(CreateParagraph(line, openImage, width));
             i++;
         }
     }
 
-    private static Paragraph CreateParagraph(NoteLine line, Func<string, string?>? resolveImage, double width)
+    private static Paragraph CreateParagraph(NoteLine line, Func<string, Stream?>? openImage, double width)
     {
         var p = new Paragraph { Margin = new Thickness(line.IsList ? 0 : line.Indent * NoteMarkdown.IndentPixels, 0, 0, 2) };
         if (line.Kind == LineKind.Task)
         {
             p.Inlines.Add(new Run(line.Checked ? "☑ " : "☐ ") { FontFamily = new FontFamily("Segoe UI Symbol"), Foreground = line.Checked ? Accent : Ink });
         }
-        AddSpans(p.Inlines, line.Spans, resolveImage, width);
+        AddSpans(p.Inlines, line.Spans, openImage, width);
         p.TextAlignment = line.Align switch
         {
             LineAlign.Center => TextAlignment.Center,
@@ -181,12 +182,12 @@ public static class NotePrintDocument
         return p;
     }
 
-    private static void AddSpans(InlineCollection target, List<TextSpan> spans, Func<string, string?>? resolveImage, double width)
+    private static void AddSpans(InlineCollection target, List<TextSpan> spans, Func<string, Stream?>? openImage, double width)
     {
         for (int i = 0; i < spans.Count; i++)
         {
             var span = spans[i];
-            var inline = NoteParagraphs.CreateInline(span, url => NoteImages.Load(resolveImage?.Invoke(url)), width - 40);
+            var inline = NoteParagraphs.CreateInline(span, url => NoteImages.Load(openImage?.Invoke(url)), width - 40);
             if (span.Style.Highlight is not null) inline.Background = NoteParagraphs.HighlightBrush(span.Style.Highlight);
             target.Add(inline);
             if (span.Style.Link is not { } link) continue;
@@ -198,7 +199,7 @@ public static class NotePrintDocument
         }
     }
 
-    private static void AddList(BlockCollection target, IReadOnlyList<NoteLine> lines, ref int i, int indent, Func<string, string?>? resolveImage, double width)
+    private static void AddList(BlockCollection target, IReadOnlyList<NoteLine> lines, ref int i, int indent, Func<string, Stream?>? openImage, double width)
     {
         List? list = null;
         var kind = LineKind.Text;
@@ -207,7 +208,7 @@ public static class NotePrintDocument
             var line = lines[i];
             if (line.Indent > indent && list?.ListItems.LastListItem is { } parent)
             {
-                AddList(parent.Blocks, lines, ref i, line.Indent, resolveImage, width - 24);
+                AddList(parent.Blocks, lines, ref i, line.Indent, openImage, width - 24);
                 continue;
             }
             if (list is null || line.Kind != kind || line.Number > 0)
@@ -227,7 +228,7 @@ public static class NotePrintDocument
                 };
                 target.Add(list);
             }
-            list.ListItems.Add(new ListItem(CreateParagraph(line, resolveImage, width)));
+            list.ListItems.Add(new ListItem(CreateParagraph(line, openImage, width)));
             i++;
         }
     }

@@ -448,7 +448,7 @@ public class NoteTextEditorTests
             var markdown = "# Şığüöç İĞÜŞÖÇ\n- [x] bitti\n1. birinci\n2. ikinci\n![r](attachment:r.png)\n| A | B |\n| - | - |\n| hücre | x |\n[site](https://a.com)\n"
                            + string.Join("\n", Enumerable.Range(1, 90).Select(i => $"Satır numarası {i}"));
             await NotePrinter.SavePdfAsync(path,
-                [new PrintableNote("Deneme Notu", "bugün", markdown, ResolveImagePath: _ => image), new PrintableNote("Kasa", "dün", "ENCv2:sızmamalı", IsLocked: true)],
+                [new PrintableNote("Deneme Notu", "bugün", markdown, OpenImage: _ => NoteImages.OpenFile(image)), new PrintableNote("Kasa", "dün", "ENCv2:sızmamalı", IsLocked: true)],
                 "Segoe UI Variable Text, Segoe UI", "Deneme");
 
             var bytes = await File.ReadAllBytesAsync(path);

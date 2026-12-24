@@ -201,6 +201,12 @@ public partial class App : Application
             {
                 _trayService.ShowReminderToast("Notum güncellendi", $"Artık {AppInfo.Version} sürümünü kullanıyorsunuz.", 0);
             }
+            // Not at sign-in: a message box would cover the user's screen. The next normal start shows it.
+            if (!startedAtSignIn)
+            {
+                _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () =>
+                    _ = AppLogger.RunSafeAsync(_root.MainViewModel.RemindUnprotectedAttachmentsOnceAsync, "App.AttachmentReminder"));
+            }
         }
         catch (Exception ex)
         {

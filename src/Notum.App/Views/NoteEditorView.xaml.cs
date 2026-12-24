@@ -32,7 +32,7 @@ public partial class NoteEditorView : UserControl
         HighlightSample.Background = NoteParagraphs.ColorBrush(HighlightColors[0].Hex);
         DataContextChanged += OnDataContextChanged;
         EditorTextBox.TextChanged += EditorTextBox_OnTextChanged;
-        EditorTextBox.ResolveImagePath = url => _vm?.ResolveImagePath(url);
+        EditorTextBox.OpenImage = url => _vm?.OpenImage(url);
         EditorTextBox.PasteFilesOrImage = TryPasteFilesOrImage;
         EditorTextBox.LimitReached += (_, _) => _vm?.ShowWarningMessage?.Invoke(
             $"Bir not en fazla {CollectionLimits.MaxNoteContentLength} karakter olabilir (renk ve boyut gibi biçimler de yer kaplar). Bu işlem sığmadığı için yapılmadı.");

@@ -34,15 +34,37 @@ public static class NoteImages
     /// <summary>Notta gösterilecek görseli dosyayı kilitlemeden açar; açılamıyorsa <c>null</c>.</summary>
     public static ImageSource? Load(string? path)
     {
-        if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
+        return string.IsNullOrEmpty(path) || !File.Exists(path) ? null : Load(OpenFile(path));
+    }
+
+    /// <summary>Görseli akıştan açar ve akışı kapatır.</summary>
+    public static ImageSource? Load(Stream? stream)
+    {
+        if (stream is null) return null;
+        using (stream)
+        {
+            try
+            {
+                return Decode(stream, DisplaySide);
+            }
+            catch (Exception ex) when (IsImageError(ex))
+            {
+                AppLogger.LogError("NoteImages.Load", ex);
+                return null;
+            }
+        }
+    }
+
+    /// <summary>Dosyayı kilitlemeden açar; okunamıyorsa <c>null</c>.</summary>
+    public static Stream? OpenFile(string path)
+    {
         try
         {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            return Decode(stream, DisplaySide);
+            return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         }
-        catch (Exception ex) when (IsImageError(ex))
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            AppLogger.LogError("NoteImages.Load", ex);
+            AppLogger.LogError("NoteImages.OpenFile", ex);
             return null;
         }
     }

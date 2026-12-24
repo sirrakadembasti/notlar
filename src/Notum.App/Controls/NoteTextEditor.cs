@@ -99,8 +99,8 @@ public class NoteTextEditor : RichTextBox
         }
     }
 
-    /// <summary>Resim adresini (<c>attachment:…</c>) dosya yoluna çevirir.</summary>
-    public Func<string, string?>? ResolveImagePath { get; set; }
+    /// <summary>Resim adresini (<c>attachment:…</c>) açar; editör akışı kapatır.</summary>
+    public Func<string, Stream?>? OpenImage { get; set; }
 
     /// <summary>Panodaki dosya veya görseli nota ekler; panoda metin varsa <c>false</c> döner ve metin yapıştırılır.</summary>
     public Func<bool>? PasteFilesOrImage { get; set; }
@@ -200,7 +200,7 @@ public class NoteTextEditor : RichTextBox
 
     private Paragraph CreateParagraph(NoteLine line) => NoteParagraphs.Create(line, FontSize, LoadImage, MaxImageWidth);
 
-    private ImageSource? LoadImage(string url) => NoteImages.Load(ResolveImagePath?.Invoke(url));
+    private ImageSource? LoadImage(string url) => NoteImages.Load(OpenImage?.Invoke(url));
 
     private double MaxImageWidth => Math.Max(120, ActualWidth - 60);
 

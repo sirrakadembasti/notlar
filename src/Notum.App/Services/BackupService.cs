@@ -99,6 +99,9 @@ public class BackupService : IBackupService
         var staging = Path.Combine(Path.GetTempPath(), $"NotumZipStage_{Guid.NewGuid():N}");
         Directory.CreateDirectory(staging);
 
+        // The records and the files must belong together, so no note may change its files while they are collected.
+        await _factory.AttachmentGate.WaitAsync();
+        bool collecting = true;
         try
         {
             var stagingZipPath = Path.Combine(staging, "package.zip");
@@ -145,8 +148,11 @@ public class BackupService : IBackupService
             };
             if (Directory.Exists(_factory.AttachmentsRoot))
             {
+                // What could not be deleted yet may be the unencrypted file of a note that is locked by now.
+                var leftovers = (await AttachmentFileJournal.CleanAsync(_factory)).Select(_factory.ResolveAttachmentPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 foreach (var file in Directory.GetFiles(_factory.AttachmentsRoot, "*", SearchOption.AllDirectories))
                 {
+                    if (leftovers.Contains(file)) continue;
                     var rel = Path.GetRelativePath(_factory.AttachmentsRoot, file).Replace('\\', '/');
                     files.Add((file, $"Attachments/{rel}"));
                 }
@@ -159,6 +165,8 @@ public class BackupService : IBackupService
                 throw new InvalidDataException("Yedek, geri yüklenebilir boyut veya dosya sayısı sınırını aşıyor; yedek oluşturulmadı.");
             }
             await Task.Run(() => PackArchive(stagingZipPath, files));
+            _factory.AttachmentGate.Release();
+            collecting = false;
 
             // 5. Finalize: encrypt into .notumbak envelope or move plain ZIP into place
             if (encryptionPassword is not null)
@@ -172,6 +180,7 @@ public class BackupService : IBackupService
         }
         finally
         {
+            if (collecting) _factory.AttachmentGate.Release();
             try { if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true); } catch { }
         }
     }

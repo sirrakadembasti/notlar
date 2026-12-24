@@ -740,6 +740,14 @@
                                        TextWrapping="Wrap"
                                        TextAlignment="Center"/>
                         </Border>
+                        <TextBlock Text="Bu notun ekleri henüz şifrelenmedi. Notu parolasıyla bir kez açtığınızda ekleri de şifrelenir."
+                                   FontSize="12"
+                                   LineHeight="17"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   TextWrapping="Wrap"
+                                   TextAlignment="Center"
+                                   Margin="0,0,0,14"
+                                   Visibility="{Binding HasUnprotectedAttachments, Converter={StaticResource BoolToVisibilityConverter}}"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                             <Button Content="Parola ile Aç"
                                     Style="{StaticResource GradientPrimaryButtonStyle}"

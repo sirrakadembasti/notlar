@@ -16,6 +16,7 @@ public sealed class AppCompositionRoot : IDisposable
     public IDatabaseMaintenanceService MaintenanceService { get; }
     public RetentionService RetentionService { get; }
     public UpdateService UpdateService { get; }
+    public AttachmentService AttachmentService { get; }
     public MainViewModel MainViewModel { get; }
     public (bool IsHealthy, string Details) StartupHealth { get; }
 
@@ -30,6 +31,7 @@ public sealed class AppCompositionRoot : IDisposable
         IDatabaseMaintenanceService maintenanceService,
         RetentionService retentionService,
         UpdateService updateService,
+        AttachmentService attachmentService,
         MainViewModel mainViewModel,
         (bool IsHealthy, string Details) startupHealth)
     {
@@ -43,6 +45,7 @@ public sealed class AppCompositionRoot : IDisposable
         MaintenanceService = maintenanceService;
         RetentionService = retentionService;
         UpdateService = updateService;
+        AttachmentService = attachmentService;
         MainViewModel = mainViewModel;
         StartupHealth = startupHealth;
     }
@@ -69,7 +72,12 @@ public sealed class AppCompositionRoot : IDisposable
         IDatabaseMaintenanceService maintenanceService = new DatabaseMaintenanceService(factory);
 
         IAutoSaveService autoSaveService = new AutoSaveService(10_000);
-        IAttachmentService attachmentService = new AttachmentService(factory, attachmentRepo);
+        var attachmentService = new AttachmentService(factory, attachmentRepo);
+        attachmentService.CloseOpenedCopies();
+        if (startupHealth.IsHealthy)
+        {
+            _ = AppLogger.RunSafeAsync(attachmentService.CleanUpLeftoversAsync, "AttachmentService.Startup");
+        }
         IExportService exportService = new ExportService(
             noteRepo,
             notebookRepo,
@@ -129,6 +137,7 @@ public sealed class AppCompositionRoot : IDisposable
             maintenanceService,
             retentionService,
             updateService,
+            attachmentService,
             mainVm,
             startupHealth);
     }
@@ -143,6 +152,7 @@ public sealed class AppCompositionRoot : IDisposable
         BackupService.Dispose();
         NotificationService.Dispose();
         MainViewModel.Dispose();
+        AttachmentService.Dispose();
         AutoSaveService.Dispose();
     }
 }

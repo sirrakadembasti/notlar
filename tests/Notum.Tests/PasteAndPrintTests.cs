@@ -281,21 +281,24 @@ public sealed class PasteAndPrintTests : IDisposable
     });
 
     [Fact]
-    public Task LockedNote_AsksBeforeStoringAnUnencryptedFile() => WithEditorAsync(async (vm, _, _) =>
+    public Task LockedNote_StoresPastedFilesOnlyEncrypted_AndStillShowsPictures() => WithEditorAsync(async (vm, _, _) =>
     {
         var editor = vm.Workspace.Editor;
-        editor.IsNoteLocked = true;
-        editor.IsNoteUnlockedInSession = true;
-        string? question = null;
-        editor.ConfirmAction = (_, text) => { question = text; return false; };
-        await editor.AddFilesAsync([Text("gizli.txt")]);
-        await editor.AttachBytesAndInsertImageAsync("gizli.png", [1]);
-        Assert.Contains("şifrelenmeden", question);
+        editor.ConfirmAction = (_, _) => throw new InvalidOperationException("Artık soru sorulmamalı.");
+        await editor.LockWithPasswordAsync("GucluParola123!");
+        await editor.AddFilesAsync([Text("gizli.txt", "çok gizli metin")]);
         Assert.Empty(editor.Attachments);
 
-        editor.ConfirmAction = (_, _) => true;
-        await editor.AddFilesAsync([Text("gizli.txt")]);
-        Assert.Single(editor.Attachments);
+        Assert.True(await editor.UnlockWithPasswordAsync("GucluParola123!"));
+        await editor.AddFilesAsync([Text("gizli.txt", "çok gizli metin"), Save("resim.png", Picture(40, 20), new PngBitmapEncoder())]);
+        Assert.Equal(2, editor.Attachments.Count);
+        Assert.All(editor.Attachments, a => Assert.True(a.IsEncrypted));
+        Assert.All(Directory.GetFiles(_factory.AttachmentsRoot, "*", SearchOption.AllDirectories), f =>
+        {
+            Assert.EndsWith(AttachmentVault.EncryptedExtension, f);
+            Assert.DoesNotContain("gizli metin", File.ReadAllText(f));
+        });
+        Assert.Equal(40, ((BitmapSource)NoteImages.Load(editor.OpenImage("attachment:resim.png"))!).PixelWidth);
     });
 
     // --- Printing
@@ -319,7 +322,7 @@ public sealed class PasteAndPrintTests : IDisposable
     {
         var picture = Save("renkli.png", BitmapSource.Create(1, 1, 96, 96, PixelFormats.Bgr24, null, new byte[] { 200, 30, 10 }, 3), new PngBitmapEncoder());
         var body = "<span style=\"color:#dc2626\">Kırmızı</span> ve <span style=\"background:#fde047\">vurgu</span>\n> Alıntı\n[adres](https://ornek.com)\n![r](attachment:renkli.png)\n[ek](attachment:ek.pdf)\n";
-        return new PrintableNote("Not", "Klasör", body + string.Concat(Enumerable.Repeat("Uzun bir satır.\n\n\n", paragraphs)), ResolveImagePath: _ => picture);
+        return new PrintableNote("Not", "Klasör", body + string.Concat(Enumerable.Repeat("Uzun bir satır.\n\n\n", paragraphs)), OpenImage: _ => NoteImages.OpenFile(picture));
     }
 
     private static bool HasColor(DocumentPage page)

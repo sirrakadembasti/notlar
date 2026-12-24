@@ -396,7 +396,8 @@ public class ExportService : IExportService
 
                 var noteDir = Path.Combine(attRootFull, targetNoteId.ToString(CultureInfo.InvariantCulture));
                 Directory.CreateDirectory(noteDir);
-                var destPath = Path.GetFullPath(Path.Combine(noteDir, safeFileName));
+                // Encrypted files are copied as they are; the note's password opens them after the restore, too.
+                var destPath = Path.GetFullPath(Path.Combine(noteDir, att.IsEncrypted ? AttachmentService.NewEncryptedName() : safeFileName));
                 if (File.Exists(destPath))
                 {
                     var stem = Path.GetFileNameWithoutExtension(safeFileName);
@@ -411,7 +412,8 @@ public class ExportService : IExportService
 
                 File.Copy(srcPath, destPath, overwrite: false);
                 var relPath = effectiveFactory.ToRelativeAttachmentPath(destPath);
-                var addedAtt = await effectiveAttRepo.AddAsync(targetNoteId, safeFileName, relPath, actualSize);
+                var addedAtt = await effectiveAttRepo.AddAsync(
+                    targetNoteId, safeFileName, relPath, att.IsEncrypted ? Math.Max(0, att.FileSizeBytes) : actualSize, isEncrypted: att.IsEncrypted);
                 existingAtts.Add(addedAtt);
             }
         }
@@ -570,7 +572,7 @@ public class ExportService : IExportService
             }
             List<Attachment> attachments = _attachmentRepo is not null ? await _attachmentRepo.GetByNoteIdAsync(note.Id) : [];
             printable.Add(new PrintableNote(note.Title, NotePrintDocument.DescribeNote(note), note.Content,
-                ResolveImagePath: url => ResolveAttachmentImage(url, attachments, _connectionFactory)));
+                OpenImage: url => ResolveAttachmentImage(url, attachments, _connectionFactory) is { } path ? NoteImages.OpenFile(path) : null));
         }
 
         var font = await _settingsRepo.GetAsync("EditorFontFamily");

@@ -17,7 +17,7 @@ public class AttachmentRepository : IAttachmentRepository
         await using var conn = _factory.CreateConnection();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            SELECT Id, NoteId, FileName, StoredPath, FileSizeBytes, CreatedAt
+            SELECT Id, NoteId, FileName, StoredPath, FileSizeBytes, CreatedAt, IsEncrypted
             FROM Attachments
             WHERE NoteId = $noteId
             ORDER BY CreatedAt DESC;
@@ -35,7 +35,8 @@ public class AttachmentRepository : IAttachmentRepository
                 FileName = reader.GetString(2),
                 StoredPath = reader.GetString(3),
                 FileSizeBytes = reader.GetInt64(4),
-                CreatedAt = SqliteTime.ParseToLocal(reader.GetString(5))
+                CreatedAt = SqliteTime.ParseToLocal(reader.GetString(5)),
+                IsEncrypted = reader.GetInt32(6) == 1
             });
         }
         return list;
@@ -46,7 +47,7 @@ public class AttachmentRepository : IAttachmentRepository
         await using var conn = _factory.CreateConnection();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            SELECT a.Id, a.NoteId, a.FileName, a.StoredPath, a.FileSizeBytes, a.CreatedAt
+            SELECT a.Id, a.NoteId, a.FileName, a.StoredPath, a.FileSizeBytes, a.CreatedAt, a.IsEncrypted
             FROM Attachments a
             INNER JOIN Notes n ON n.Id = a.NoteId AND n.IsDeleted = 0
             ORDER BY a.CreatedAt ASC;
@@ -63,20 +64,21 @@ public class AttachmentRepository : IAttachmentRepository
                 FileName = reader.GetString(2),
                 StoredPath = reader.GetString(3),
                 FileSizeBytes = reader.GetInt64(4),
-                CreatedAt = SqliteTime.ParseToLocal(reader.GetString(5))
+                CreatedAt = SqliteTime.ParseToLocal(reader.GetString(5)),
+                IsEncrypted = reader.GetInt32(6) == 1
             });
         }
         return list;
     }
 
-    public async Task<Attachment> AddAsync(long noteId, string fileName, string storedPath, long fileSizeBytes, bool enforceLimit = false)
+    public async Task<Attachment> AddAsync(long noteId, string fileName, string storedPath, long fileSizeBytes, bool enforceLimit = false, bool isEncrypted = false)
     {
         var now = DateTime.Now;
         await using var conn = _factory.CreateConnection();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            INSERT INTO Attachments (NoteId, FileName, StoredPath, FileSizeBytes, CreatedAt)
-            SELECT $noteId, $name, $path, $size, $created
+            INSERT INTO Attachments (NoteId, FileName, StoredPath, FileSizeBytes, CreatedAt, IsEncrypted)
+            SELECT $noteId, $name, $path, $size, $created, $encrypted
             WHERE $enforce = 0 OR (
                 SELECT COUNT(*) < $maxCount AND COALESCE(SUM(FileSizeBytes), 0) + $size <= $maxBytes
                 FROM Attachments WHERE NoteId = $noteId);
@@ -87,6 +89,7 @@ public class AttachmentRepository : IAttachmentRepository
         cmd.Parameters.AddWithValue("$path", storedPath);
         cmd.Parameters.AddWithValue("$size", fileSizeBytes);
         cmd.Parameters.AddWithValue("$created", SqliteTime.ToUtcIso(now));
+        cmd.Parameters.AddWithValue("$encrypted", isEncrypted ? 1 : 0);
         cmd.Parameters.AddWithValue("$enforce", enforceLimit ? 1 : 0);
         cmd.Parameters.AddWithValue("$maxCount", CollectionLimits.MaxAttachmentsPerNote);
         cmd.Parameters.AddWithValue("$maxBytes", CollectionLimits.MaxAttachmentBytesPerNote);
@@ -100,7 +103,8 @@ public class AttachmentRepository : IAttachmentRepository
             FileName = fileName,
             StoredPath = storedPath,
             FileSizeBytes = fileSizeBytes,
-            CreatedAt = now
+            CreatedAt = now,
+            IsEncrypted = isEncrypted
         };
     }
 

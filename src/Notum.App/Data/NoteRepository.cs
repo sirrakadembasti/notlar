@@ -698,11 +698,13 @@ public class NoteRepository : INoteRepository
         return duplicated;
     }
 
-    public async Task LockNoteAsync(long id, string encryptedPayload, string salt, string hash, string? lockHint = null)
+    public async Task LockNoteAsync(long id, string encryptedPayload, string salt, string hash, string? lockHint = null, IReadOnlyList<AttachmentFileChange>? attachments = null)
     {
         var cleanHint = string.IsNullOrWhiteSpace(lockHint) ? null : lockHint.Trim();
         await using var conn = _factory.CreateConnection();
+        await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync();
         await using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = """
             UPDATE Notes
             SET Content = $content,
@@ -729,7 +731,9 @@ public class NoteRepository : INoteRepository
         cmd.Parameters.AddWithValue("$hint", (object?)cleanHint ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$updated", SqliteTime.ToUtcIso(DateTime.UtcNow));
         await cmd.ExecuteNonQueryAsync();
-        await SyncNoteLinksAsync(conn, null, id, null, isLocked: true);
+        await SyncNoteLinksAsync(conn, tx, id, null, isLocked: true);
+        if (attachments is not null) await AttachmentFileJournal.ApplyAsync(conn, tx, attachments);
+        await tx.CommitAsync();
         await Task.Run(PurgePlaintextResidue).ConfigureAwait(false);
     }
 
@@ -751,11 +755,13 @@ public class NoteRepository : INoteRepository
         }
     }
 
-    public async Task UnlockNotePersistentlyAsync(long id, string plaintext)
+    public async Task UnlockNotePersistentlyAsync(long id, string plaintext, IReadOnlyList<AttachmentFileChange>? attachments = null)
     {
         var metrics = MarkdownMetricsService.Analyze(plaintext);
         await using var conn = _factory.CreateConnection();
+        await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync();
         await using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = """
             UPDATE Notes
             SET Content = $content,
@@ -786,7 +792,9 @@ public class NoteRepository : INoteRepository
         cmd.Parameters.AddWithValue("$chkDone", metrics.ChecklistCompleted);
         cmd.Parameters.AddWithValue("$updated", SqliteTime.ToUtcIso(DateTime.UtcNow));
         await cmd.ExecuteNonQueryAsync();
-        await SyncNoteLinksAsync(conn, null, id, plaintext, isLocked: false);
+        await SyncNoteLinksAsync(conn, tx, id, plaintext, isLocked: false);
+        if (attachments is not null) await AttachmentFileJournal.ApplyAsync(conn, tx, attachments);
+        await tx.CommitAsync();
     }
 
     public async Task<Note?> UpdateLockedContentAsync(long id, string title, string encryptedPayload, string salt, string hash, long? notebookId)
@@ -802,11 +810,10 @@ public class NoteRepository : INoteRepository
                 LockSalt = $salt,
                 LockHash = $hash,
                 Excerpt = '🔒 Şifreli not — kilidi açın',
-                IsLocked = 1,
                 UpdatedAt = $updated,
                 RowVersion = RowVersion + 1,
                 LastModifiedUtc = $updated
-            WHERE Id = $id;
+            WHERE Id = $id AND IsLocked = 1;
             """;
         cmd.Parameters.AddWithValue("$id", id);
         cmd.Parameters.AddWithValue("$nbId", (object?)notebookId ?? DBNull.Value);

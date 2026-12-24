@@ -6,6 +6,15 @@ Sürüm numarası üç bölümdür: **büyük.küçük.düzeltme**.
 - **Küçük** (1.1.0): yeni özellikler
 - **Düzeltme** (1.0.1): yalnızca hata düzeltmeleri
 
+## 1.7.0 - 24.12.2026
+
+- Kilitli notların ekleri de artık notun parolasıyla şifrelenir; diskte ve yedekte içerikleri okunamaz. Not açıkken görseller, yazdırma ve PDF eskisi gibi çalışır, kilit kaldırılınca dosyalar geri gelir.
+- **Daha önce kilitlediğiniz notları bir kez parolasıyla açın.** Parolanız saklanmadığı için ekleri ancak o anda şifrelenebilir. Notum bunu bir kez hatırlatır; bekleyen notların kilit ekranında da yazar.
+- Kilitli notun eki başka programda salt okunur bir kopya olarak açılır. Dosyayı değiştirirseniz farklı kaydedip nota yeniden ekleyin. Kopya, not kilitlenince veya Notum kapanınca silinir; dosya hâlâ açıksa kapatıldıktan sonra silinir.
+- Şifreleme yarıda kesilirse eski dosyalar korunur. Bir ek şifrelenemez ya da çözülemezse notun kilit durumu değişmez ve hangi dosya olduğu söylenir.
+- Eski yedekler geri yüklenebilir. Daha önce alınmış yedeklerin içindeki ekler ise şifresiz kalır; gerekmiyorsa o yedekleri silin. 1.7.0 yedeğindeki şifreli ekler daha eski sürümlerde açılmaz.
+- Ek dosyalarının adları, not başlığı gibi şifrelenmez.
+
 ## 1.6.0 - 24.12.2026
 
 - Bilgisayarda kopyalanan dosya ve görseller artık nota yapıştırılabilir (sağ tık, `Ctrl + V` veya sürükle bırak). Görseller notun içinde genişliğe sığdırılarak, belgeler tıklanabilir dosya adıyla görünür.

@@ -7,7 +7,7 @@ namespace Notum.App.Data;
 
 public class DatabaseInitializer
 {
-    public const int CurrentSchemaVersion = 7;
+    public const int CurrentSchemaVersion = 8;
     private const int MaxRetainedPreMigrationBackups = 2;
     internal const string LockedResiduePurgedKey = "Migration_LockedResiduePurgedV1";
 
@@ -90,10 +90,19 @@ public class DatabaseInitializer
             version = 6;
         }
 
-        if (version < CurrentSchemaVersion)
+        if (version < 7)
         {
             using var tx = conn.BeginTransaction();
             MigrateToV7SyncFoundation(conn, tx);
+            SetUserVersion(conn, 7, tx);
+            tx.Commit();
+            version = 7;
+        }
+
+        if (version < CurrentSchemaVersion)
+        {
+            using var tx = conn.BeginTransaction();
+            EnsureColumnExists(conn, "Attachments", "IsEncrypted", "INTEGER NOT NULL DEFAULT 0", tx);
             SetUserVersion(conn, CurrentSchemaVersion, tx);
             tx.Commit();
         }
@@ -890,7 +899,12 @@ public class DatabaseInitializer
                 FileName      TEXT NOT NULL,
                 StoredPath    TEXT NOT NULL,
                 FileSizeBytes INTEGER NOT NULL DEFAULT 0,
-                CreatedAt     TEXT NOT NULL
+                CreatedAt     TEXT NOT NULL,
+                IsEncrypted   INTEGER NOT NULL DEFAULT 0
+            );
+
+            CREATE TABLE IF NOT EXISTS AttachmentLeftovers (
+                StoredPath    TEXT PRIMARY KEY
             );
 
             CREATE TABLE IF NOT EXISTS WritingActivity (

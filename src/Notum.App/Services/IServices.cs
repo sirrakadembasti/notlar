@@ -1,3 +1,5 @@
+using System.IO;
+using Notum.App.Data;
 using Notum.App.Models;
 
 namespace Notum.App.Services;
@@ -27,10 +29,35 @@ public interface IAttachmentService
     Func<string, string, bool>? ConfirmOpenDangerousFile { get; set; }
 
     void UpdateMaxFileSizeMb(double maxSizeMb);
-    Task<Attachment> AttachFileAsync(long noteId, string sourceFilePath);
-    Task<Attachment> AttachBytesAsync(long noteId, string fileName, byte[] data);
+    /// <summary>Kilitli notta <paramref name="vault"/> zorunludur ve dosya diske yalnızca şifreli yazılır.</summary>
+    Task<Attachment> AttachFileAsync(long noteId, string sourceFilePath, AttachmentVault? vault = null);
+    Task<Attachment> AttachBytesAsync(long noteId, string fileName, byte[] data, AttachmentVault? vault = null);
     string ResolveAttachmentPath(string storedPath);
-    void OpenAttachment(Attachment attachment);
+
+    /// <summary>Notun doğrulanmış parolasıyla ek anahtarlarını hazırlar; kullanan, not kilitlenince kapatır.</summary>
+    Task<AttachmentVault> OpenVaultAsync(long noteId, string password);
+
+    /// <summary>
+    /// Notun düz eklerini şifreler. <paramref name="commit"/> not kaydını ve verilen dosya değişikliklerini aynı işlemde yazmalıdır;
+    /// verilmezse yalnızca ek kayıtları değişir. Bir dosya bile işlenemezse hiçbir şey değişmez (<see cref="AttachmentProtectionException"/>).
+    /// </summary>
+    Task<IReadOnlyList<AttachmentFileChange>> EncryptAttachmentsAsync(long noteId, AttachmentVault vault, Func<IReadOnlyList<AttachmentFileChange>, Task>? commit = null);
+    Task<IReadOnlyList<AttachmentFileChange>> DecryptAttachmentsAsync(long noteId, AttachmentVault vault, Func<IReadOnlyList<AttachmentFileChange>, Task> commit);
+
+    /// <summary>Ekin içeriği; şifreliyse yalnızca bellekte çözülür. Dosya yoksa ya da kilit kapalıysa <c>null</c>.</summary>
+    Stream? OpenContent(Attachment attachment, AttachmentVault? vault);
+
+    /// <summary>Eki varsayılan programla açar; şifreliyse salt okunur, geçici bir kopyasını.</summary>
+    void OpenAttachment(Attachment attachment, AttachmentVault? vault = null);
+
+    /// <summary>Dış programlar için çözülmüş kopyaları siler; açık olanlar kapanınca silinir.</summary>
+    void CloseOpenedCopies();
+
+    /// <summary>Önceki çalışmadan ya da yarıda kalan bir dönüştürmeden kalan dosyaları siler.</summary>
+    Task CleanUpLeftoversAsync();
+
+    /// <summary>Önceki sürümlerde kilitlendiği için ekleri hâlâ şifresiz duran notların sayısı.</summary>
+    Task<int> CountNotesAwaitingEncryptionAsync();
     Task RemoveAttachmentAsync(Attachment attachment);
 }
 

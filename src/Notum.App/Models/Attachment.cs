@@ -8,6 +8,8 @@ public class Attachment
     public string StoredPath { get; set; } = string.Empty;
     public long FileSizeBytes { get; set; }
     public DateTime CreatedAt { get; set; }
+    /// <summary>Diskteki dosya notun parolasıyla şifreli; <see cref="FileSizeBytes"/> yine asıl boyuttur.</summary>
+    public bool IsEncrypted { get; set; }
 
     public string FormattedSize => FileSizeBytes switch
     {

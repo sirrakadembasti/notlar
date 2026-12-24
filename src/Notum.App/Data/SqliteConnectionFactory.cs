@@ -11,6 +11,9 @@ public class SqliteConnectionFactory
     public string AttachmentsRoot { get; }
     public string ConnectionString { get; }
 
+    /// <summary>Ek dosyalarını değiştiren işler ile yedek alma aynı anda çalışmasın diye.</summary>
+    public SemaphoreSlim AttachmentGate { get; } = new(1, 1);
+
     public SqliteConnectionFactory(string? databasePath = null)
     {
         var baseDir = Path.Combine(

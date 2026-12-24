@@ -28,8 +28,8 @@ public interface INoteRepository
     Task MoveToNotebookAsync(long noteId, long? notebookId);
     Task BulkMoveToNotebookAsync(IReadOnlyList<long> noteIds, long? notebookId);
     Task<Note> DuplicateAsync(long noteId);
-    Task LockNoteAsync(long id, string encryptedPayload, string salt, string hash, string? lockHint = null);
-    Task UnlockNotePersistentlyAsync(long id, string plaintext);
+    Task LockNoteAsync(long id, string encryptedPayload, string salt, string hash, string? lockHint = null, IReadOnlyList<AttachmentFileChange>? attachments = null);
+    Task UnlockNotePersistentlyAsync(long id, string plaintext, IReadOnlyList<AttachmentFileChange>? attachments = null);
     Task<Note?> UpdateLockedContentAsync(long id, string title, string encryptedPayload, string salt, string hash, long? notebookId);
     Task TogglePinAsync(long id);
     Task ToggleFavoriteAsync(long id);
@@ -100,7 +100,7 @@ public interface IAttachmentRepository
 {
     Task<List<Attachment>> GetByNoteIdAsync(long noteId);
     Task<List<Attachment>> GetAllForExportAsync();
-    Task<Attachment> AddAsync(long noteId, string fileName, string storedPath, long fileSizeBytes, bool enforceLimit = false);
+    Task<Attachment> AddAsync(long noteId, string fileName, string storedPath, long fileSizeBytes, bool enforceLimit = false, bool isEncrypted = false);
     Task DeleteAsync(long id);
 }
 

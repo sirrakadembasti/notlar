@@ -1271,6 +1271,20 @@ public partial class MainViewModel : ObservableObject, IDisposable
         ThemeService.ApplyTheme(next);
     }
 
+    internal const string AttachmentReminderKey = "UnprotectedAttachmentReminderShown";
+
+    /// <summary>1.7.0'dan önce kilitlenen notların ekleri ancak parola girilince şifrelenebilir; bunu bir kez söyler.</summary>
+    public async Task RemindUnprotectedAttachmentsOnceAsync()
+    {
+        if (await _settingsRepo.GetAsync(AttachmentReminderKey) == "true") return;
+        int count = await _attachmentService.CountNotesAwaitingEncryptionAsync();
+        await _settingsRepo.SetAsync(AttachmentReminderKey, "true");
+        if (count == 0) return;
+        ShowWarningMessage?.Invoke(
+            $"Notum artık kilitli notların eklerini de şifreliyor.\n\nDaha önce kilitlediğiniz {count} notun ekleri henüz şifresiz. " +
+            "Bu notların her birini parolasıyla bir kez açın; ekleri o anda şifrelenir. Hangileri olduğunu kilit ekranındaki yazıdan görebilirsiniz.");
+    }
+
     public async Task OnClosingAsync()
     {
         await _autoSaveService.FlushAsync();
