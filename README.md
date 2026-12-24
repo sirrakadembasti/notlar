@@ -80,7 +80,7 @@ Sınırlar yalnızca yeni eklemeleri engeller; var olan veya yedekten geri yükl
 ## Güncelleme ve Yayımlama
 
 - **Kullanıcı için:** Ayarlar > **Hakkında** sekmesi yeni sürümü denetler; **Güncelle** düğmesi veritabanını yedekler (`notum.pre-update-*.db`, son 2 kopya), kurulum dosyasını indirir, SHA-256 kodunu GitHub'ın bildirdiğiyle karşılaştırır ve kurar. Notum'un internete çıktığı tek yer budur; yalnızca sürüm bilgisi okunur. Güvenlik yazılımı engellerse indirme sayfası kullanılır.
-- **Yeni sürüm yayımlamak için:** `kurulum\surum-degistir.ps1 1.7.0` çalıştırılır, yenilikler `SURUMLER.md` dosyasına yazılır ve commit push edilir. Ardından etiket gönderilir: `git tag v1.6.0`, `git push origin v1.6.0`. GitHub Actions (`release.yml`) testleri çalıştırır, kurulum dosyasını üretir ve [Releases](https://github.com/sirrakadembasti/notlar/releases) sayfasında yayımlar. Etiket uygulama sürümüyle aynı değilse yayın durur.
+- **Yeni sürüm yayımlamak için:** `kurulum\surum-degistir.ps1 1.7.0` çalıştırılır, yenilikler `SURUMLER.md` dosyasına yazılır ve commit push edilir. Ardından etiket gönderilir: `git tag v1.7.0`, `git push origin v1.7.0`. GitHub Actions (`release.yml`) testleri çalıştırır, kurulum dosyasını üretir ve [Releases](https://github.com/sirrakadembasti/notlar/releases) sayfasında yayımlar. Etiket uygulama sürümüyle aynı değilse yayın durur.
 
 ## Lisans
 
