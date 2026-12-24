@@ -50,10 +50,12 @@ dotnet test
 ## Sürüm ve Kurulum Dosyası
 
 - **Sürüm** yalnızca `Directory.Build.props` içinde yazılır; `Notum.exe`, Ayarlar penceresinin başlığı ve kurulum dosyası oradan okur. Yenilikler `SURUMLER.md` dosyasındadır.
-- **Yeni sürüm numarası:** `powershell -ExecutionPolicy Bypass -File kurulum\surum-degistir.ps1 1.3.0` (numara şimdikinden büyük olmalı)
+- **Yeni sürüm numarası:** `powershell -ExecutionPolicy Bypass -File kurulum\surum-degistir.ps1 1.4.0` (numara şimdikinden büyük olmalı)
 - **Kurulum dosyası:** `powershell -ExecutionPolicy Bypass -File kurulum\kurulum-olustur.ps1` → `dagitim\Notum-Kurulum-<sürüm>.exe` (.NET 9 SDK ve Inno Setup 6 gerekir).
-- Kurulum yönetici izni istemez ve .NET'i içinde taşır. Yeni sürüm eskisinin üzerine kurulur; kaldırınca notlar silinmez. Yeni kurulum boş başlar; örnek veri içermez.
-- **Windows ile başlatma:** Kurulumda işaretli gelir, sonradan **Ayarlar > Genel & Editör**'den değiştirilir. Kullanıcının Başlangıç klasörüne kısayol konur, olmazsa kullanıcının `Run` kaydı denenir; ikisi de yönetici izni istemez. Kurumun güvenlik yazılımı ikisini de engellerse **Başlangıca ekle** düğmesi kısayolu panoya kopyalayıp Başlangıç klasörünü açar; kullanıcı Ctrl+V ile yapıştırır (kurulumda ve Ayarlar'da). Kalıcı çözüm için bilgi işlem birimi Notum'u güvenilir uygulama olarak tanımlamalıdır.
+- **Kurulum türü:** Başta seçilir. **Standart kurulum** `C:\Program Files\Notum` klasörüne, bilgisayardaki herkes için kurulur ve yönetici izni ister. **Yalnızca benim için** `%LocalAppData%\Programs\Notum` klasörüne kurulur ve izin istemez (kurum bilgisayarları, kısıtlı hesaplar). Notlar iki türde de kullanıcının kendi `%LocalAppData%\Notum` klasöründedir. Güncellerken aynı türü seçin. Kullanıcı klasöründe kuruluyken standart kurulum seçilirse kurulum eski kopyayı kaldırmayı önerir.
+- **Sessiz kurulum:** `/VERYSILENT` ile birlikte `/ALLUSERS` (standart) ya da `/CURRENTUSER` (yalnızca kullanıcı) verin.
+- Kurulum .NET'i içinde taşır. Yeni sürüm eskisinin üzerine kurulur; kaldırınca notlar silinmez. Yeni kurulum boş başlar; örnek veri içermez.
+- **Windows ile başlatma:** Kurulumda işaretli gelir, sonradan **Ayarlar > Genel & Editör**'den değiştirilir. Başlangıç klasörüne kısayol konur, olmazsa `Run` kaydı denenir; standart kurulumda ikisi de tüm kullanıcılar içindir ve her kullanıcı Ayarlar'dan yalnızca kendisi için kapatabilir. Kurumun güvenlik yazılımı ikisini de engellerse kurulum bunu bildirir; **Başlangıca ekle** düğmesi bir kez daha dener, olmazsa kısayolu panoya kopyalayıp Başlangıç klasörünü açar; kullanıcı Ctrl+V ile yapıştırır (kurulumda ve Ayarlar'da). Kalıcı çözüm için bilgi işlem birimi Notum'u güvenilir uygulama olarak tanımlamalıdır.
 
 ## Sınırlar
 
@@ -75,7 +77,7 @@ Sınırlar yalnızca yeni eklemeleri engeller; var olan veya yedekten geri yükl
 - `Directory.Packages.props` & `.github/workflows/ci.yml` — Merkezi NuGet paket sürüm yönetimi (CPM) ve Windows runner'lı GitHub Actions CI (`Release -warnaserror` derleme + test) hattı.
 - `Notum.csproj` — Ana dizinden `dotnet build`, `dotnet run` ve `dotnet test` komutlarını yönlendiren kök proje dosyası.
 - `src/Notum.App/` — .NET 9 WPF masaüstü uygulaması (ViewModel, View, `ThemeService`, SQLite veri katmanı, senkronizasyon hazırlık modülleri ve servisler).
-- `tests/Notum.Tests/` — 208 adet xUnit birim, güvenlik, kriptografi/kararlılık, şifreli yedek zarfı, oturum/boşta kilit, WikiLink otomatik tamamlama, şema geçişi yedeği & `quick_check`, Türkçe arama, mimari/performans, senkronizasyon/DPAPI/Circuit Breaker, 5.000 not stres/eşzamanlılık, erişilebilirlik, UX/regresyon, yedek bütünlüğü, kilitli not düz metin kalıntısı, büyük yedek geri yükleme, WCAG AA kontrast ve STA WPF arayüz doğrulama testi.
+- `tests/Notum.Tests/` — 211 adet xUnit birim, güvenlik, kriptografi/kararlılık, şifreli yedek zarfı, oturum/boşta kilit, WikiLink otomatik tamamlama, şema geçişi yedeği & `quick_check`, Türkçe arama, mimari/performans, senkronizasyon/DPAPI/Circuit Breaker, 5.000 not stres/eşzamanlılık, erişilebilirlik, UX/regresyon, yedek bütünlüğü, kilitli not düz metin kalıntısı, büyük yedek geri yükleme, WCAG AA kontrast ve STA WPF arayüz doğrulama testi.
 
 ## Veri Saklama
 

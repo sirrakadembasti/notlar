@@ -52,6 +52,12 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         bool startedAtSignIn = e.Args.Contains(AutoStartService.StartupArgument);
+        if (startedAtSignIn && new AutoStartService().ShouldStayClosedAtSignIn())
+        {
+            Shutdown();
+            return;
+        }
+
         _instanceMutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out bool createdNew);
         if (!createdNew)
         {

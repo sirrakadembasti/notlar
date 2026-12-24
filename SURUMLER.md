@@ -6,6 +6,13 @@ Sürüm numarası üç bölümdür: **büyük.küçük.düzeltme**.
 - **Küçük** (1.1.0): yeni özellikler
 - **Düzeltme** (1.0.1): yalnızca hata düzeltmeleri
 
+## 1.3.0 - 24.12.2026
+
+- Kurulumun başında tür seçilir: **Standart kurulum** (Program Files, tüm kullanıcılar, yönetici izni ister) ya da **Yalnızca benim için** (kullanıcı klasörü, izin istemez).
+- Kullanıcı klasöründe kuruluyken standart kurulum seçilirse kurulum eski kopyayı kaldırmayı önerir; notlar korunur.
+- Standart kurulumda Notum tüm kullanıcılarda Windows ile açılır; her kullanıcı Ayarlar'dan yalnızca kendisi için kapatabilir.
+- Windows ile başlatma kısayolu oluşturulamazsa kurulum bunu açıkça söyler ve adımları gösterir. "Başlangıca ekle" düğmesi önce kendisi bir kez daha dener.
+
 ## 1.2.0 - 23.12.2026
 
 - Güvenlik yazılımı Windows ile başlatmayı engellerse kurulumda tek düğme yeter: "Başlangıca ekle" kısayolu panoya kopyalar ve Başlangıç klasörünü açar, siz Ctrl+V'ye basarsınız. Sonuç kendiliğinden görünür.

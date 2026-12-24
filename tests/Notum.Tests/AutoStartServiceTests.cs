@@ -108,6 +108,58 @@ public sealed class AutoStartServiceTests : IDisposable
         Assert.Equal("prepared", File.ReadAllText(Shortcut));
     }
 
+    private AutoStartService CreateShared(RegistryKey machine) => new(
+        Exe, Path.Combine(_dir, "Startup"), _registryRoot, sharedStartupFolder: Path.Combine(_dir, "Shared"), machine: machine);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnEntryForAllUsers_IsTurnedOffForThisUserOnly(bool shortcut)
+    {
+        using var machine = Registry.CurrentUser.CreateSubKey(_registryRoot + @"\Machine");
+        var shared = Path.Combine(_dir, "Shared", "Notum.lnk");
+        Directory.CreateDirectory(Path.GetDirectoryName(shared)!);
+        if (shortcut) File.WriteAllText(shared, "shared");
+        else using (var run = machine.CreateSubKey(_registryRoot + @"\Run")) run.SetValue("Notum", "shared");
+        var service = CreateShared(machine);
+        Assert.True(service.IsEnabled());
+        Assert.False(service.ShouldStayClosedAtSignIn());
+
+        Assert.True(service.SetEnabled(false));
+        Assert.False(service.IsEnabled());
+        Assert.True(service.ShouldStayClosedAtSignIn());
+        if (shortcut) Assert.True(File.Exists(shared));
+
+        Assert.True(service.SetEnabled(true));
+        Assert.False(service.ShouldStayClosedAtSignIn());
+        Assert.False(File.Exists(Shortcut)); // The shared entry is enough; a second one is not added.
+        Assert.Null(RunValue());
+
+        // A shortcut the user pasted by hand counts even after an earlier "off".
+        service.SetEnabled(false);
+        Directory.CreateDirectory(Path.GetDirectoryName(Shortcut)!);
+        File.WriteAllText(Shortcut, "pasted");
+        Assert.True(service.IsEnabled());
+        Assert.False(service.ShouldStayClosedAtSignIn());
+    }
+
+    [Fact]
+    public void Enable_AddsAnOwnEntry_WhenWindowsTurnedTheSharedOneOff()
+    {
+        using var machine = Registry.CurrentUser.CreateSubKey(_registryRoot + @"\Machine");
+        Directory.CreateDirectory(Path.Combine(_dir, "Shared"));
+        File.WriteAllText(Path.Combine(_dir, "Shared", "Notum.lnk"), "shared");
+        using (var key = machine.CreateSubKey(_registryRoot + @"\Explorer\StartupApproved\StartupFolder"))
+        {
+            key.SetValue("Notum.lnk", new byte[] { 3, 0, 0, 0 });
+        }
+
+        var service = CreateShared(machine);
+        Assert.False(service.IsEnabled());
+        Assert.True(service.SetEnabled(true));
+        Assert.True(File.Exists(Shortcut));
+    }
+
     [Fact]
     public async Task Settings_ShowAndSaveTheStartupChoice_AndReportARefusal()
     {

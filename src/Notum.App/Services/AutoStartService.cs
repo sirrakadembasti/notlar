@@ -26,38 +26,51 @@ public interface IAutoStartService
 
 /// <summary>
 /// Starts Notum when the user signs in. Neither way needs administrator rights: a shortcut in the user's own Startup folder,
-/// and the user's Run registry key only where that folder cannot be written. The installer (kurulum/Notum.iss) uses the same names.
+/// and the user's Run registry key only where that folder cannot be written. An installation in Program Files adds the same entry
+/// for all users; a user cannot remove that one, so turning it off is remembered for that user and Notum closes itself at sign-in.
+/// The installer (kurulum/Notum.iss) uses the same names.
 /// </summary>
 public sealed class AutoStartService : IAutoStartService
 {
     public const string StartupArgument = "--baslangic";
     private const string ValueName = "Notum";
     private const string ShortcutName = "Notum.lnk";
+    private const string OwnKey = @"Software\Notum";
+    private const string OptOutName = "BaslangictaAcma";
     private const string WindowsKey = @"Software\Microsoft\Windows\CurrentVersion";
 
     private readonly string _exePath;
     private readonly string _shortcutPath;
     private readonly string _runKey;
     private readonly string _approvedKey;
+    private readonly string _ownKey;
+    private readonly string? _sharedShortcutPath;
+    private readonly RegistryKey? _machine;
     private readonly Action<string> _openFolder;
 
     public AutoStartService()
-        : this(Environment.ProcessPath ?? string.Empty, Environment.GetFolderPath(Environment.SpecialFolder.Startup), WindowsKey)
+        : this(Environment.ProcessPath ?? string.Empty, Environment.GetFolderPath(Environment.SpecialFolder.Startup), WindowsKey,
+            sharedStartupFolder: Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), machine: Registry.LocalMachine, ownKey: OwnKey)
     {
     }
 
-    internal AutoStartService(string exePath, string startupFolder, string registryRoot, Action<string>? openFolder = null)
+    internal AutoStartService(string exePath, string startupFolder, string registryRoot, Action<string>? openFolder = null,
+        string? sharedStartupFolder = null, RegistryKey? machine = null, string? ownKey = null)
     {
         _exePath = exePath;
         _shortcutPath = Path.Combine(startupFolder, ShortcutName);
         _runKey = registryRoot + @"\Run";
+        _ownKey = ownKey ?? registryRoot + @"\Notum";
+        _sharedShortcutPath = string.IsNullOrEmpty(sharedStartupFolder) ? null : Path.Combine(sharedStartupFolder, ShortcutName);
+        _machine = machine;
         _openFolder = openFolder ?? (folder => Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true })?.Dispose());
         _approvedKey = registryRoot + @"\Explorer\StartupApproved";
     }
 
-    public bool IsEnabled() =>
-        (File.Exists(_shortcutPath) && !IsTurnedOffInWindows("StartupFolder", ShortcutName))
-        || (HasRunValue() && !IsTurnedOffInWindows("Run", ValueName));
+    public bool IsEnabled() => IsOwnEntryOn() || (IsSharedEntryOn() && !HasOptedOut());
+
+    /// <summary>The entry for all users started Notum, but this user turned it off.</summary>
+    public bool ShouldStayClosedAtSignIn() => HasOptedOut() && !IsOwnEntryOn();
 
     public bool SetEnabled(bool enabled)
     {
@@ -65,14 +78,16 @@ public sealed class AutoStartService : IAutoStartService
         {
             TryDo(() => { if (File.Exists(_shortcutPath)) File.Delete(_shortcutPath); });
             TryDo(() => DeleteValue(_runKey, ValueName));
+            if (IsSharedEntryOn()) TryDo(WriteOptOut);
             return !IsEnabled();
         }
 
         // The user asks for it here, so an earlier "off" in Task Manager no longer applies.
         TryDo(() => DeleteValue(_approvedKey + @"\StartupFolder", ShortcutName));
         TryDo(() => DeleteValue(_approvedKey + @"\Run", ValueName));
+        TryDo(() => DeleteValue(_ownKey, OptOutName));
         // An existing entry stays: security software may refuse to let the application add it again.
-        if (!File.Exists(_shortcutPath) && !HasRunValue())
+        if (!IsEnabled())
         {
             TryDo(AddShortcut);
             if (!File.Exists(_shortcutPath)) TryDo(WriteRunValue);
@@ -129,16 +144,36 @@ public sealed class AutoStartService : IAutoStartService
         key.SetValue(ValueName, $"\"{_exePath}\" {StartupArgument}");
     }
 
-    private bool HasRunValue()
+    private bool IsOwnEntryOn() => IsEntryOn(Registry.CurrentUser, _shortcutPath);
+
+    private bool IsSharedEntryOn() => _machine is not null && IsEntryOn(_machine, _sharedShortcutPath);
+
+    private bool IsEntryOn(RegistryKey hive, string? shortcut) =>
+        (File.Exists(shortcut) && !IsTurnedOffInWindows(hive, "StartupFolder", ShortcutName))
+        || (HasRunValue(hive) && !IsTurnedOffInWindows(hive, "Run", ValueName));
+
+    private bool HasRunValue(RegistryKey hive)
     {
-        using var key = Registry.CurrentUser.OpenSubKey(_runKey);
+        using var key = hive.OpenSubKey(_runKey);
         return key?.GetValue(ValueName) is string;
     }
 
-    /// <summary>Task Manager and Windows Settings keep the entry and mark it as off with an odd first byte.</summary>
-    private bool IsTurnedOffInWindows(string kind, string name)
+    private bool HasOptedOut()
     {
-        using var key = Registry.CurrentUser.OpenSubKey($@"{_approvedKey}\{kind}");
+        using var key = Registry.CurrentUser.OpenSubKey(_ownKey);
+        return key?.GetValue(OptOutName) is 1;
+    }
+
+    private void WriteOptOut()
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(_ownKey);
+        key.SetValue(OptOutName, 1);
+    }
+
+    /// <summary>Task Manager and Windows Settings keep the entry and mark it as off with an odd first byte.</summary>
+    private bool IsTurnedOffInWindows(RegistryKey hive, string kind, string name)
+    {
+        using var key = hive.OpenSubKey($@"{_approvedKey}\{kind}");
         return key?.GetValue(name) is byte[] { Length: > 0 } state && (state[0] & 1) == 1;
     }
 
