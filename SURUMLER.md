@@ -6,6 +6,10 @@ Sürüm numarası üç bölümdür: **büyük.küçük.düzeltme**.
 - **Küçük** (1.1.0): yeni özellikler
 - **Düzeltme** (1.0.1): yalnızca hata düzeltmeleri
 
+## 1.4.1 - 24.12.2026
+
+- Kurulum türü yalnızca ilk kurulumda sorulur; güncellemeler sormadan önceki türle devam eder. Türü değiştirmek için Notum kaldırılıp yeniden kurulur, notlar silinmez.
+
 ## 1.4.0 - 24.12.2026
 
 - Not editörü artık gerçek bir metin editörü: yazdığınız kalın, renkli veya başlıklı görünür, işaret (`**`, `#`) görünmez. Geri al/yinele, altı ve üstü çizili, yazı boyutu, yazı ve vurgu rengi, madde/numara/görev listesi, girinti, hizalama, alıntı, kod, bağlantı ve biçimi temizle eklendi.

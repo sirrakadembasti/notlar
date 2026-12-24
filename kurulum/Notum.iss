@@ -11,11 +11,12 @@ AppVersion={#Surum}
 AppVerName=Notum {#Surum}
 AppPublisher=Notum
 VersionInfoVersion={#Surum}
-; Kurulum türünü kullanıcı seçer: Program Files (yönetici izni ister) ya da kendi klasörü (istemez). Önceki tür kendiliğinden
-; kullanılmaz: kullanılsaydı seçim güncellemede hiç sorulmaz, kullanıcı klasöründen Program Files'a geçilemezdi.
+; Kurulum türünü kullanıcı seçer: Program Files (yönetici izni ister) ya da kendi klasörü (istemez). Seçim sihirbazdan önce sorulur,
+; çünkü Windows yönetici iznini yalnızca program başlarken verir. Güncellemede sorulmaz, önceki tür kullanılır; türü değiştirmek
+; için Notum kaldırılıp yeniden kurulur (ya da kurulum /ALLUSERS veya /CURRENTUSER ile açılır).
 PrivilegesRequired=admin
 PrivilegesRequiredOverridesAllowed=dialog
-UsePreviousPrivileges=no
+UsePreviousPrivileges=yes
 DefaultDirName={autopf}\Notum
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
@@ -38,7 +39,7 @@ Name: "tr"; MessagesFile: "compiler:Languages\Turkish.isl"
 [Messages]
 PrivilegesRequiredOverrideTitle=Notum - Kurulum türü
 PrivilegesRequiredOverrideInstruction=Notum nasıl kurulsun?
-PrivilegesRequiredOverrideText1=Notlarınız iki seçenekte de yalnızca sizin hesabınızda saklanır. Notum zaten kuruluysa aynı türü seçtiğinizde güncellenir.
+PrivilegesRequiredOverrideText1=Notlarınız iki seçenekte de yalnızca sizin hesabınızda saklanır. Seçiminiz sonraki güncellemelerde de kullanılır.
 PrivilegesRequiredOverrideAllUsersRecommended=&Standart kurulum (önerilir)%nProgram Files klasörüne kurulur, bu bilgisayardaki herkes kullanabilir. Yönetici izni gerekir.
 PrivilegesRequiredOverrideCurrentUser=&Yalnızca benim için%nKullanıcı klasörünüze kurulur. Yönetici izni gerekmez; kurum bilgisayarları ve kısıtlı hesaplar için uygundur.
 SetupAppRunningError=Notum şu anda çalışıyor.%n%nPencereyi kapatmak yetmeyebilir: görev çubuğunun sağındaki Notum simgesine sağ tıklayıp Çıkış'ı seçin. Sonra devam etmek için Tamam'ı seçin.
@@ -256,7 +257,7 @@ begin
     if RegKeyExists(HKLM64, KaldirmaAnahtari) then
     begin
       SuppressibleMsgBox('Notum bu bilgisayarda standart kurulumla zaten kurulu; Başlat menüsünden açabilirsiniz.' + #13#10#13#10
-        + 'Güncellemek için kurulumu yeniden açıp "Standart kurulum" seçeneğini seçin.', mbInformation, MB_OK, IDOK);
+        + 'Güncellemek için kurulumu yeniden açın; tür sorulursa "Standart kurulum" seçeneğini seçin.', mbInformation, MB_OK, IDOK);
       Result := False;
     end;
     Exit;
