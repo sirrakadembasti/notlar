@@ -189,7 +189,7 @@ public class NoteRepository : INoteRepository
                                 INNER JOIN Tags t ON t.Id = nt.TagId
                                 WHERE nt.NoteId = n.Id AND TR_CONTAINS(t.Name, $rawQuery) = 1
                             )
-                            OR (n.IsLocked = 0 AND (fh.NoteId IS NOT NULL OR TR_CONTAINS(n.Content, $rawQuery) = 1))
+                            OR (n.IsLocked = 0 AND ((fh.NoteId IS NOT NULL AND (INSTR(n.Content, '<') = 0 OR TR_HAS_WORDS(n.Title || ' ' || NOTE_TEXT(n.Content), $rawQuery) = 1)) OR TR_CONTAINS(NOTE_TEXT(n.Content), $rawQuery) = 1))
                           )
                     ORDER BY CASE WHEN TR_CONTAINS(n.Title, $rawQuery) = 1 THEN 0 ELSE 1 END,
                              COALESCE(fh.RankScore, 1000000.0) ASC,
@@ -225,7 +225,7 @@ public class NoteRepository : INoteRepository
                         INNER JOIN Tags t ON t.Id = nt.TagId
                         WHERE nt.NoteId = n.Id AND TR_CONTAINS(t.Name, $rawQuery) = 1
                     )
-                    OR (n.IsLocked = 0 AND TR_CONTAINS(n.Content, $rawQuery) = 1)
+                    OR (n.IsLocked = 0 AND TR_CONTAINS(NOTE_TEXT(n.Content), $rawQuery) = 1)
                   )
             ORDER BY CASE WHEN TR_CONTAINS(n.Title, $rawQuery) = 1 THEN 0 ELSE 1 END, n.IsPinned DESC, n.UpdatedAt DESC
             LIMIT $limit;
@@ -329,7 +329,7 @@ public class NoteRepository : INoteRepository
                         (
                             TR_CONTAINS(n.Title, $rawQuery) = 1
                             OR TR_CONTAINS(COALESCE(nb.Name, ''), $rawQuery) = 1
-                            OR (n.IsLocked = 0 AND (fh.NoteId IS NOT NULL OR TR_CONTAINS(n.Content, $rawQuery) = 1))
+                            OR (n.IsLocked = 0 AND ((fh.NoteId IS NOT NULL AND (INSTR(n.Content, '<') = 0 OR TR_HAS_WORDS(n.Title || ' ' || NOTE_TEXT(n.Content), $rawQuery) = 1)) OR TR_CONTAINS(NOTE_TEXT(n.Content), $rawQuery) = 1))
                         )
                         """
                     };
@@ -368,7 +368,7 @@ public class NoteRepository : INoteRepository
                 (
                     TR_CONTAINS(n.Title, $rawQuery) = 1
                     OR TR_CONTAINS(COALESCE(nb.Name, ''), $rawQuery) = 1
-                    OR (n.IsLocked = 0 AND TR_CONTAINS(n.Content, $rawQuery) = 1)
+                    OR (n.IsLocked = 0 AND TR_CONTAINS(NOTE_TEXT(n.Content), $rawQuery) = 1)
                 )
                 """);
             cmd.Parameters.AddWithValue("$rawQuery", trimmed);

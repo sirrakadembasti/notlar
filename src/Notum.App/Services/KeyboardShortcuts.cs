@@ -143,16 +143,23 @@ public sealed class ShortcutMap
         new("note-archive", "Açık Not", "Arşivle / Arşivden Çıkar"),
         new("note-duplicate", "Açık Not", "Notu Çoğalt"),
         new("note-lock", "Açık Not", "Notu Kilitle / Kilidi Kaldır"),
+        new("note-print", "Açık Not", "Yazdır", "Ctrl+P"),
 
         new("find", "Editör", "Not İçi Bul", "Ctrl+F", ShortcutScope.Editor),
         new("replace", "Editör", "Bul ve Değiştir", "Ctrl+H", ShortcutScope.Editor),
         new("bold", "Editör", "Kalın", "Ctrl+B", ShortcutScope.Editor),
         new("italic", "Editör", "İtalik", "Ctrl+I", ShortcutScope.Editor),
+        new("underline", "Editör", "Altı Çizili", "Ctrl+U", ShortcutScope.Editor),
+        new("strike", "Editör", "Üstü Çizili", "Ctrl+Shift+X", ShortcutScope.Editor),
+        new("clear-format", "Editör", "Biçimi Temizle", Scope: ShortcutScope.Editor),
+        new("paste-plain", "Editör", "Düz Metin Olarak Yapıştır", "Ctrl+Shift+V", ShortcutScope.Editor),
+        new("insert-link", "Editör", "Bağlantı Ekle", Scope: ShortcutScope.Editor),
         new("heading-1", "Editör", "Başlık 1", Scope: ShortcutScope.Editor),
         new("heading-2", "Editör", "Başlık 2", Scope: ShortcutScope.Editor),
         new("list", "Editör", "Madde Listesi", Scope: ShortcutScope.Editor),
+        new("numbered-list", "Editör", "Numaralı Liste", Scope: ShortcutScope.Editor),
         new("checklist", "Editör", "Kontrol Listesi", "Ctrl+Shift+L", ShortcutScope.Editor),
-        new("code", "Editör", "Kod Bloğu", "Ctrl+Shift+K", ShortcutScope.Editor),
+        new("code", "Editör", "Kod", "Ctrl+Shift+K", ShortcutScope.Editor),
         new("quote", "Editör", "Alıntı", Scope: ShortcutScope.Editor)
     ];
 

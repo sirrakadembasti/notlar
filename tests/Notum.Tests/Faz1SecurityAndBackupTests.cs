@@ -439,7 +439,8 @@ public class Faz1WpfUiTests : IDisposable
             Assert.True(vm.Workspace.Editor.IsTitleReadOnly);
             Assert.False(vm.Workspace.Editor.ShowNoteAttachments);
             Assert.False(vm.Workspace.Editor.ShowNoteReminders);
-            Assert.False(vm.Workspace.Editor.ShowChecklist);
+            Assert.False(vm.Workspace.Editor.CanPrint);
+            Assert.Null(vm.Workspace.Editor.CreatePrintableNote());
             Assert.Empty(bindingGate.Errors);
         }
         finally

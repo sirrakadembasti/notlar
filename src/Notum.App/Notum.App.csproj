@@ -27,9 +27,7 @@
 
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" />
-    <PackageReference Include="Markdig" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
-    <PackageReference Include="QuestPDF" />
   </ItemGroup>
 
 </Project>

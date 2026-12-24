@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using Microsoft.Data.Sqlite;
 using Notum.App;
+using Notum.App.Controls;
 using Notum.App.Data;
 using Notum.App.Models;
 using Notum.App.Services;
@@ -232,24 +233,24 @@ public sealed class ContentLimitAndRetentionTests : IDisposable
             await vm.OpenNoteByIdAsync(note.Id);
             window.UpdateLayout();
             var editor = Descendants<NoteEditorView>(window).Single();
-            var box = (TextBox)editor.FindName("EditorTextBox");
+            var box = (NoteTextEditor)editor.FindName("EditorTextBox");
             Assert.Equal(20_000, box.MaxLength);
             Assert.Equal(200, ((TextBox)editor.FindName("TitleTextBox")).MaxLength);
             Assert.Equal(32, ((TextBox)editor.FindName("NewTagTextBox")).MaxLength);
             Assert.Contains("19998 / 20000", vm.Workspace.Editor.LiveStatsText);
 
-            box.CaretIndex = box.Text.Length;
-            var paste = new DataObjectPastingEventArgs(new DataObject(DataFormats.UnicodeText, "üç!"), false, DataFormats.UnicodeText);
-            box.RaiseEvent(paste);
-            Assert.True(paste.CommandCancelled);
+            box.CaretPosition = box.Document.ContentEnd;
+            box.RaiseEvent(new DataObjectPastingEventArgs(new DataObject(DataFormats.UnicodeText, "üç!"), false, DataFormats.UnicodeText));
+            box.SelectAll();
             vm.Workspace.Editor.InsertSnippetCommand.Execute("Bold");
-            Assert.Equal(19_998, box.Text.Length);
+            Assert.Equal(new string('a', 19_998), vm.Workspace.Editor.Content);
             Assert.Equal(2, warnings.Count);
             Assert.All(warnings, w => Assert.Contains("20000 karakter", w));
 
-            var fitting = new DataObjectPastingEventArgs(new DataObject(DataFormats.UnicodeText, "ok"), false, DataFormats.UnicodeText);
-            box.RaiseEvent(fitting);
-            Assert.False(fitting.CommandCancelled);
+            box.CaretPosition = box.Document.ContentEnd;
+            box.RaiseEvent(new DataObjectPastingEventArgs(new DataObject(DataFormats.UnicodeText, "ok"), false, DataFormats.UnicodeText));
+            Assert.EndsWith("aok", vm.Workspace.Editor.Content);
+            Assert.Equal(2, warnings.Count);
             Assert.Empty(errors.Errors);
         }
         finally

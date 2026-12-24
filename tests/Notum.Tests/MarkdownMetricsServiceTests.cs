@@ -71,15 +71,9 @@ public class MarkdownMetricsServiceTests
     }
 
     [Fact]
-    public void ToggleChecklistLine_FlipsCheckboxAndPreservesContent()
+    public void Excerpt_ShowsLinkText_ButNoAddressesOrPictures()
     {
-        var md = "# Liste\n- [ ] İlk görev\n- [x] İkinci görev";
-
-        var checkedFirst = MarkdownMetricsService.ToggleChecklistLine(md, 1, true);
-        Assert.Contains("- [x] İlk görev", checkedFirst);
-        Assert.Contains("- [x] İkinci görev", checkedFirst);
-
-        var uncheckedSecond = MarkdownMetricsService.ToggleChecklistLine(checkedFirst, 2, false);
-        Assert.Contains("- [ ] İkinci görev", uncheckedSecond);
+        var result = MarkdownMetricsService.Analyze("![ekran.png](attachment:ekran.png)\nBkz. [rapor](https://example.com/a) sayfası");
+        Assert.Equal("Bkz. rapor sayfası", result.Excerpt);
     }
 }

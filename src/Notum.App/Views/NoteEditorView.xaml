@@ -4,17 +4,70 @@
              xmlns:data="clr-namespace:Notum.App.Data"
              xmlns:views="clr-namespace:Notum.App.Views"
              xmlns:services="clr-namespace:Notum.App.Services"
-             xmlns:sys="clr-namespace:System;assembly=mscorlib"
+             xmlns:controls="clr-namespace:Notum.App.Controls"
              x:Name="Root">
     <UserControl.Resources>
-        <Style x:Key="ToolbarLabelStyle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="11.5"/>
-            <Setter Property="Margin" Value="4,0,0,0"/>
+        <!-- Buttons must not take the focus: the selection they act on would lose its highlight. -->
+        <Style x:Key="ToolButtonStyle" TargetType="Button" BasedOn="{StaticResource GlassIconButtonStyle}">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Width" Value="26"/>
+            <Setter Property="Height" Value="25"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+            <Style.Triggers>
+                <Trigger Property="Tag" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource AccentBlueBgBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBlueBorderBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource AccentBlueLightBrush}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="ToolGlyphStyle" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
+        <Style x:Key="ToolSeparatorStyle" TargetType="Border">
+            <Setter Property="Width" Value="1"/>
+            <Setter Property="Height" Value="15"/>
+            <Setter Property="Margin" Value="3,0"/>
+            <Setter Property="Background" Value="{DynamicResource DividerBrush}"/>
+        </Style>
+        <!-- Hidden in a narrow editor; the same actions are in the ⋯ menu. -->
+        <Style x:Key="RoomyToolButtonStyle" TargetType="Button" BasedOn="{StaticResource ToolButtonStyle}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsCompactToolbar, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}" Value="True">
                     <Setter Property="Visibility" Value="Collapsed"/>
                 </DataTrigger>
             </Style.Triggers>
+        </Style>
+        <Style x:Key="WideToolButtonStyle" TargetType="Button" BasedOn="{StaticResource ToolButtonStyle}">
+            <Setter Property="Visibility" Value="Collapsed"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsWideToolbar, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}" Value="True">
+                    <Setter Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="NoteTextEditorStyle" TargetType="controls:NoteTextEditor">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource AccentBlueLightBrush}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="controls:NoteTextEditor">
+                        <Grid Background="{TemplateBinding Background}" ClipToBounds="True">
+                            <ScrollViewer x:Name="PART_ContentHost" Focusable="False" Padding="{TemplateBinding Padding}"
+                                          HorizontalScrollBarVisibility="{TemplateBinding HorizontalScrollBarVisibility}"
+                                          VerticalScrollBarVisibility="{TemplateBinding VerticalScrollBarVisibility}"/>
+                            <controls:NoteMarkerLayer x:Name="PART_Markers" IsHitTestVisible="False"
+                                                      MarkerBrush="{DynamicResource TextSecondaryBrush}"
+                                                      AccentBrush="{DynamicResource AccentBlueBrush}"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </UserControl.Resources>
     <Border x:Name="EditorRootBorder"
@@ -22,7 +75,7 @@
             BorderBrush="{DynamicResource BorderCardBrush}"
             BorderThickness="1"
             CornerRadius="14"
-            Padding="16,12">
+            Padding="12,9">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
@@ -49,7 +102,7 @@
             </StackPanel>
 
             <!-- Row 0: Single-Row Top Action & Navigation Bar (Never wraps icons to a 2nd row) -->
-            <Grid x:Name="EditorHeaderGrid" Grid.Row="0" Margin="0,0,0,10"
+            <Grid x:Name="EditorHeaderGrid" Grid.Row="0" Margin="0,0,0,5"
                   Visibility="{Binding HasNote, Converter={StaticResource BoolToVisibilityConverter}}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -168,20 +221,6 @@
                               Width="14" Height="14" Stretch="Uniform"/>
                     </Button>
 
-                    <!-- Archive -->
-                    <Button Style="{StaticResource GlassIconButtonStyle}"
-                            Command="{Binding ToggleArchiveCommand}"
-                            IsEnabled="{Binding CanEditActiveContent}"
-                            ToolTip="{Binding Shortcuts.Tooltips[note-archive]}"
-                            AutomationProperties.Name="Arşivle"
-                            Padding="6"
-                            Margin="1,2">
-                        <Path Data="{StaticResource IconArchive}"
-                              Stroke="{DynamicResource TextSecondaryBrush}"
-                              StrokeThickness="1.6"
-                              Width="14" Height="14" Stretch="Uniform"/>
-                    </Button>
-
                     <!-- Trash or Restore/PermanentDelete -->
                     <Button Style="{StaticResource GlassIconButtonStyle}"
                             Command="{Binding MoveToTrashCommand}"
@@ -215,7 +254,35 @@
                               Width="13" Height="13" Stretch="Uniform"/>
                     </Button>
 
-                    <!-- Manual Save Button (Next to Trash) -->
+                    <!-- Print / save as PDF -->
+                    <Button x:Name="PrintNoteButton"
+                            Style="{StaticResource GlassPillButtonStyle}"
+                            Click="PrintButton_OnClick"
+                            IsEnabled="{Binding CanPrint}"
+                            ToolTip="{Binding Shortcuts.Tooltips[note-print]}"
+                            AutomationProperties.Name="Yazdır veya PDF Olarak Kaydet"
+                            Padding="8,5"
+                            Margin="0,2,5,2">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Data="{StaticResource IconPrint}"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.6"
+                                  Width="13" Height="13" Stretch="Uniform"/>
+                            <TextBlock Text="Yazdır" FontSize="11.5" FontWeight="SemiBold" Margin="6,0,0,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsCompactToolbar, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}" Value="True">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Manual Save Button -->
                     <Button x:Name="SaveNoteButton"
                             Command="{Binding SaveNowCommand}"
                             IsEnabled="{Binding CanEditActiveContent}"
@@ -259,11 +326,15 @@
                            Foreground="{DynamicResource AccentRedLightBrush}"/>
             </Border>
 
-            <!-- Row 2: Title Input with Auto-Clearing Ghost Placeholder -->
-            <Grid Grid.Row="2" Margin="0,0,0,6"
+            <!-- Row 2: Title (left) and tags (right) -->
+            <Grid x:Name="TitleRow" Grid.Row="2" Margin="0,0,0,5"
                   Visibility="{Binding HasNote, Converter={StaticResource BoolToVisibilityConverter}}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
                 <TextBlock Text="Yeni Not Başlığı"
-                           FontSize="20" FontWeight="Bold"
+                           FontSize="17" FontWeight="Bold" VerticalAlignment="Center"
                            Foreground="{DynamicResource TextMutedBrush}"
                            IsHitTestVisible="False"
                            Padding="2,4"
@@ -279,18 +350,14 @@
                          BorderThickness="0"
                          Foreground="{DynamicResource TextPrimaryBrush}"
                          CaretBrush="{DynamicResource AccentBlueLightBrush}"
-                         FontSize="20"
+                         FontSize="17"
                          FontWeight="Bold"
-                         TextWrapping="Wrap"
-                         MaxLines="2"
-                         Padding="2,4"/>
-            </Grid>
-
-            <!-- Row 3: Tags Row -->
-            <ScrollViewer Grid.Row="3" Margin="0,0,0,8" MaxHeight="84"
+                         VerticalAlignment="Center"
+                         ToolTip="{Binding Title}"
+                         Padding="2,3"/>
+            <ScrollViewer x:Name="TagsScrollViewer" Grid.Column="1" Margin="8,0,0,0" MaxHeight="47" VerticalAlignment="Center"
                           VerticalScrollBarVisibility="Auto"
-                          HorizontalScrollBarVisibility="Disabled"
-                          Visibility="{Binding HasNote, Converter={StaticResource BoolToVisibilityConverter}}">
+                          HorizontalScrollBarVisibility="Disabled">
             <WrapPanel VerticalAlignment="Center">
                 <ItemsControl ItemsSource="{Binding Tags}">
                     <ItemsControl.ItemsPanel>
@@ -304,11 +371,11 @@
                                     BorderBrush="{Binding ColorHex, Converter={StaticResource HexToTintedBrushConverter}, ConverterParameter=90}"
                                     BorderThickness="1"
                                     CornerRadius="7"
-                                    Padding="7,3"
-                                    Margin="0,0,6,4">
+                                    Padding="6,1"
+                                    Margin="0,1,4,1">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="{Binding DisplayName}"
-                                               MaxWidth="200"
+                                               MaxWidth="130"
                                                TextTrimming="CharacterEllipsis"
                                                ToolTip="{Binding DisplayName}"
                                                FontSize="11.5"
@@ -337,10 +404,10 @@
                 </ItemsControl>
 
                 <!-- Add Tag Box -->
-                <Border Background="{DynamicResource GlassFillBrush}" CornerRadius="7" Padding="7,3" Margin="0,0,0,4"
+                <Border Background="{DynamicResource GlassFillBrush}" CornerRadius="7" Padding="6,2" Margin="0,1"
                         Visibility="{Binding CanEditActiveContent, Converter={StaticResource BoolToVisibilityConverter}}">
                     <Grid>
-                        <TextBlock Text="#etiket..."
+                        <TextBlock Text="+ etiket"
                                    FontSize="11.5"
                                    Foreground="{DynamicResource TextMutedBrush}"
                                    IsHitTestVisible="False"
@@ -354,119 +421,107 @@
                                  Foreground="{DynamicResource TextPrimaryBrush}"
                                  CaretBrush="{DynamicResource AccentBlueLightBrush}"
                                  FontSize="11.5"
-                                 MinWidth="85"
+                                 MinWidth="54"
+                                 MaxWidth="130"
                                  VerticalAlignment="Center"
                                  KeyDown="NewTagTextBox_OnKeyDown"
                                  ToolTip="Etiket yazıp Enter'a basın"/>
                     </Grid>
                 </Border>
-                <Button Style="{StaticResource GlassIconButtonStyle}"
-                        Command="{Binding AddTagCommand}"
-                        Visibility="{Binding CanEditActiveContent, Converter={StaticResource BoolToVisibilityConverter}}"
-                        Padding="6,3"
-                        Margin="4,0,0,4"
-                        ToolTip="Etiket Ekle">
-                    <TextBlock Text="+ Etiket" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                </Button>
             </WrapPanel>
             </ScrollViewer>
+            </Grid>
 
-            <!-- Row 4: Formatting Toolbar & Editor Tools -->
-            <Border Grid.Row="4"
+            <!-- Row 4: Formatting toolbar, always a single row -->
+            <Border x:Name="ToolbarBorder" Grid.Row="4"
                     Background="{DynamicResource GlassFillBrush}"
                     BorderBrush="{DynamicResource DividerBrush}"
                     BorderThickness="1"
-                    CornerRadius="9"
-                    Padding="6,4"
-                    Margin="0,0,0,10"
+                    CornerRadius="8"
+                    Padding="4,2"
+                    Margin="0,0,0,5"
                     Visibility="{Binding HasNote, Converter={StaticResource BoolToVisibilityConverter}}">
-                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <WrapPanel Orientation="Horizontal"
-                               Visibility="{Binding ShowFormattingToolbar, Converter={StaticResource BoolToVisibilityConverter}}">
-                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="H1" Padding="7,4" ToolTip="{Binding Shortcuts.Tooltips[heading-1]}">
-                            <TextBlock Text="H1" FontSize="11.5" FontWeight="Bold"/>
-                        </Button>
-                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="H2" Padding="7,4" ToolTip="{Binding Shortcuts.Tooltips[heading-2]}">
-                            <TextBlock Text="H2" FontSize="11.5" FontWeight="Bold"/>
-                        </Button>
-                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Bold" Padding="7,4" ToolTip="{Binding Shortcuts.Tooltips[bold]}">
-                            <TextBlock Text="B" FontSize="12" FontWeight="Bold"/>
-                        </Button>
-                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Italic" Padding="7,4" ToolTip="{Binding Shortcuts.Tooltips[italic]}">
-                            <TextBlock Text="I" FontSize="12" FontStyle="Italic" FontWeight="SemiBold"/>
-                        </Button>
-                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="List" Padding="7,4" ToolTip="{Binding Shortcuts.Tooltips[list]}">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="☰" FontSize="11.5"/>
-                                <TextBlock Text="Liste" Style="{StaticResource ToolbarLabelStyle}"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Checklist" Padding="7,4" ToolTip="{Binding Shortcuts.Tooltips[checklist]}">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="☑" FontSize="11.5"/>
-                                <TextBlock Text="Görev" Style="{StaticResource ToolbarLabelStyle}"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Code" Padding="7,4" ToolTip="{Binding Shortcuts.Tooltips[code]}">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&lt;/&gt;" FontSize="11.5" FontFamily="{StaticResource MonoFont}"/>
-                                <TextBlock Text="Kod" Style="{StaticResource ToolbarLabelStyle}"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Quote" Padding="7,4" ToolTip="{Binding Shortcuts.Tooltips[quote]}">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="”" FontSize="11.5"/>
-                                <TextBlock Text="Alıntı" Style="{StaticResource ToolbarLabelStyle}"/>
-                            </StackPanel>
-                        </Button>
-                        <Border Width="1" Height="16" Background="{DynamicResource DividerBrush}" Margin="5,0"/>
-                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding OpenFindCommand}" Click="FindButton_OnClick" Padding="7,4" ToolTip="{Binding Shortcuts.Tooltips[find]}">
-                            <Button.CommandParameter>
-                                <sys:Boolean>False</sys:Boolean>
-                            </Button.CommandParameter>
-                            <TextBlock Text="Bul" FontSize="11"/>
-                        </Button>
-                        <Button Style="{StaticResource GlassIconButtonStyle}" Command="{Binding RequestSaveAsTemplateCommand}" Padding="7,4" ToolTip="Şablon Olarak Kaydet">
-                            <TextBlock Text="Şablon" FontSize="11"/>
-                        </Button>
-                    </WrapPanel>
-
-                    <Button Style="{StaticResource GlassIconButtonStyle}"
-                            Command="{Binding DuplicateNoteCommand}"
-                            IsEnabled="{Binding IsEditable}"
-                            Padding="7,4"
-                            ToolTip="{Binding Shortcuts.Tooltips[note-duplicate]}">
-                        <TextBlock Text="Çoğalt" FontSize="11"/>
+                <DockPanel>
+                    <Button x:Name="MoreButton" DockPanel.Dock="Right" Style="{StaticResource ToolButtonStyle}"
+                            Click="MoreButton_OnClick" ToolTip="Diğer İşlemler" AutomationProperties.Name="Diğer İşlemler">
+                        <TextBlock Text="&#xE712;" Style="{StaticResource ToolGlyphStyle}"/>
                     </Button>
-
-                    <Button Command="{Binding ToggleLockCommand}"
+                    <Button DockPanel.Dock="Right" Style="{StaticResource ToolButtonStyle}"
+                            Command="{Binding ToggleLockCommand}"
                             IsEnabled="{Binding IsEditable}"
-                            Padding="7,4"
-                            ToolTip="{Binding LockToggleTooltip}">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource GlassIconButtonStyle}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsNoteLocked}" Value="True">
-                                        <Setter Property="Background" Value="{DynamicResource AccentOrangeBgBrush}"/>
-                                        <Setter Property="Foreground" Value="{DynamicResource AccentOrangeLightBrush}"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                        <TextBlock FontSize="11">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="Text" Value="Kilitle"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsNoteLocked}" Value="True">
-                                            <Setter Property="Text" Value="Kilidi Kaldır"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
+                            Visibility="{Binding IsNoteLocked, Converter={StaticResource BoolToVisibilityConverter}}"
+                            ToolTip="{Binding LockToggleTooltip}" AutomationProperties.Name="Kilidi Kaldır">
+                        <Path Data="{StaticResource IconLock}" Stroke="{DynamicResource AccentOrangeLightBrush}" StrokeThickness="1.6" Width="12" Height="13" Stretch="Uniform"/>
                     </Button>
-                </WrapPanel>
+                    <StackPanel x:Name="FormattingPanel" Orientation="Horizontal"
+                                Visibility="{Binding ShowFormattingToolbar, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Undo" ToolTip="Geri Al (Ctrl + Z)" AutomationProperties.Name="Geri Al">
+                            <TextBlock Text="&#xE7A7;" Style="{StaticResource ToolGlyphStyle}"/>
+                        </Button>
+                        <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Redo" ToolTip="Yinele (Ctrl + Y)" AutomationProperties.Name="Yinele">
+                            <TextBlock Text="&#xE7A6;" Style="{StaticResource ToolGlyphStyle}"/>
+                        </Button>
+                        <Border Style="{StaticResource ToolSeparatorStyle}"/>
+                        <Button x:Name="StyleButton" Style="{StaticResource ToolButtonStyle}" Width="72" Click="StyleButton_OnClick" ToolTip="Başlık veya normal metin" AutomationProperties.Name="Başlık Düzeyi">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding CaretFormat.BlockName, ElementName=EditorTextBox}" FontSize="11.5" VerticalAlignment="Center"/>
+                                <TextBlock Text="&#xE70D;" Style="{StaticResource ToolGlyphStyle}" FontSize="8" Margin="4,1,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Bold" Tag="{Binding CaretFormat.Bold, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[bold]}" AutomationProperties.Name="Kalın">
+                            <TextBlock Text="K" FontWeight="Bold"/>
+                        </Button>
+                        <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Italic" Tag="{Binding CaretFormat.Italic, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[italic]}" AutomationProperties.Name="İtalik">
+                            <TextBlock Text="T" FontStyle="Italic" FontFamily="Georgia" FontSize="13.5"/>
+                        </Button>
+                        <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Underline" Tag="{Binding CaretFormat.Underline, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[underline]}" AutomationProperties.Name="Altı Çizili">
+                            <TextBlock Text="A" TextDecorations="Underline"/>
+                        </Button>
+                        <Button Style="{StaticResource RoomyToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Strike" Tag="{Binding CaretFormat.Strike, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[strike]}" AutomationProperties.Name="Üstü Çizili">
+                            <TextBlock Text="S" TextDecorations="Strikethrough"/>
+                        </Button>
+                        <Button x:Name="SizeButton" Style="{StaticResource ToolButtonStyle}" Width="58" Click="SizeButton_OnClick" ToolTip="Yazı boyutu" AutomationProperties.Name="Yazı Boyutu">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding CaretFormat.SizeName, ElementName=EditorTextBox}" FontSize="11.5" VerticalAlignment="Center"/>
+                                <TextBlock Text="&#xE70D;" Style="{StaticResource ToolGlyphStyle}" FontSize="8" Margin="4,1,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="ColorButton" Style="{StaticResource ToolButtonStyle}" Click="ColorButton_OnClick" ToolTip="Yazı Rengi" AutomationProperties.Name="Yazı Rengi">
+                            <StackPanel><TextBlock Text="A" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Center" Margin="0,-3,0,-1"/><Border x:Name="ColorSample" Height="3" Width="14" CornerRadius="1"/></StackPanel>
+                        </Button>
+                        <Button x:Name="HighlightButton" Style="{StaticResource ToolButtonStyle}" Click="HighlightButton_OnClick" ToolTip="Vurgu Rengi" AutomationProperties.Name="Vurgu Rengi">
+                            <StackPanel><TextBlock Text="&#xE7E6;" Style="{StaticResource ToolGlyphStyle}" FontSize="11.5" HorizontalAlignment="Center" Margin="0,-1,0,1"/><Border x:Name="HighlightSample" Height="3" Width="14" CornerRadius="1"/></StackPanel>
+                        </Button>
+                        <Border Style="{StaticResource ToolSeparatorStyle}"/>
+                        <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="List" Tag="{Binding CaretFormat.IsBullet, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[list]}" AutomationProperties.Name="Madde Listesi">
+                            <TextBlock Text="&#xE8FD;" Style="{StaticResource ToolGlyphStyle}"/>
+                        </Button>
+                        <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Numbered" Tag="{Binding CaretFormat.IsNumber, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[numbered-list]}" AutomationProperties.Name="Numaralı Liste">
+                            <TextBlock Text="1." FontWeight="SemiBold"/>
+                        </Button>
+                        <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Checklist" Tag="{Binding CaretFormat.IsTask, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[checklist]}" AutomationProperties.Name="Görev Listesi">
+                            <TextBlock Text="&#xE73A;" Style="{StaticResource ToolGlyphStyle}"/>
+                        </Button>
+                        <Button Style="{StaticResource WideToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Outdent" ToolTip="Girintiyi Azalt (Shift + Tab)" AutomationProperties.Name="Girintiyi Azalt">
+                            <TextBlock Text="&#xE291;" Style="{StaticResource ToolGlyphStyle}"/>
+                        </Button>
+                        <Button Style="{StaticResource WideToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Indent" ToolTip="Girintiyi Artır (Tab)" AutomationProperties.Name="Girintiyi Artır">
+                            <TextBlock Text="&#xE290;" Style="{StaticResource ToolGlyphStyle}"/>
+                        </Button>
+                        <Button x:Name="AlignButton" Style="{StaticResource WideToolButtonStyle}" Click="AlignButton_OnClick" ToolTip="Hizalama" AutomationProperties.Name="Hizalama">
+                            <TextBlock Text="&#xE8E4;" Style="{StaticResource ToolGlyphStyle}"/>
+                        </Button>
+                        <Button Style="{StaticResource WideToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Quote" Tag="{Binding CaretFormat.IsQuote, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[quote]}" AutomationProperties.Name="Alıntı">
+                            <TextBlock Text="❝" FontSize="12"/>
+                        </Button>
+                        <Button Style="{StaticResource WideToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Code" Tag="{Binding CaretFormat.IsCode, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[code]}" AutomationProperties.Name="Kod">
+                            <TextBlock Text="&lt;/&gt;" FontSize="11" FontFamily="{StaticResource MonoFont}"/>
+                        </Button>
+                        <Button x:Name="LinkButton" Style="{StaticResource RoomyToolButtonStyle}" Click="LinkButton_OnClick" ToolTip="{Binding Shortcuts.Tooltips[insert-link]}" AutomationProperties.Name="Bağlantı">
+                            <TextBlock Text="&#xE71B;" Style="{StaticResource ToolGlyphStyle}"/>
+                        </Button>
+                    </StackPanel>
+                </DockPanel>
             </Border>
 
             <!-- Row 5: Find/Replace Bar + Note Editor + Lock Overlay -->
@@ -533,35 +588,56 @@
 
                 <!-- Single Full-Width Note Editor Workspace -->
                 <Grid Grid.Row="1" Visibility="{Binding IsLockedAndSealed, Converter={StaticResource InverseBoolToVisibilityConverter}}">
-                    <TextBlock Text="Notunuzu buraya yazın... (Dosya sürükleyebilir veya Ctrl+V ile ekran görüntüsü yapıştırabilirsiniz)"
+                    <TextBlock Text="Notunuzu buraya yazın…"
                                FontFamily="{Binding EditorFontFamily}"
                                FontSize="{Binding EditorFontSize}"
                                Foreground="{DynamicResource TextMutedBrush}"
                                TextWrapping="Wrap"
                                IsHitTestVisible="False"
-                               Padding="5,6"
+                               Padding="6,4"
                                Visibility="{Binding Content, Converter={StaticResource NullOrEmptyToVisibilityConverter}, ConverterParameter=Invert}"/>
-                    <TextBox x:Name="EditorTextBox"
-                             MaxLength="{x:Static data:CollectionLimits.MaxNoteContentLength}"
-                             Text="{Binding Content, UpdateSourceTrigger=PropertyChanged}"
+                    <controls:NoteTextEditor x:Name="EditorTextBox"
+                             Style="{StaticResource NoteTextEditorStyle}"
+                             Markdown="{Binding Content}"
                              IsReadOnly="{Binding IsDeleted}"
                              FontFamily="{Binding EditorFontFamily}"
                              FontSize="{Binding EditorFontSize}"
-                             Foreground="{DynamicResource TextPrimaryBrush}"
-                             CaretBrush="{DynamicResource AccentBlueLightBrush}"
-                             Background="Transparent"
-                             BorderThickness="0"
+                             SpellCheck.IsEnabled="{Binding IsSpellCheckEnabled}"
                              AcceptsReturn="True"
                              AcceptsTab="True"
                              AllowDrop="True"
-                             TextWrapping="Wrap"
                              VerticalScrollBarVisibility="Auto"
+                             AutomationProperties.Name="Not Metni"
                              PreviewKeyDown="EditorTextBox_OnPreviewKeyDown"
                              PreviewDragOver="EditorTextBox_OnPreviewDragOver"
                              PreviewDrop="EditorTextBox_OnPreviewDrop"
                              SelectionChanged="EditorTextBox_OnSelectionChanged"
                              LostKeyboardFocus="EditorTextBox_OnLostKeyboardFocus"
-                             Padding="2,4"/>
+                             Padding="0,4"/>
+                    <Popup x:Name="LinkPopup"
+                           Placement="Relative"
+                           PlacementTarget="{Binding ElementName=EditorTextBox}"
+                           StaysOpen="False"
+                           AllowsTransparency="True">
+                        <Border Background="{DynamicResource BgPopupBrush}"
+                                BorderBrush="{DynamicResource AccentBlueBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="9"
+                                Padding="10"
+                                Width="300">
+                            <StackPanel>
+                                <TextBlock Text="Görünen metin" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,3"/>
+                                <TextBox x:Name="LinkTextBox" Style="{StaticResource GlassTextBoxStyle}" FontSize="12" Padding="8,4" MaxLength="200" KeyDown="LinkBox_OnKeyDown"/>
+                                <TextBlock Text="Adres" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,7,0,3"/>
+                                <TextBox x:Name="LinkUrlBox" Style="{StaticResource GlassTextBoxStyle}" FontSize="12" Padding="8,4" MaxLength="1000" KeyDown="LinkBox_OnKeyDown"/>
+                                <TextBlock x:Name="LinkErrorText" Text="Web (https://…) veya e-posta adresi yazın." FontSize="11" Foreground="{DynamicResource AccentRedLightBrush}" Margin="0,4,0,0" Visibility="Collapsed"/>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,9,0,0">
+                                    <Button x:Name="RemoveLinkButton" Content="Kaldır" Style="{StaticResource GlassPillButtonStyle}" Padding="10,4" Margin="0,0,6,0" Click="RemoveLink_OnClick"/>
+                                    <Button Content="Tamam" Style="{StaticResource GlassPillButtonStyle}" Padding="12,4" Click="ApplyLink_OnClick"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </Popup>
                     <Popup x:Name="WikiLinkPopup"
                            Placement="Relative"
                            PlacementTarget="{Binding ElementName=EditorTextBox}"
@@ -675,8 +751,8 @@
                 </Border>
             </Grid>
 
-            <!-- Row 6: Interactive Checklist Strip, Attachments, Reminders & Live Stats -->
-            <StackPanel Grid.Row="6" Margin="0,8,0,0"
+            <!-- Row 6: Attachments, reminders, links and live stats -->
+            <StackPanel Grid.Row="6" Margin="0,4,0,0"
                         Visibility="{Binding HasNote, Converter={StaticResource BoolToVisibilityConverter}}">
             <ScrollViewer x:Name="NoteDetailsScrollViewer"
                           VerticalScrollBarVisibility="Auto"
@@ -777,8 +853,8 @@
                         BorderBrush="{DynamicResource DividerBrush}"
                         BorderThickness="1"
                         CornerRadius="8"
-                        Padding="8,5"
-                        Margin="0,4,0,4"
+                        Padding="8,2"
+                        Margin="0,2,0,2"
                         Visibility="{Binding HasLinkInsights, Converter={StaticResource BoolToVisibilityConverter}}">
                     <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="Bağlantılar:"
@@ -847,43 +923,15 @@
                     </WrapPanel>
                 </Border>
 
-                <!-- Interactive Checklist Items (last, because it can be much longer than the other strips) -->
-                <Border Background="{DynamicResource GlassFillBrush}"
-                        BorderBrush="{DynamicResource DividerBrush}"
-                        BorderThickness="1"
-                        CornerRadius="9"
-                        Padding="10,6"
-                        Margin="0,0,0,6"
-                        Visibility="{Binding ShowChecklist, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <StackPanel>
-                        <TextBlock Text="{Binding ChecklistSummaryHeader}"
-                                   FontSize="11" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource AccentBlueLightBrush}"
-                                   Margin="0,0,0,4"/>
-                            <ItemsControl ItemsSource="{Binding ChecklistItems}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <CheckBox IsChecked="{Binding IsChecked, Mode=OneWay}"
-                                                  IsEnabled="{Binding DataContext.IsEditable, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
-                                                  Command="{Binding DataContext.ToggleChecklistEntryCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
-                                                  CommandParameter="{Binding}"
-                                                  Margin="0,1.5"
-                                                  Cursor="Hand">
-                                            <TextBlock Text="{Binding Text}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
-                                        </CheckBox>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                    </StackPanel>
-                </Border>
             </StackPanel>
             </ScrollViewer>
 
-                <TextBlock Text="{Binding LiveStatsText}"
-                           FontSize="11"
-                           Foreground="{DynamicResource TextMutedBrush}"
-                           HorizontalAlignment="Right"
-                           Margin="0,4,2,0"/>
+                <DockPanel Margin="2,2,2,0">
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding LiveStatsText}"
+                               FontSize="11" Foreground="{DynamicResource TextMutedBrush}"/>
+                    <TextBlock Text="{Binding SelectionStatsText}" TextTrimming="CharacterEllipsis"
+                               FontSize="11" Foreground="{DynamicResource TextMutedBrush}"/>
+                </DockPanel>
             </StackPanel>
         </Grid>
     </Border>

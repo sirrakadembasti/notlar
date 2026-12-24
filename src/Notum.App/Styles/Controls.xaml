@@ -200,7 +200,19 @@
     </Style>
 
     <Style x:Key="GlassContextMenuStyle" TargetType="ContextMenu">
-        <Setter Property="ItemContainerStyle" Value="{StaticResource GlassMenuItemStyle}"/>
+        <Style.Resources>
+            <!-- Not ItemContainerStyle: that would also be applied to separators and fail. -->
+            <Style TargetType="MenuItem" BasedOn="{StaticResource GlassMenuItemStyle}"/>
+            <Style x:Key="{x:Static MenuItem.SeparatorStyleKey}" TargetType="Separator">
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Separator">
+                            <Border Height="1" Margin="6,3" Background="{DynamicResource DividerBrush}"/>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </Style.Resources>
         <Setter Property="FontSize" Value="12.5"/>
         <Setter Property="Template">
             <Setter.Value>

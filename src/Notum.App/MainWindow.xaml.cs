@@ -403,7 +403,7 @@ public partial class MainWindow : Window
 
         double requiredHeight = Math.Ceiling(52 + 2 + LeftSidebar.CalculateMinimumNoScrollHeight());
         double maxAllowedMinHeight = Math.Min(Math.Max(560, workH - 16), Math.Max(740, Math.Floor(workH * 0.80)));
-        double targetMinHeight = Math.Min(Math.Max(700, requiredHeight), maxAllowedMinHeight);
+        double targetMinHeight = Math.Min(Math.Max(650, requiredHeight), maxAllowedMinHeight);
 
         if (Math.Abs(MinHeight - targetMinHeight) > 0.5)
         {

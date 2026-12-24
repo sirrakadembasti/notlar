@@ -157,5 +157,13 @@ public class SqliteConnectionFactory
             && TurkishCompareInfo.IndexOf(haystack, needle, CompareOptions.IgnoreCase) >= 0
                 ? 1
                 : 0);
+        // Colour and size tags live inside the note text; searching for "color" or "18" must not find them.
+        connection.CreateFunction<string?, string>("NOTE_TEXT", static content => Services.NoteMarkdown.StripTags(content));
+        connection.CreateFunction<string?, string?, int>("TR_HAS_WORDS", static (haystack, query) =>
+            (query ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+                .All(word => word.Trim('"', '*', '.', ',', ';', ':', '(', ')') is not { Length: > 0 } w
+                             || TurkishCompareInfo.IndexOf(haystack ?? string.Empty, w, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0)
+                ? 1
+                : 0);
     }
 }

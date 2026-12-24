@@ -53,6 +53,9 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
     [ObservableProperty] private double _editorFontSize = 14;
     [ObservableProperty] private string _editorFontFamily = "Segoe UI Variable";
 
+    /// <summary>Yazım denetimi; kullanıcı editörün ⋯ menüsünden kapatabilir.</summary>
+    [ObservableProperty] private bool _isSpellCheckEnabled = true;
+
     // Live document metrics
     [ObservableProperty] private int _wordCount;
     [ObservableProperty] private int _charCount;
@@ -62,6 +65,8 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _createdAtDisplay = "-";
     [ObservableProperty] private string _updatedAtDisplay = "-";
     [ObservableProperty] private string _liveStatsText = "0 kelime • 1 dk okuma";
+    /// <summary>Seçili metnin kelime ve karakter sayısı; seçim yoksa boş.</summary>
+    [ObservableProperty] private string _selectionStatsText = string.Empty;
 
     // Auto-save pending highlight for editor Save button
     [ObservableProperty] private bool _isSavePending;
@@ -99,7 +104,6 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
     public ObservableCollection<Tag> Tags { get; } = [];
     public ObservableCollection<Attachment> Attachments { get; } = [];
     public ObservableCollection<Reminder> Reminders { get; } = [];
-    public ObservableCollection<ChecklistItemInfo> ChecklistItems { get; } = [];
     public ObservableCollection<string> OutgoingWikiLinks { get; } = [];
     public ObservableCollection<Note> Backlinks { get; } = [];
     public ObservableCollection<string> WikiLinkSuggestions { get; } = [];
@@ -113,14 +117,13 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
     public bool HasNoteLockHint => IsLockedAndSealed && !string.IsNullOrWhiteSpace(NoteLockHint);
     public bool CanEditActiveContent => IsEditable && !IsLockedAndSealed;
     public bool IsTitleReadOnly => !CanEditActiveContent;
-    public bool ShowChecklist => HasChecklist && !IsLockedAndSealed;
     public bool ShowNoteAttachments => HasAttachments && !IsLockedAndSealed;
     public bool ShowNoteReminders => HasReminders && !IsLockedAndSealed;
+    public bool CanPrint => HasNote && !IsLockedAndSealed;
     public bool ShowFormattingToolbar => HasNote && CanEditActiveContent;
     public bool HasOutgoingWikiLinks => OutgoingWikiLinks.Count > 0;
     public bool HasBacklinks => Backlinks.Count > 0;
     public bool HasLinkInsights => HasOutgoingWikiLinks || HasBacklinks;
-    public string ChecklistSummaryHeader => $"Kontrol Listesi ({ChecklistCompleted}/{ChecklistTotal} tamamlandı)";
     public string LockToggleTooltip => IsNoteLocked ? "Not Kilidini Kaldır" : "Notu Parola ile Kilitle";
 
     public Func<string, string, bool>? ConfirmAction { get; set; }
@@ -139,6 +142,9 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
     public event EventHandler<bool>? FindNextRequested;
     public event EventHandler<bool>? ReplaceRequested;
     public event EventHandler<string>? RawSnippetInsertRequested;
+    /// <summary><c>true</c>: PDF olarak kaydet, <c>false</c>: yazıcıya gönder.</summary>
+    public event EventHandler<bool>? PrintRequested;
+    public event EventHandler<bool>? SpellCheckToggled;
 
     public NoteEditorViewModel(
         INoteRepository noteRepo,
@@ -180,10 +186,10 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HasNoteLockHint));
         OnPropertyChanged(nameof(CanEditActiveContent));
         OnPropertyChanged(nameof(IsTitleReadOnly));
-        OnPropertyChanged(nameof(ShowChecklist));
         OnPropertyChanged(nameof(ShowNoteAttachments));
         OnPropertyChanged(nameof(ShowNoteReminders));
         OnPropertyChanged(nameof(ShowFormattingToolbar));
+        OnPropertyChanged(nameof(CanPrint));
     }
 
     public void SealSessionImmediately()
@@ -295,7 +301,6 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
                 Tags.Clear();
                 Attachments.Clear();
                 Reminders.Clear();
-                ChecklistItems.Clear();
                 OutgoingWikiLinks.Clear();
                 Backlinks.Clear();
                 WordCount = 0;
@@ -309,7 +314,6 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
                 NotifyCollectionFlags();
                 OnPropertyChanged(nameof(HasNote));
                 NotifyEditorStateFlags();
-                OnPropertyChanged(nameof(ChecklistSummaryHeader));
                 return;
             }
 
@@ -326,6 +330,10 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
             if (myVersion != _loadVersion) return;
 
             CurrentNote = fresh;
+            // Before the text, because the editor looks up its pictures while loading.
+            Attachments.Clear();
+            foreach (var att in attachments) Attachments.Add(att);
+
             Title = IsDefaultPlaceholderTitle(fresh.Title) ? string.Empty : fresh.Title;
             IsNoteLocked = fresh.IsLocked;
             NoteLockHint = fresh.IsLocked ? (fresh.LockHint ?? string.Empty) : string.Empty;
@@ -357,9 +365,6 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
             Tags.Clear();
             foreach (var tag in fresh.Tags) Tags.Add(tag);
 
-            Attachments.Clear();
-            foreach (var att in attachments) Attachments.Add(att);
-
             Reminders.Clear();
             foreach (var rem in reminders) Reminders.Add(rem);
 
@@ -371,7 +376,6 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
             NotifyCollectionFlags();
             OnPropertyChanged(nameof(HasNote));
             NotifyEditorStateFlags();
-            OnPropertyChanged(nameof(ChecklistSummaryHeader));
 
             if (!fresh.IsLocked || keepSessionUnlocked)
             {
@@ -502,15 +506,8 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
             LiveStatsText = $"{markdown.Length} / {CollectionLimits.MaxNoteContentLength} karakter • {WordCount} kelime";
         }
 
-        ChecklistItems.Clear();
-        foreach (var item in metrics.ChecklistItems)
-        {
-            ChecklistItems.Add(item);
-        }
 
         OnPropertyChanged(nameof(HasChecklist));
-        OnPropertyChanged(nameof(ShowChecklist));
-        OnPropertyChanged(nameof(ChecklistSummaryHeader));
     }
 
     private void TriggerDebouncedSave()
@@ -648,24 +645,6 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
         foreach (var t in updatedTags) Tags.Add(t);
         CurrentNote.Tags = updatedTags;
         NoteSaved?.Invoke(this, EventArgs.Empty);
-    }
-
-    public void ToggleChecklistItem(int lineIndex, bool isChecked)
-    {
-        if (!CanEditActiveContent) return;
-        var updatedMarkdown = MarkdownMetricsService.ToggleChecklistLine(Content, lineIndex, isChecked);
-        if (!string.Equals(updatedMarkdown, Content, StringComparison.Ordinal))
-        {
-            Content = updatedMarkdown;
-            FlushContentAnalysisNow();
-        }
-    }
-
-    [RelayCommand]
-    private void ToggleChecklistEntry(ChecklistItemInfo? item)
-    {
-        if (item is null) return;
-        ToggleChecklistItem(item.LineIndex, !item.IsChecked);
     }
 
     public async Task AttachFileFromPathAsync(string filePath)
@@ -807,6 +786,36 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
     {
         if (CurrentNote is null || !CanEditActiveContent) return;
         ToolbarInsertRequested?.Invoke(this, token);
+    }
+
+    [RelayCommand]
+    private void Print(bool asPdf)
+    {
+        if (CanPrint) PrintRequested?.Invoke(this, asPdf);
+    }
+
+    /// <summary>Ekrandaki notun yazdırılacak hâli; kilidi açılmamış notta <c>null</c>.</summary>
+    public PrintableNote? CreatePrintableNote()
+    {
+        if (CurrentNote is null || !CanPrint) return null;
+        var title = string.IsNullOrWhiteSpace(Title) ? DefaultNewNoteTitle : Title.Trim();
+        return new PrintableNote(title, NotePrintDocument.DescribeNote(CurrentNote), Content, ResolveImagePath: ResolveImageForPrint());
+    }
+
+    private Func<string, string?> ResolveImageForPrint()
+    {
+        // Resolved now: the PDF is built on another thread, where the live attachment list must not be read.
+        var paths = NoteMarkdown.Parse(Content).SelectMany(l => l.Spans)
+            .Where(s => s is { Kind: SpanKind.Image, Url: not null })
+            .Select(s => s.Url!).Distinct().ToDictionary(u => u, ResolveImagePath);
+        return url => paths.GetValueOrDefault(url);
+    }
+
+    [RelayCommand]
+    private void ToggleSpellCheck()
+    {
+        IsSpellCheckEnabled = !IsSpellCheckEnabled;
+        SpellCheckToggled?.Invoke(this, IsSpellCheckEnabled);
     }
 
     [RelayCommand]
@@ -1059,8 +1068,35 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
         if (version != _loadVersion || CurrentNote?.Id != noteId) return;
         Attachments.Insert(0, att);
         NotifyCollectionFlags();
-        RawSnippetInsertRequested?.Invoke(this, $"\n![{att.FileName}](attachment:{att.FileName})\n");
+        RawSnippetInsertRequested?.Invoke(this, ImageMarkdown(att.FileName));
         NoteSaved?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Dosya adındaki ayraçlar resim yazımını bozmasın diye adreste kodlanır.</summary>
+    private static string ImageMarkdown(string fileName)
+    {
+        var label = fileName.Replace('[', '(').Replace(']', ')');
+        var address = fileName.Replace("%", "%25").Replace("(", "%28").Replace(")", "%29");
+        return $"![{label}](attachment:{address})\n";
+    }
+
+    public string? ResolveImagePath(string url)
+    {
+        const string scheme = "attachment:";
+        if (IsLockedAndSealed || !url.StartsWith(scheme, StringComparison.OrdinalIgnoreCase)) return null;
+        var name = url[scheme.Length..].Trim();
+        var decoded = Uri.UnescapeDataString(name);
+        var match = Attachments.FirstOrDefault(a => string.Equals(a.FileName, name, StringComparison.OrdinalIgnoreCase))
+                    ?? Attachments.FirstOrDefault(a => string.Equals(a.FileName, decoded, StringComparison.OrdinalIgnoreCase));
+        try
+        {
+            return match is null ? null : _attachmentService.ResolveAttachmentPath(match.StoredPath);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException or ArgumentException)
+        {
+            AppLogger.LogError("NoteEditorViewModel.ResolveImagePath", ex);
+            return null;
+        }
     }
 
     public async Task AttachDroppedFileAsync(string filePath)
@@ -1080,7 +1116,7 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
             || ext.Equals(".gif", StringComparison.OrdinalIgnoreCase)
             || ext.Equals(".bmp", StringComparison.OrdinalIgnoreCase))
         {
-            RawSnippetInsertRequested?.Invoke(this, $"\n![{att.FileName}](attachment:{att.FileName})\n");
+            RawSnippetInsertRequested?.Invoke(this, ImageMarkdown(att.FileName));
         }
         NoteSaved?.Invoke(this, EventArgs.Empty);
     }
@@ -1208,7 +1244,6 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HasReminders));
         OnPropertyChanged(nameof(ShowNoteReminders));
         OnPropertyChanged(nameof(HasChecklist));
-        OnPropertyChanged(nameof(ShowChecklist));
         OnPropertyChanged(nameof(HasOutgoingWikiLinks));
         OnPropertyChanged(nameof(HasBacklinks));
         OnPropertyChanged(nameof(HasLinkInsights));

@@ -6,6 +6,17 @@ Sürüm numarası üç bölümdür: **büyük.küçük.düzeltme**.
 - **Küçük** (1.1.0): yeni özellikler
 - **Düzeltme** (1.0.1): yalnızca hata düzeltmeleri
 
+## 1.4.0 - 24.12.2026
+
+- Not editörü artık gerçek bir metin editörü: yazdığınız kalın, renkli veya başlıklı görünür, işaret (`**`, `#`) görünmez. Geri al/yinele, altı ve üstü çizili, yazı boyutu, yazı ve vurgu rengi, madde/numara/görev listesi, girinti, hizalama, alıntı, kod, bağlantı ve biçimi temizle eklendi.
+- Kaydet'in yanında **Yazdır** var (Ctrl+P): yazıcıya gönderir ya da PDF olarak kaydeder. Kilidi açılmamış not yazdırılamaz.
+- Türkçe yazım denetimi, Word ve web'den biçimli yapıştırma, düz yapıştırma (Ctrl+Shift+V), metnin içinde görsel ve seçili metnin kelime sayısı.
+- Görev kutuları metnin içinde tıklanır; editörün altındaki ayrı kontrol listesi bu yüzden kalktı.
+- Daha kompakt yerleşim: tek satırlık araç çubuğu, başlıkla yan yana etiketler, listede sayfa başına 6 not. Pencere 1080×650 açılır ve sonra sizin verdiğiniz boyutu hatırlar.
+- Eski notlar olduğu gibi açılır. İlk açılışta veritabanının bir kopyası alınır (`notum.pre-editor-*.db`).
+- Arama, renk ve boyut gibi biçim bilgilerini sonuç saymaz.
+- PDF artık ek paket kullanmadan üretilir; metni seçilebilir ve aranabilir.
+
 ## 1.3.0 - 24.12.2026
 
 - Kurulumun başında tür seçilir: **Standart kurulum** (Program Files, tüm kullanıcılar, yönetici izni ister) ya da **Yalnızca benim için** (kullanıcı klasörü, izin istemez).

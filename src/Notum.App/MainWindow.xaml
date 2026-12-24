@@ -5,7 +5,7 @@
         xmlns:views="clr-namespace:Notum.App.Views"
         xmlns:dialogs="clr-namespace:Notum.App.Views.Dialogs"
         Title="Notum — Yaz. Düzenle. Hatırla."
-        Width="1280" Height="820"
+        Width="1080" Height="650"
         MinWidth="1080" MinHeight="650"
         WindowStyle="None"
         AllowsTransparency="True"

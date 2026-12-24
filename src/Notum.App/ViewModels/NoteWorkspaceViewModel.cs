@@ -27,7 +27,7 @@ public partial class NoteWorkspaceViewModel : ObservableObject
     [ObservableProperty] private Notebook? _bulkTargetNotebook;
     [ObservableProperty] private string _bulkTagText = string.Empty;
 
-    public const int NotesPerPage = 10;
+    public const int NotesPerPage = 6;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(PreviousPageCommand))]

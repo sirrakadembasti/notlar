@@ -180,8 +180,7 @@ public class Faz3BugFixesAndUxTests : IDisposable
         Assert.Contains(resAdv, n => n.Id == n1.Id);
 
         // Editor Turkish helpers
-        Assert.Equal(2, NoteEditorView.CountTurkishMatches("İstanbul ve istanbul", "İSTANBUL"));
-        Assert.Equal("Ankara ve Ankara", NoteEditorView.ReplaceAllTurkish("İstanbul ve istanbul", "istanbul", "Ankara"));
+        Assert.Equal([0, 12], NoteEditorView.FindTurkishMatches("İstanbul ve istanbul", "İSTANBUL"));
         Assert.Equal(0, NoteEditorView.FindTurkishIndex("Işık ve ışık", "ışık", 0, forward: true));
     }
 

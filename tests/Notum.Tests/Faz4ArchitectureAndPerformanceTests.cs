@@ -184,8 +184,8 @@ public class Faz4ArchitectureAndPerformanceTests : IDisposable
         {
             host.Show();
             listView.UpdateLayout();
-            Assert.Equal(20, vm.Workspace.PageCount);
-            Assert.Equal(5, listView.CardRows.Count); // 10 notes per page / 2 columns = 5 rows
+            Assert.Equal(34, vm.Workspace.PageCount);
+            Assert.Equal(3, listView.CardRows.Count); // 6 notes per page / 2 columns = 3 rows
 
             var cardList = Assert.IsType<ListBox>(listView.FindName("CardGridListBox"));
             Assert.True(VirtualizingPanel.GetIsVirtualizing(cardList));

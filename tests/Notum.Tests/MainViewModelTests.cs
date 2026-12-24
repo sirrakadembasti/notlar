@@ -53,6 +53,21 @@ public class MainViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task SpellCheck_IsOnByDefault_AndRemembersBeingTurnedOff()
+    {
+        await _vm.InitializeAsync();
+        Assert.True(_vm.Workspace.Editor.IsSpellCheckEnabled);
+
+        _vm.Workspace.Editor.ToggleSpellCheckCommand.Execute(null);
+        var settings = new SettingsRepository(_factory);
+        for (int i = 0; i < 100 && await settings.GetAsync(ExportService.SpellCheckKey) is null; i++) await Task.Delay(20);
+        Assert.Equal("false", await settings.GetAsync(ExportService.SpellCheckKey));
+
+        await _vm.InitializeAsync();
+        Assert.False(_vm.Workspace.Editor.IsSpellCheckEnabled);
+    }
+
+    [Fact]
     public async Task CreateEditSaveAndReopenNote_PreservesTitleContentAndNotebook()
     {
         await _vm.InitializeAsync();
@@ -192,8 +207,9 @@ public class MainViewModelTests : IDisposable
 
         // Toggle checklist item
         int beforeDone = _vm.Workspace.Editor.ChecklistCompleted;
-        var uncheckedItem = _vm.Workspace.Editor.ChecklistItems.First(i => !i.IsChecked);
-        _vm.Workspace.Editor.ToggleChecklistItem(uncheckedItem.LineIndex, true);
+        int firstOpen = _vm.Workspace.Editor.Content.IndexOf("[ ]", StringComparison.Ordinal);
+        _vm.Workspace.Editor.Content = _vm.Workspace.Editor.Content.Remove(firstOpen, 3).Insert(firstOpen, "[x]");
+        _vm.Workspace.Editor.FlushContentAnalysisNow();
         Assert.Equal(beforeDone + 1, _vm.Workspace.Editor.ChecklistCompleted);
 
         // Attach & remove real temp file

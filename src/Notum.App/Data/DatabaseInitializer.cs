@@ -31,6 +31,7 @@ public class DatabaseInitializer
         {
             TryCreatePreMigrationBackup(conn, version);
         }
+        BackupBeforeRichEditorOnce(conn, isNewDatabase: version == 0);
 
         if (version < 1)
         {
@@ -158,17 +159,46 @@ public class DatabaseInitializer
         }
     }
 
-    private void TryCreatePreMigrationBackup(SqliteConnection sourceConn, int fromVersion)
+    private const string RichEditorBackupKey = "RichEditorBackupDone";
+
+    /// <summary>
+    /// 1.4.0'daki biçimli editör, düzenlenen notların Markdown'ını kendi yazımıyla kaydeder. İlk açılıştan önce
+    /// veritabanının bir kopyası alınır; bu kopya eski yedekler temizlenirken silinmez.
+    /// </summary>
+    private void BackupBeforeRichEditorOnce(SqliteConnection conn, bool isNewDatabase)
+    {
+        using (var read = conn.CreateCommand())
+        {
+            read.CommandText = "SELECT COUNT(*) FROM AppSettings WHERE Key = $key;";
+            read.Parameters.AddWithValue("$key", RichEditorBackupKey);
+            if (Convert.ToInt64(read.ExecuteScalar(), CultureInfo.InvariantCulture) > 0) return;
+        }
+        if (!isNewDatabase && !TryCreateBackup(conn, "pre-editor")) return; // Not marked, so the next start tries again.
+
+        using var write = conn.CreateCommand();
+        // The remembered window size belongs to the old, roomier layout; the new one opens small and remembers from there.
+        write.CommandText = """
+            INSERT OR REPLACE INTO AppSettings (Key, Value) VALUES ($key, 'true');
+            DELETE FROM AppSettings WHERE Key IN ('WindowWidth', 'WindowHeight', 'WindowState');
+            """;
+        write.Parameters.AddWithValue("$key", RichEditorBackupKey);
+        write.ExecuteNonQuery();
+    }
+
+    private void TryCreatePreMigrationBackup(SqliteConnection sourceConn, int fromVersion) =>
+        TryCreateBackup(sourceConn, $"pre-v{fromVersion}");
+
+    private bool TryCreateBackup(SqliteConnection sourceConn, string label)
     {
         try
         {
             var dbPath = _factory.DatabasePath;
             var dir = Path.GetDirectoryName(dbPath);
-            if (string.IsNullOrWhiteSpace(dir)) return;
+            if (string.IsNullOrWhiteSpace(dir)) return false;
 
             var baseName = Path.GetFileNameWithoutExtension(dbPath);
             var stamp = DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
-            var backupPath = Path.Combine(dir, $"{baseName}.pre-v{fromVersion}-{stamp}.db");
+            var backupPath = Path.Combine(dir, $"{baseName}.{label}-{stamp}.db");
 
             using (var destConn = new SqliteConnection($"Data Source={backupPath};Pooling=False;"))
             {
@@ -177,10 +207,12 @@ public class DatabaseInitializer
             }
 
             PruneOldPreMigrationBackups(dir, baseName);
+            return true;
         }
         catch (Exception ex)
         {
-            AppLogger.LogError($"DatabaseInitializer.TryCreatePreMigrationBackup(v{fromVersion})", ex);
+            AppLogger.LogError($"DatabaseInitializer.TryCreateBackup({label})", ex);
+            return false;
         }
     }
 

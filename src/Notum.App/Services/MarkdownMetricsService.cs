@@ -16,6 +16,10 @@ public record MarkdownMetricsResult(
 
 public static partial class MarkdownMetricsService
 {
+    /// <summary>Resimler özetten tümüyle çıkar, bağlantıların yalnızca görünen metni kalır.</summary>
+    [GeneratedRegex(@"!\[[^\]]*\]\([^)]*\)|\[([^\[\]]+)\]\([^)]*\)")]
+    private static partial Regex LinkRegex();
+
     [GeneratedRegex(@"^\s*[-*+]\s+\[([ xX])\]\s*(.*)$")]
     private static partial Regex ChecklistLineRegex();
 
@@ -42,7 +46,7 @@ public static partial class MarkdownMetricsService
 
     public static MarkdownMetricsResult Analyze(string? markdown)
     {
-        var text = markdown ?? string.Empty;
+        var text = NoteMarkdown.StripTags(markdown);
         var charCount = text.Length;
 
         var wordCount = CountWords(text);
@@ -95,35 +99,6 @@ public static partial class MarkdownMetricsService
             ChecklistCompleted: checklistCompleted,
             NoteType: noteType,
             ChecklistItems: checklistItems);
-    }
-
-    public static string ToggleChecklistLine(string? markdown, int lineIndex, bool isChecked)
-    {
-        var source = markdown ?? string.Empty;
-        var usesCrLf = source.Contains("\r\n", StringComparison.Ordinal);
-        var lines = source.Replace("\r\n", "\n").Split('\n');
-
-        if (lineIndex < 0 || lineIndex >= lines.Length)
-        {
-            return source;
-        }
-
-        var line = lines[lineIndex];
-        var match = ChecklistLineRegex().Match(line);
-        if (!match.Success)
-        {
-            return source;
-        }
-
-        var mark = isChecked ? "x" : " ";
-        var prefixLength = match.Groups[1].Index;
-        var updatedLine = string.Concat(
-            line.AsSpan(0, prefixLength),
-            mark,
-            line.AsSpan(prefixLength + 1));
-        lines[lineIndex] = updatedLine;
-
-        return string.Join(usesCrLf ? "\r\n" : "\n", lines);
     }
 
     private static int CountWords(string text)
@@ -180,6 +155,7 @@ public static partial class MarkdownMetricsService
                 cleaned = ListPrefixRegex().Replace(cleaned, "");
                 cleaned = OrderedListPrefixRegex().Replace(cleaned, "");
                 cleaned = QuotePrefixRegex().Replace(cleaned, "");
+                cleaned = LinkRegex().Replace(cleaned, "$1");
                 cleaned = InlineMarkdownRegex().Replace(cleaned, "");
                 cleaned = cleaned.Trim();
                 if (!string.IsNullOrWhiteSpace(cleaned))

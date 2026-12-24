@@ -479,7 +479,7 @@ public class WpfUiVerificationTests : IDisposable
     });
 
     [Fact]
-    public Task NoteEditorView_ToolbarInsert_PreservesUndoStack_AndChecklistIsScrollable() => WpfTestHost.RunAsync(async () =>
+    public Task NoteEditorView_ToolbarInsert_PreservesUndoStack_AndChecklistStaysInTheText() => WpfTestHost.RunAsync(async () =>
     {
         using var bindingGate = new BindingErrorCapture();
         var vm = CreateMainViewModel(out var autoSave);
@@ -503,27 +503,26 @@ public class WpfUiVerificationTests : IDisposable
             hostWindow.Show();
             editorView.UpdateLayout();
 
-            var editorBox = Assert.IsType<TextBox>(editorView.FindName("EditorTextBox"));
+            var editorBox = Assert.IsType<NoteTextEditor>(editorView.FindName("EditorTextBox"));
             editorBox.Focus();
-            editorBox.Text = "Başlangıç";
-            editorBox.CaretIndex = editorBox.Text.Length;
+            editorBox.InsertPlainText("Başlangıç");
 
-            // Insert checklist via toolbar -> must preserve Undo stack (Ctrl+Z)
+            // Toolbar commands must go through the undo stack (Ctrl+Z)
             vm.Workspace.Editor.InsertSnippetCommand.Execute("Checklist");
             editorView.UpdateLayout();
-            Assert.Contains("- [ ]", vm.Workspace.Editor.Content);
-            Assert.True(editorBox.CanUndo, "Toolbar insertion broke TextBox Undo stack.");
+            Assert.Equal("- [ ] Başlangıç", vm.Workspace.Editor.Content);
+            Assert.True(editorBox.CanUndo, "Toolbar command broke the undo stack.");
             Assert.True(editorBox.Undo());
-            Assert.Equal("Başlangıç", editorBox.Text);
+            Assert.Equal("Başlangıç", vm.Workspace.Editor.Content);
 
-            // Long checklist must scroll inside the details strip instead of growing it
-            vm.Workspace.Editor.Content = string.Join("\n", Enumerable.Range(1, 10).Select(i => $"- [ ] Görev {i}"));
+            // A long checklist lives in the text only; the strip below stays empty and the count is shown
+            vm.Workspace.Editor.Content = string.Join("\n", Enumerable.Range(1, 40).Select(i => $"- [ ] Görev {i}"));
             vm.Workspace.Editor.FlushContentAnalysisNow();
             editorView.UpdateLayout();
             var scroll = Assert.IsType<ScrollViewer>(editorView.FindName("NoteDetailsScrollViewer"));
-            Assert.True(scroll.ActualHeight <= editorView.ActualHeight * 0.26 + 1);
-            Assert.True(scroll.ScrollableHeight > 0);
-            Assert.Equal("Kontrol Listesi (0/10 tamamlandı)", vm.Workspace.Editor.ChecklistSummaryHeader);
+            Assert.Equal(0, scroll.ActualHeight);
+            Assert.True(editorBox.ExtentHeight > editorBox.ViewportHeight);
+            Assert.Contains("0/40", vm.Workspace.Editor.LiveStatsText);
 
             Assert.Empty(bindingGate.Errors);
         }
@@ -793,9 +792,9 @@ public class WpfUiVerificationTests : IDisposable
             hostWindow.Show();
             editorView.UpdateLayout();
 
-            var editorBox = Assert.IsType<TextBox>(editorView.FindName("EditorTextBox"));
-            editorBox.Text = "alpha beta alpha gamma alpha";
-            editorBox.CaretIndex = 0;
+            var editorBox = Assert.IsType<NoteTextEditor>(editorView.FindName("EditorTextBox"));
+            editorBox.InsertMarkdown("**alpha** beta alpha\ngamma alpha");
+            editorBox.CaretPosition = editorBox.Document.ContentStart;
 
             vm.Workspace.Editor.OpenFind(true);
             vm.Workspace.Editor.FindQuery = "alpha";
@@ -803,14 +802,14 @@ public class WpfUiVerificationTests : IDisposable
             editorView.UpdateLayout();
 
             vm.Workspace.Editor.FindNextCommand.Execute(null);
-            Assert.Equal("alpha", editorBox.SelectedText);
+            Assert.Equal("alpha", editorBox.Selection.Text);
 
             vm.Workspace.Editor.ReplaceNextCommand.Execute(null);
-            Assert.StartsWith("omega beta", editorBox.Text);
+            Assert.StartsWith("**omega** beta", editorBox.Markdown);
             Assert.True(editorBox.CanUndo);
 
             vm.Workspace.Editor.ReplaceAllCommand.Execute(null);
-            Assert.Equal("omega beta omega gamma omega", editorBox.Text);
+            Assert.Equal("**omega** beta omega\ngamma omega", editorBox.Markdown);
             Assert.True(editorBox.CanUndo);
             Assert.Empty(bindingGate.Errors);
         }

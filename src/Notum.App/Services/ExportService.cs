@@ -3,16 +3,8 @@ using System.IO;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using Markdig;
-using Markdig.Syntax;
-using Markdig.Syntax.Inlines;
-using MdTables = Markdig.Extensions.Tables;
-using MdTasks = Markdig.Extensions.TaskLists;
 using Notum.App.Data;
 using Notum.App.Models;
-using QuestPDF.Fluent;
-using QuestPDF.Helpers;
-using QuestPDF.Infrastructure;
 
 namespace Notum.App.Services;
 
@@ -31,6 +23,7 @@ public class NotumBackupDto
 
 public class ExportService : IExportService
 {
+    public const string SpellCheckKey = "SpellCheckEnabled";
     public const long MaxImportJsonBytes = 50L * 1024 * 1024;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -39,14 +32,11 @@ public class ExportService : IExportService
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
-    private static readonly MarkdownPipeline PdfMarkdownPipeline = new MarkdownPipelineBuilder()
-        .UseAdvancedExtensions()
-        .Build();
-
     private static readonly HashSet<string> RestorableSettingKeys = new(StringComparer.OrdinalIgnoreCase)
     {
         "EditorFontSize",
         "EditorFontFamily",
+        SpellCheckKey,
         "AutoSaveDelayMs",
         "MaxAttachmentSizeMb",
         "DefaultViewMode",
@@ -72,11 +62,6 @@ public class ExportService : IExportService
     private readonly IAttachmentRepository? _attachmentRepo;
     private readonly ITemplateRepository? _templateRepo;
     private readonly SqliteConnectionFactory? _connectionFactory;
-
-    static ExportService()
-    {
-        QuestPDF.Settings.License = LicenseType.Community;
-    }
 
     public ExportService(
         INoteRepository noteRepo,
@@ -541,6 +526,7 @@ public class ExportService : IExportService
                 }
                 return false;
 
+            case "spellcheckenabled":
             case "minimizetotray":
             case "autobackupenabled":
             case "trashautodeleteenabled":
@@ -572,338 +558,35 @@ public class ExportService : IExportService
             ? [singleNote]
             : await _noteRepo.GetAllForExportAsync();
 
-        var attachmentsByNote = new Dictionary<long, List<Attachment>>();
-        if (_attachmentRepo is not null && _connectionFactory is not null)
+        var printable = new List<PrintableNote>(notes.Count);
+        foreach (var note in notes)
         {
-            foreach (var note in notes)
+            if (note.IsLocked)
             {
-                if (!note.IsLocked)
-                {
-                    attachmentsByNote[note.Id] = await _attachmentRepo.GetByNoteIdAsync(note.Id);
-                }
+                printable.Add(new PrintableNote(note.Title, NotePrintDocument.DescribeNote(note), string.Empty, IsLocked: true));
+                continue;
             }
+            List<Attachment> attachments = _attachmentRepo is not null ? await _attachmentRepo.GetByNoteIdAsync(note.Id) : [];
+            printable.Add(new PrintableNote(note.Title, NotePrintDocument.DescribeNote(note), note.Content,
+                ResolveImagePath: url => ResolveAttachmentImage(url, attachments, _connectionFactory)));
         }
 
-        await Task.Run(() =>
-        {
-            Document.Create(container =>
-            {
-                container.Page(page =>
-                {
-                    page.Size(PageSizes.A4);
-                    page.Margin(36);
-                    page.PageColor(Colors.White);
-                    page.DefaultTextStyle(x => x.FontFamily("Segoe UI").FontSize(10.5f).FontColor("#1E293B"));
-
-                    page.Header().PaddingBottom(10).BorderBottom(1).BorderColor("#CBD5E1").Row(row =>
-                    {
-                        row.RelativeItem().Column(col =>
-                        {
-                            col.Item().Text("Notum").Bold().FontSize(15).FontColor("#1D4ED8");
-                            col.Item().Text("Yaz. Düzenle. Hatırla.").FontSize(8.5f).FontColor("#64748B");
-                        });
-                        row.ConstantItem(180).AlignRight().Text($"Dışa Aktarım: {DateTime.Now:dd.MM.yyyy HH:mm}")
-                            .FontSize(8.5f).FontColor("#64748B");
-                    });
-
-                    page.Content().PaddingVertical(14).Column(col =>
-                    {
-                        col.Spacing(14);
-                        for (int i = 0; i < notes.Count; i++)
-                        {
-                            var note = notes[i];
-                            col.Item().Border(1).BorderColor("#E2E8F0").Background("#F8FAFC").Padding(14).Column(card =>
-                            {
-                                card.Spacing(6);
-                                card.Item().Text(note.Title).Bold().FontSize(14).FontColor("#0F172A");
-
-                                var metaParts = new List<string>();
-                                if (!string.IsNullOrWhiteSpace(note.NotebookName))
-                                {
-                                    metaParts.Add($"Klasör: {note.NotebookName}");
-                                }
-                                metaParts.Add($"Güncelleme: {note.UpdatedAt:dd.MM.yyyy HH:mm}");
-                                metaParts.Add($"{note.WordCount} kelime • {note.ReadingTimeLabel}");
-                                if (note.Tags.Count > 0)
-                                {
-                                    metaParts.Add(string.Join(" ", note.Tags.Select(t => t.DisplayName)));
-                                }
-                                card.Item().Text(string.Join("  |  ", metaParts)).FontSize(8.5f).FontColor("#64748B");
-
-                                card.Item().PaddingTop(4).LineHorizontal(0.5f).LineColor("#E2E8F0");
-
-                                if (note.IsLocked)
-                                {
-                                    card.Item().PaddingTop(4).Text("[🔒 Şifreli not — içerik dışa aktarımda gizlendi]")
-                                        .Italic().FontColor("#64748B");
-                                }
-                                else
-                                {
-                                    card.Item().PaddingTop(4).Column(bodyCol =>
-                                    {
-                                        bodyCol.Spacing(4);
-                                        attachmentsByNote.TryGetValue(note.Id, out var noteAttachments);
-                                        RenderMarkdownToPdf(bodyCol, note.Content, noteAttachments, _connectionFactory);
-                                    });
-                                }
-                            });
-                        }
-                    });
-
-                    page.Footer().AlignCenter().Text(x =>
-                    {
-                        x.Span("Sayfa ").FontSize(8.5f).FontColor("#64748B");
-                        x.CurrentPageNumber().FontSize(8.5f).FontColor("#64748B");
-                        x.Span(" / ").FontSize(8.5f).FontColor("#64748B");
-                        x.TotalPages().FontSize(8.5f).FontColor("#64748B");
-                    });
-                });
-            }).GeneratePdf(filePath);
-        });
+        var font = await _settingsRepo.GetAsync("EditorFontFamily");
+        await NotePrinter.SavePdfAsync(filePath, printable, string.IsNullOrWhiteSpace(font) ? "Segoe UI" : font, notes.Count == 1 ? notes[0].Title : "Notum");
     }
 
-    private static void RenderMarkdownToPdf(
-        ColumnDescriptor bodyCol,
-        string content,
-        IReadOnlyList<Attachment>? noteAttachments = null,
-        SqliteConnectionFactory? connectionFactory = null)
+    /// <summary>Not metnindeki <c>attachment:ad</c> adresini, ek klasörünün dışına çıkmayan bir dosya yoluna çevirir.</summary>
+    public static string? ResolveAttachmentImage(string? url, IEnumerable<Attachment> attachments, SqliteConnectionFactory? connectionFactory)
     {
-        if (string.IsNullOrWhiteSpace(content))
-        {
-            bodyCol.Item().Text("(Boş not)").Italic().FontColor("#64748B");
-            return;
-        }
+        const string scheme = "attachment:";
+        if (connectionFactory is null || url is null || !url.StartsWith(scheme, StringComparison.OrdinalIgnoreCase)) return null;
 
-        var doc = Markdown.Parse(content, PdfMarkdownPipeline);
-        foreach (var block in doc)
-        {
-            RenderPdfBlock(bodyCol, block, listDepth: 0, noteAttachments, connectionFactory);
-        }
-    }
+        var target = url[scheme.Length..].Trim();
+        var decoded = Uri.UnescapeDataString(target);
+        var match = attachments.FirstOrDefault(a => IsNamed(a, target)) ?? attachments.FirstOrDefault(a => IsNamed(a, decoded));
+        return match is not null && connectionFactory.TryResolveSafeAttachmentPath(match.StoredPath, out var path) && File.Exists(path) ? path : null;
 
-    private static string? TryResolveAttachmentImagePath(
-        string? url,
-        IReadOnlyList<Attachment>? noteAttachments,
-        SqliteConnectionFactory? connectionFactory)
-    {
-        if (string.IsNullOrWhiteSpace(url)
-            || !url.StartsWith("attachment:", StringComparison.OrdinalIgnoreCase)
-            || noteAttachments is null
-            || connectionFactory is null)
-        {
-            return null;
-        }
-
-        var target = url["attachment:".Length..].Trim();
-        var match = noteAttachments.FirstOrDefault(a =>
-            string.Equals(a.FileName, target, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(a.StoredPath, target, StringComparison.OrdinalIgnoreCase));
-        if (match is null) return null;
-
-        if (!connectionFactory.TryResolveSafeAttachmentPath(match.StoredPath, out var fullPath)
-            || !File.Exists(fullPath))
-        {
-            return null;
-        }
-
-        var ext = Path.GetExtension(fullPath);
-        return ext.Equals(".png", StringComparison.OrdinalIgnoreCase)
-               || ext.Equals(".jpg", StringComparison.OrdinalIgnoreCase)
-               || ext.Equals(".jpeg", StringComparison.OrdinalIgnoreCase)
-               || ext.Equals(".bmp", StringComparison.OrdinalIgnoreCase)
-               || ext.Equals(".webp", StringComparison.OrdinalIgnoreCase)
-            ? fullPath
-            : null;
-    }
-
-    private static void RenderPdfBlock(
-        ColumnDescriptor col,
-        Block block,
-        int listDepth = 0,
-        IReadOnlyList<Attachment>? noteAttachments = null,
-        SqliteConnectionFactory? connectionFactory = null)
-    {
-        switch (block)
-        {
-            case ThematicBreakBlock:
-                col.Item().PaddingVertical(4).LineHorizontal(0.75f).LineColor("#CBD5E1");
-                break;
-
-            case HeadingBlock h:
-                col.Item().PaddingTop(4).Text(t =>
-                {
-                    float size = h.Level switch { 1 => 14f, 2 => 12.5f, _ => 11.2f };
-                    RenderPdfInlines(t, h.Inline, bold: true, size: size);
-                });
-                break;
-
-            case ParagraphBlock p:
-                {
-                    var embeddedImages = new List<(string Label, string? Path)>();
-                    if (p.Inline is not null)
-                    {
-                        foreach (var inline in p.Inline)
-                        {
-                            if (inline is LinkInline { IsImage: true } img)
-                            {
-                                var resolved = TryResolveAttachmentImagePath(img.Url, noteAttachments, connectionFactory);
-                                var alt = string.Join(string.Empty, img.Descendants<LiteralInline>().Select(l => l.Content.ToString()));
-                                embeddedImages.Add((string.IsNullOrWhiteSpace(alt) ? (img.Url ?? "Görsel") : alt, resolved));
-                            }
-                        }
-                    }
-
-                    bool hasNonImageContent = p.Inline?.Any(i => i is not LinkInline { IsImage: true } and not LineBreakInline) == true;
-                    if (hasNonImageContent || embeddedImages.Count == 0)
-                    {
-                        col.Item().Text(t => RenderPdfInlines(t, p.Inline));
-                    }
-
-                    foreach (var (label, imgPath) in embeddedImages)
-                    {
-                        if (!string.IsNullOrEmpty(imgPath))
-                        {
-                            try
-                            {
-                                var bytes = File.ReadAllBytes(imgPath);
-                                col.Item().PaddingVertical(4).MaxHeight(260).Image(bytes).FitArea();
-                                continue;
-                            }
-                            catch
-                            {
-                                // Fall back to placeholder text if image cannot be decoded by QuestPDF.
-                            }
-                        }
-                        col.Item().Text($"[Görsel: {label}]").Italic().FontSize(9.5f).FontColor("#64748B");
-                    }
-                    break;
-                }
-
-            case QuoteBlock q:
-                col.Item().BorderLeft(2.5f).BorderColor("#3B82F6").Background("#EFF6FF").Padding(8).Column(qc =>
-                {
-                    qc.Spacing(2);
-                    foreach (var child in q) RenderPdfBlock(qc, child, listDepth, noteAttachments, connectionFactory);
-                });
-                break;
-
-            case CodeBlock c:
-                var codeLines = c.Lines.Lines?.Take(c.Lines.Count).Select(l => l.Slice.ToString()) ?? [];
-                col.Item().Border(0.5f).BorderColor("#CBD5E1").Background("#F1F5F9").Padding(8)
-                    .Text(string.Join("\n", codeLines)).FontFamily("Consolas").FontSize(9.2f).FontColor("#0F172A");
-                break;
-
-            case ListBlock list:
-                int index = 1;
-                float indent = 10f + (listDepth * 14f);
-                foreach (var itemObj in list)
-                {
-                    if (itemObj is not ListItemBlock li) continue;
-                    string prefix = list.IsOrdered ? $"{index++}. " : "• ";
-                    foreach (var sub in li)
-                    {
-                        if (sub is ParagraphBlock lp)
-                        {
-                            bool hasTask = lp.Inline?.Any(i => i is MdTasks.TaskList) == true;
-                            col.Item().PaddingLeft(indent).Text(t =>
-                            {
-                                if (!hasTask) t.Span(prefix).SemiBold().FontColor("#3B82F6");
-                                RenderPdfInlines(t, lp.Inline);
-                            });
-                        }
-                        else
-                        {
-                            RenderPdfBlock(col, sub, listDepth + 1, noteAttachments, connectionFactory);
-                        }
-                    }
-                }
-                break;
-
-            case MdTables.Table table:
-                col.Item().Border(0.5f).BorderColor("#CBD5E1").Column(tc =>
-                {
-                    foreach (var rowObj in table)
-                    {
-                        if (rowObj is not MdTables.TableRow mdRow) continue;
-                        tc.Item().Background(mdRow.IsHeader ? "#E2E8F0" : "#FFFFFF")
-                            .BorderBottom(0.5f).BorderColor("#CBD5E1").Padding(4)
-                            .Row(r =>
-                            {
-                                foreach (var cellObj in mdRow)
-                                {
-                                    if (cellObj is not MdTables.TableCell mdCell) continue;
-                                    r.RelativeItem().Text(t =>
-                                    {
-                                        foreach (var sub in mdCell)
-                                        {
-                                            if (sub is ParagraphBlock cp)
-                                                RenderPdfInlines(t, cp.Inline, bold: mdRow.IsHeader);
-                                        }
-                                    });
-                                }
-                            });
-                    }
-                });
-                break;
-        }
-    }
-
-    private static void RenderPdfInlines(
-        TextDescriptor text,
-        ContainerInline? container,
-        bool bold = false,
-        bool italic = false,
-        bool strikethrough = false,
-        float size = 10.5f)
-    {
-        if (container is null) return;
-        foreach (var inline in container)
-        {
-            switch (inline)
-            {
-                case LiteralInline lit:
-                    {
-                        var span = text.Span(lit.Content.ToString()).FontSize(size);
-                        if (bold) span.Bold();
-                        if (italic) span.Italic();
-                        if (strikethrough) span.Strikethrough();
-                        break;
-                    }
-                case MdTasks.TaskList task:
-                    text.Span(task.Checked ? "☑ " : "☐ ").Bold().FontColor(task.Checked ? "#059669" : "#2563EB");
-                    break;
-                case EmphasisInline emph:
-                    bool isStrike = emph.DelimiterChar == '~';
-                    bool nextBold = bold || (!isStrike && emph.DelimiterCount >= 2);
-                    bool nextItalic = italic || (!isStrike && emph.DelimiterCount == 1);
-                    bool nextStrike = strikethrough || isStrike;
-                    RenderPdfInlines(text, emph, nextBold, nextItalic, nextStrike, size);
-                    break;
-                case CodeInline code:
-                    text.Span($" {code.Content} ").FontFamily("Consolas").FontSize(size - 0.5f).BackgroundColor("#E2E8F0");
-                    break;
-                case LinkInline link:
-                    if (link.IsImage)
-                    {
-                        break;
-                    }
-                    RenderPdfInlines(text, link, bold, italic, strikethrough, size);
-                    if (!string.IsNullOrWhiteSpace(link.Url)
-                        && !link.Url.StartsWith("attachment:", StringComparison.OrdinalIgnoreCase))
-                    {
-                        text.Span($" ({link.Url})").FontSize(Math.Max(7.5f, size - 1.5f)).FontColor("#2563EB");
-                    }
-                    break;
-                case AutolinkInline auto:
-                    text.Span(auto.Url).FontSize(size).FontColor("#2563EB");
-                    break;
-                case LineBreakInline:
-                    text.Span("\n");
-                    break;
-                case ContainerInline nested:
-                    RenderPdfInlines(text, nested, bold, italic, strikethrough, size);
-                    break;
-            }
-        }
+        static bool IsNamed(Attachment a, string name) =>
+            string.Equals(a.FileName, name, StringComparison.OrdinalIgnoreCase) || string.Equals(a.StoredPath, name, StringComparison.OrdinalIgnoreCase);
     }
 }

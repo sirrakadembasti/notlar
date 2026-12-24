@@ -31,11 +31,11 @@ public sealed class ShortcutMapTests
         var map = new ShortcutMap();
         var withDefault = ShortcutMap.Definitions.Where(d => d.DefaultGesture.Length > 0).ToList();
 
-        Assert.Equal(15, withDefault.Count);
+        Assert.Equal(19, withDefault.Count);
         Assert.Equal(ShortcutMap.Definitions.Count, ShortcutMap.Definitions.Select(d => d.Id).Distinct().Count());
         Assert.All(withDefault, d => Assert.Equal(d.Id, map.Find(Gesture(d.DefaultGesture), d.Scope)));
         Assert.Equal("Ctrl + 1", map.Labels["nav-all"]);
-        Assert.Equal("Kod Bloğu (Ctrl + Shift + K)", map.Tooltips["code"]);
+        Assert.Equal("Kod (Ctrl + Shift + K)", map.Tooltips["code"]);
         Assert.Equal("Ayarlar", map.Tooltips["open-settings"]);
         Assert.Equal("{}", map.Serialize());
     }
@@ -302,20 +302,20 @@ public sealed class ShortcutAndLayoutTests : IDisposable
             window.UpdateLayout();
 
             var editor = Descendants<NoteEditorView>(window).Single();
-            var textBox = (TextBox)editor.FindName("EditorTextBox");
-            Assert.True(textBox.ActualHeight >= 90, $"Metin alanı {textBox.ActualHeight:F0} px kaldı.");
+            var textBox = (NoteTextEditor)editor.FindName("EditorTextBox");
+            Assert.True(textBox.ActualHeight >= 130, $"Metin alanı {textBox.ActualHeight:F0} px kaldı.");
 
-            var toolbar = Descendants<Button>(editor)
-                .Where(b => b.IsVisible && (Equals(b.Command, vm.Workspace.Editor.InsertSnippetCommand)
-                                            || Equals(b.Command, vm.Workspace.Editor.DuplicateNoteCommand)
-                                            || Equals(b.Command, vm.Workspace.Editor.ToggleLockCommand)))
-                .Select(b => b.TranslatePoint(new Point(0, b.ActualHeight / 2), editor).Y)
-                .ToList();
-            Assert.Equal(10, toolbar.Count);
-            Assert.True(toolbar.Max() - toolbar.Min() < 3, "Araç çubuğu ikinci satıra taştı.");
-
-            var findButton = Descendants<Button>(editor).Single(b => Equals(b.Command, vm.Workspace.Editor.OpenFindCommand));
-            Assert.True(findButton.IsEnabled);
+            var bar = (Border)editor.FindName("ToolbarBorder");
+            var toolbar = Descendants<Button>(bar).Where(b => b.IsVisible).ToList();
+            Assert.True(toolbar.Count >= 13, $"Araç çubuğunda yalnızca {toolbar.Count} düğme var.");
+            Assert.All(toolbar, b =>
+            {
+                double left = b.TranslatePoint(default, bar).X, top = b.TranslatePoint(default, bar).Y;
+                Assert.True(top >= 0 && top + b.ActualHeight <= bar.ActualHeight + 0.5, "Araç çubuğu ikinci satıra taştı.");
+                Assert.True(left >= 0 && left + b.ActualWidth <= bar.ActualWidth + 0.5, $"{System.Windows.Automation.AutomationProperties.GetName(b)} düğmesi taştı.");
+            });
+            var edges = toolbar.Select(b => (Left: b.TranslatePoint(default, bar).X, b.ActualWidth)).OrderBy(b => b.Left).ToList();
+            Assert.All(edges.Zip(edges.Skip(1)), pair => Assert.True(pair.First.Left + pair.First.ActualWidth <= pair.Second.Left + 0.5, "Düğmeler üst üste bindi."));
         }
         finally
         {
@@ -386,7 +386,7 @@ public sealed class ShortcutAndLayoutTests : IDisposable
         try
         {
             var note = await new NoteRepository(_factory).CreateAsync(
-                "Şerit", "[[Bağlantı]]\n" + string.Join("\n", Enumerable.Range(1, 12).Select(i => $"- [ ] Görev {i}")));
+                "Şerit", string.Join("\n", Enumerable.Range(1, 24).Select(i => $"[[Bağlı olduğu uzun not başlığı {i}]]")));
             await new ReminderRepository(_factory).CreateAsync(note.Id, "Hatırlatıcı", DateTime.Now.AddDays(1));
             await vm.OpenNoteByIdAsync(note.Id);
             var editor = Descendants<NoteEditorView>(window).Single();
@@ -533,7 +533,7 @@ public sealed class ShortcutAndLayoutTests : IDisposable
     });
 
     [Fact]
-    public Task NoteList_ShowsTenNotesPerPage_AndKeepsThePageSensible() => WpfTestHost.RunAsync(async () =>
+    public Task NoteList_ShowsSixNotesPerPage_AndKeepsThePageSensible() => WpfTestHost.RunAsync(async () =>
     {
         using var bindingGate = new WpfUiVerificationTests.BindingErrorCapture();
         var notes = new NoteRepository(_factory);
@@ -542,8 +542,8 @@ public sealed class ShortcutAndLayoutTests : IDisposable
         var ws = vm.Workspace;
         Assert.False(ws.HasMultiplePages); // the six sample notes fit on one page
 
-        for (int i = 0; i < 115; i++) await notes.CreateAsync($"Sayfa denemesi {i}", "");
-        await vm.RefreshAllAsync(reloadEditor: false); // 121 notes
+        for (int i = 0; i < 67; i++) await notes.CreateAsync($"Sayfa denemesi {i}", "");
+        await vm.RefreshAllAsync(reloadEditor: false); // 73 notes
         var window = ShowOffScreen(vm);
         try
         {
@@ -560,7 +560,7 @@ public sealed class ShortcutAndLayoutTests : IDisposable
             for (int page = 1; page <= 13; page++)
             {
                 Assert.Equal(page, ws.CurrentPage);
-                Assert.Equal(page == 13 ? 1 : 10, ws.PagedNotes.Count);
+                Assert.Equal(page == 13 ? 1 : 6, ws.PagedNotes.Count);
                 Assert.Equal(5, ws.PageItems.Count);
                 Assert.Equal(page, Assert.Single(ws.PageItems, p => p.IsCurrent).Number);
                 seen.AddRange(ws.PagedNotes.Select(n => n.Id));
@@ -589,7 +589,7 @@ public sealed class ShortcutAndLayoutTests : IDisposable
             // A refresh keeps the page, opening a note turns to it, a new filter starts over.
             await vm.RefreshAllAsync(reloadEditor: false);
             Assert.Equal(12, ws.CurrentPage);
-            await vm.OpenNoteByIdAsync(ws.Notes[34].Id);
+            await vm.OpenNoteByIdAsync(ws.Notes[20].Id);
             Assert.Equal(4, ws.CurrentPage);
             vm.StatsHeader.SetSortOption(NoteSortOption.TitleAsc);
             await vm.RefreshNotesListAsync();
@@ -597,7 +597,7 @@ public sealed class ShortcutAndLayoutTests : IDisposable
 
             // Bulk selection still covers every page.
             ws.SelectAllNotesForBulk();
-            Assert.Equal(120, ws.BulkSelectedCount);
+            Assert.Equal(72, ws.BulkSelectedCount);
             Assert.Empty(bindingGate.Errors);
         }
         finally

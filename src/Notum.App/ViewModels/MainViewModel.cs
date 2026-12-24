@@ -298,6 +298,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             await RefreshAllAsync(reloadEditor: false);
             await RefreshNotificationsAsync();
         }), "Workspace.Editor.NoteSaved");
+        Workspace.Editor.SpellCheckToggled += (_, isOn) => RunEventAsync(() => _settingsRepo.SetAsync(Services.ExportService.SpellCheckKey, isOn ? "true" : "false"), "Workspace.Editor.SpellCheckToggled");
         Workspace.Editor.AddReminderRequested += (_, note) => RunEventAsync(() => HandleAddReminderAsync(note), "Workspace.Editor.AddReminderRequested");
         Workspace.Editor.NoteRemoved += (_, _) => RunEventAsync(() => RefreshAfterRemovalAsync(activeNoteRemoved: true), "Workspace.Editor.NoteRemoved");
 
@@ -537,6 +538,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             Workspace.Editor.EditorFontFamily = fontFamily;
         }
+
+        Workspace.Editor.IsSpellCheckEnabled = !string.Equals(all.GetValueOrDefault(Services.ExportService.SpellCheckKey), "false", StringComparison.OrdinalIgnoreCase);
 
         if (double.TryParse(all.GetValueOrDefault("MaxAttachmentSizeMb", "3"), NumberStyles.Float, CultureInfo.InvariantCulture, out var maxMb))
         {
@@ -1053,6 +1056,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             case "note-reminder" when editor.CanEditActiveContent: editor.RequestAddReminderCommand.Execute(null); break;
             case "note-archive" when editor.CanEditActiveContent: await editor.ToggleArchiveCommand.ExecuteAsync(null); break;
             case "note-duplicate" when editor.IsEditable: await editor.DuplicateNoteCommand.ExecuteAsync(null); break;
+            case "note-print" when editor.CanPrint: editor.PrintCommand.Execute(false); break;
             case "note-lock" when editor.IsEditable: await editor.ToggleLockCommand.ExecuteAsync(null); break;
         }
     }
