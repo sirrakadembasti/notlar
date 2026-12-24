@@ -277,7 +277,7 @@ public sealed class ShortcutAndLayoutTests : IDisposable
     }
 
     [Fact]
-    public Task EditorAtMinimumWindowSize_KeepsToolbarInOneRow_AndRoomForText() => WpfTestHost.RunAsync(async () =>
+    public Task EditorAtMinimumWindowSize_KeepsToolbarInTwoRows_AndRoomForText() => WpfTestHost.RunAsync(async () =>
     {
         using var vm = CreateMainViewModel();
         await vm.InitializeAsync();
@@ -307,15 +307,20 @@ public sealed class ShortcutAndLayoutTests : IDisposable
 
             var bar = (Border)editor.FindName("ToolbarBorder");
             var toolbar = Descendants<Button>(bar).Where(b => b.IsVisible).ToList();
-            Assert.True(toolbar.Count >= 13, $"Araç çubuğunda yalnızca {toolbar.Count} düğme var.");
+            Assert.True(toolbar.Count >= 24, $"Araç çubuğunda yalnızca {toolbar.Count} düğme var.");
             Assert.All(toolbar, b =>
             {
                 double left = b.TranslatePoint(default, bar).X, top = b.TranslatePoint(default, bar).Y;
-                Assert.True(top >= 0 && top + b.ActualHeight <= bar.ActualHeight + 0.5, "Araç çubuğu ikinci satıra taştı.");
+                Assert.True(top >= 0 && top + b.ActualHeight <= bar.ActualHeight + 0.5, "Araç çubuğu üçüncü satıra taştı.");
                 Assert.True(left >= 0 && left + b.ActualWidth <= bar.ActualWidth + 0.5, $"{System.Windows.Automation.AutomationProperties.GetName(b)} düğmesi taştı.");
             });
-            var edges = toolbar.Select(b => (Left: b.TranslatePoint(default, bar).X, b.ActualWidth)).OrderBy(b => b.Left).ToList();
-            Assert.All(edges.Zip(edges.Skip(1)), pair => Assert.True(pair.First.Left + pair.First.ActualWidth <= pair.Second.Left + 0.5, "Düğmeler üst üste bindi."));
+            var rows = toolbar.GroupBy(b => b.TranslatePoint(default, bar).Y > bar.ActualHeight / 2 - 4).ToList();
+            Assert.Equal(2, rows.Count);
+            Assert.All(rows, row =>
+            {
+                var edges = row.Select(b => (Left: b.TranslatePoint(default, bar).X, b.ActualWidth)).OrderBy(b => b.Left).ToList();
+                Assert.All(edges.Zip(edges.Skip(1)), pair => Assert.True(pair.First.Left + pair.First.ActualWidth <= pair.Second.Left + 0.5, "Düğmeler üst üste bindi."));
+            });
         }
         finally
         {

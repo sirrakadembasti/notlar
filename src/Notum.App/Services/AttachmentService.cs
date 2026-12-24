@@ -191,12 +191,24 @@ public class AttachmentService : IAttachmentService
         return (fallbackPath, fallbackStream);
     }
 
+    /// <summary>Metindeki görseller eki adıyla bulur; aynı adlı ikinci dosya bu yüzden numara alır.</summary>
+    private static string UniqueName(string fileName, IReadOnlyCollection<Attachment> existing)
+    {
+        var name = fileName;
+        for (int i = 2; existing.Any(a => string.Equals(a.FileName, name, StringComparison.OrdinalIgnoreCase)); i++)
+        {
+            name = $"{Path.GetFileNameWithoutExtension(fileName)} ({i}){Path.GetExtension(fileName)}";
+        }
+        return name;
+    }
+
     private async Task<Attachment> PersistCopiedFileAsync(long noteId, string fileName, string destPath, long sizeBytes)
     {
         try
         {
             var storedRelative = _factory.ToRelativeAttachmentPath(destPath);
-            return await _repository.AddAsync(noteId, fileName, storedRelative, sizeBytes, enforceLimit: true);
+            var displayName = UniqueName(fileName, await _repository.GetByNoteIdAsync(noteId));
+            return await _repository.AddAsync(noteId, displayName, storedRelative, sizeBytes, enforceLimit: true);
         }
         catch
         {

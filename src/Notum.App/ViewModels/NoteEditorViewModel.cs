@@ -146,6 +146,22 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
     public event EventHandler<bool>? PrintRequested;
     public event EventHandler<bool>? SpellCheckToggled;
 
+    /// <summary>Son kullanılan yazıcı; yazdırma penceresi onunla açılır.</summary>
+    public string? LastPrinter { get; set; }
+    public event EventHandler<string>? PrinterUsed;
+
+    /// <summary>Uygulama kilitlenince önizlemede açık kalan not okunmasın diye.</summary>
+    public event EventHandler? PrintPreviewCloseRequested;
+
+    public void ClosePrintPreview() => PrintPreviewCloseRequested?.Invoke(this, EventArgs.Empty);
+
+    public void RememberPrinter(string name)
+    {
+        if (name == LastPrinter) return;
+        LastPrinter = name;
+        PrinterUsed?.Invoke(this, name);
+    }
+
     public NoteEditorViewModel(
         INoteRepository noteRepo,
         ITagRepository tagRepo,
@@ -200,6 +216,7 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
             return;
         }
 
+        ClosePrintPreview();
         _sessionPassword = null;
         var prevSuppress = _suppressAutoSave;
         _suppressAutoSave = true;
@@ -1059,35 +1076,140 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
         return true;
     }
 
+    /// <summary>Panodaki ekran görüntüsünü ekler; dosya sınırını aşıyorsa kopyayı küçültüp haber verir.</summary>
     public async Task AttachBytesAndInsertImageAsync(string fileName, byte[] imageBytes)
     {
-        if (CurrentNote is null || !CanEditActiveContent) return;
+        if (CurrentNote is null || !CanEditActiveContent || !ConfirmUnencryptedAttachment()) return;
         int version = _loadVersion;
-        long noteId = CurrentNote.Id;
+        long noteId = CurrentNote.Id, limit = _attachmentService.MaxFileSizeBytes;
+        bool shrunk = imageBytes.LongLength > limit;
+        if (shrunk)
+        {
+            var prepared = await Task.Run(() =>
+            {
+                using var stream = new System.IO.MemoryStream(imageBytes);
+                return NoteImages.Prepare(stream, fileName, limit);
+            });
+            if (prepared.Data is null) throw new InvalidOperationException(prepared.Problem);
+            (fileName, imageBytes) = (prepared.FileName, prepared.Data);
+        }
         var att = await _attachmentService.AttachBytesAsync(noteId, fileName, imageBytes);
         if (version != _loadVersion || CurrentNote?.Id != noteId) return;
         Attachments.Insert(0, att);
         NotifyCollectionFlags();
         RawSnippetInsertRequested?.Invoke(this, ImageMarkdown(att.FileName));
         NoteSaved?.Invoke(this, EventArgs.Empty);
+        if (shrunk) ShowWarningMessage?.Invoke($"Görsel {_attachmentService.MaxFileSizeMb:0.##} MB sınırını aştığı için küçültülerek eklendi.");
     }
+
+    private bool ConfirmUnencryptedAttachment() => !IsNoteLocked || ConfirmAction is null || ConfirmAction(
+        "Kilitli Nota Dosya Ekle",
+        "Kilitli notun metni şifrelenir, ancak ekleri bu bilgisayarda şifrelenmeden saklanır. Gizli bir dosya eklemeyin. Yine de eklensin mi?");
+
+    /// <summary>
+    /// Yapıştırılan, sürüklenen veya seçilen dosyaları nota ekler. Görseller metnin içinde görünür, diğer dosyalar tıklanabilir
+    /// ad olur. Eklenemeyen dosya ötekileri durdurmaz; sorunların hepsi tek mesajda bildirilir.
+    /// </summary>
+    public async Task AddFilesAsync(IReadOnlyList<string> paths)
+    {
+        if (paths.Count == 0 || CurrentNote is null || !CanEditActiveContent || !ConfirmUnencryptedAttachment()) return;
+        int version = _loadVersion;
+        long noteId = CurrentNote.Id, limit = _attachmentService.MaxFileSizeBytes;
+        var markdown = new System.Text.StringBuilder();
+        var failed = new List<(string Name, string Reason)>();
+        var notes = new List<(string Name, string Reason)>();
+
+        foreach (var path in paths)
+        {
+            var name = System.IO.Path.GetFileName(System.IO.Path.TrimEndingDirectorySeparator(path));
+            try
+            {
+                if (System.IO.Directory.Exists(path))
+                {
+                    failed.Add((name, "klasörler eklenemez; içindeki dosyaları seçip ekleyin"));
+                    continue;
+                }
+                var info = new System.IO.FileInfo(path);
+                if (!info.Exists)
+                {
+                    failed.Add((name, "dosya bulunamadı"));
+                    continue;
+                }
+
+                var image = NoteImages.IsImageFile(path) ? await Task.Run(() => NoteImages.Prepare(path, limit)) : null;
+                if (image?.Data is null && info.Length > limit)
+                {
+                    failed.Add(($"{name} ({info.Length / (1024.0 * 1024.0):0.#} MB)", image?.Problem
+                        ?? $"{_attachmentService.MaxFileSizeMb:0.##} MB dosya sınırını aşıyor (sınır Ayarlar > Genel & Editör bölümünden değiştirilebilir)"));
+                    continue;
+                }
+
+                var att = image?.Data is { } data
+                    ? await _attachmentService.AttachBytesAsync(noteId, image.FileName, data)
+                    : await _attachmentService.AttachFileAsync(noteId, path);
+                if (version != _loadVersion || CurrentNote?.Id != noteId) return;
+                Attachments.Insert(0, att);
+                markdown.Append(image is { Problem: null } ? ImageMarkdown(att.FileName) : FileMarkdown(att.FileName));
+                if (image?.Problem is { } problem) notes.Add((name, $"notta gösterilemiyor, dosya olarak eklendi: {problem}"));
+                else if (image?.Data is not null) notes.Add((name, $"{_attachmentService.MaxFileSizeMb:0.##} MB sınırını aştığı için küçültülerek eklendi; asıl dosyanız değişmedi"));
+            }
+            catch (Exception ex)
+            {
+                AppLogger.LogError("NoteEditorViewModel.AddFiles", ex);
+                failed.Add((name, ex switch
+                {
+                    LimitReachedException => ex.Message,
+                    UnauthorizedAccessException => "dosyayı okuma izniniz yok",
+                    System.IO.IOException => "dosya okunamadı; başka bir program kullanıyor olabilir",
+                    _ => ex.Message
+                }));
+            }
+        }
+
+        if (version != _loadVersion || CurrentNote?.Id != noteId) return;
+        if (markdown.Length > 0)
+        {
+            NotifyCollectionFlags();
+            RawSnippetInsertRequested?.Invoke(this, markdown.ToString());
+            NoteSaved?.Invoke(this, EventArgs.Empty);
+        }
+        var message = string.Join("\n\n", new[] { Describe("Eklenemeyen dosyalar:", failed), Describe("Eklenen dosyalarla ilgili bilgi:", notes) }.Where(t => t.Length > 0));
+        if (message.Length > 0) ShowWarningMessage?.Invoke(message);
+
+        static string Describe(string heading, List<(string Name, string Reason)> items) => items.Count == 0 ? string.Empty
+            : heading + string.Concat(items.GroupBy(i => i.Reason).Select(g =>
+                $"\n• {string.Join(", ", g.Take(5).Select(i => i.Name))}{(g.Count() > 5 ? $" ve {g.Count() - 5} dosya daha" : string.Empty)}: {g.Key}"));
+    }
+
+    /// <summary>Metinde tıklanınca eki açan dosya adı.</summary>
+    private static string FileMarkdown(string fileName) => NoteMarkdown.Write(
+        [new NoteLine { Spans = [new TextSpan(fileName, new TextStyle { Link = AttachmentScheme + EncodeAddress(fileName) })] }]) + "\n";
+
+    private const string AttachmentScheme = "attachment:";
+
+    private static string EncodeAddress(string fileName) =>
+        fileName.Replace("%", "%25").Replace("(", "%28").Replace(")", "%29").Replace(" ", "%20").Replace("\u00A0", "%C2%A0");
 
     /// <summary>Dosya adındaki ayraçlar resim yazımını bozmasın diye adreste kodlanır.</summary>
     private static string ImageMarkdown(string fileName)
     {
         var label = fileName.Replace('[', '(').Replace(']', ')');
-        var address = fileName.Replace("%", "%25").Replace("(", "%28").Replace(")", "%29");
-        return $"![{label}](attachment:{address})\n";
+        return $"![{label}]({AttachmentScheme}{EncodeAddress(fileName)})\n";
+    }
+
+    /// <summary>Metindeki <c>attachment:ad</c> adresinin gösterdiği ek; kaldırılmışsa <c>null</c>.</summary>
+    public Attachment? FindAttachment(string url)
+    {
+        if (IsLockedAndSealed || !url.StartsWith(AttachmentScheme, StringComparison.OrdinalIgnoreCase)) return null;
+        var name = url[AttachmentScheme.Length..].Trim();
+        var decoded = Uri.UnescapeDataString(name);
+        return Attachments.FirstOrDefault(a => string.Equals(a.FileName, name, StringComparison.OrdinalIgnoreCase))
+            ?? Attachments.FirstOrDefault(a => string.Equals(a.FileName, decoded, StringComparison.OrdinalIgnoreCase));
     }
 
     public string? ResolveImagePath(string url)
     {
-        const string scheme = "attachment:";
-        if (IsLockedAndSealed || !url.StartsWith(scheme, StringComparison.OrdinalIgnoreCase)) return null;
-        var name = url[scheme.Length..].Trim();
-        var decoded = Uri.UnescapeDataString(name);
-        var match = Attachments.FirstOrDefault(a => string.Equals(a.FileName, name, StringComparison.OrdinalIgnoreCase))
-                    ?? Attachments.FirstOrDefault(a => string.Equals(a.FileName, decoded, StringComparison.OrdinalIgnoreCase));
+        var match = FindAttachment(url);
         try
         {
             return match is null ? null : _attachmentService.ResolveAttachmentPath(match.StoredPath);
@@ -1097,28 +1219,6 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
             AppLogger.LogError("NoteEditorViewModel.ResolveImagePath", ex);
             return null;
         }
-    }
-
-    public async Task AttachDroppedFileAsync(string filePath)
-    {
-        if (CurrentNote is null || !CanEditActiveContent) return;
-        int version = _loadVersion;
-        long noteId = CurrentNote.Id;
-        var att = await _attachmentService.AttachFileAsync(noteId, filePath);
-        if (version != _loadVersion || CurrentNote?.Id != noteId) return;
-        Attachments.Insert(0, att);
-        NotifyCollectionFlags();
-
-        var ext = System.IO.Path.GetExtension(filePath);
-        if (ext.Equals(".png", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".jpg", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".jpeg", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".gif", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".bmp", StringComparison.OrdinalIgnoreCase))
-        {
-            RawSnippetInsertRequested?.Invoke(this, ImageMarkdown(att.FileName));
-        }
-        NoteSaved?.Invoke(this, EventArgs.Empty);
     }
 
     [RelayCommand]

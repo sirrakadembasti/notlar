@@ -6,6 +6,16 @@ Sürüm numarası üç bölümdür: **büyük.küçük.düzeltme**.
 - **Küçük** (1.1.0): yeni özellikler
 - **Düzeltme** (1.0.1): yalnızca hata düzeltmeleri
 
+## 1.6.0 - 24.12.2026
+
+- Bilgisayarda kopyalanan dosya ve görseller artık nota yapıştırılabilir (sağ tık, `Ctrl + V` veya sürükle bırak). Görseller notun içinde genişliğe sığdırılarak, belgeler tıklanabilir dosya adıyla görünür.
+- Boyut sınırını aşan görsellerin nota eklenen kopyası küçültülür; bilgisayarınızdaki asıl dosya değişmez. Telefon fotoğrafları doğru yönde gösterilir.
+- Eklenemeyen ya da notta gösterilemeyen dosyalar, nedenleriyle birlikte tek mesajda bildirilir.
+- Not başına ek sayısı 5'ten 10'a çıktı (toplam yine 50 MB). Kilitli nota dosya eklerken, eklerin şifrelenmediği hatırlatılır.
+- Yeni **Yazdır** penceresi: gerçek sayfa önizlemesi, yazıcı, yön, renk, sayfa aralığı, kopya sayısı ve PDF. Varsayılan dikey ve siyah beyazdır; son yazıcı hatırlanır.
+- Biçim araç çubuğu iki satır oldu; bütün düğmeler görünür, ⋯ menüsünde yalnızca nota ait işlemler kaldı.
+- Düzeltme: aynı adlı iki görselde ikisi de aynı resmi gösteriyordu.
+
 ## 1.5.0 - 24.12.2026
 
 - Ayarlar'da **Hakkında** sekmesi var: sürüm, yapan kişi, lisans ve kullanılan açık kaynak bileşenler.

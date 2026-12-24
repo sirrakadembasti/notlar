@@ -42,7 +42,7 @@ public static class NotePrintDocument
         return string.Join("   •   ", parts);
     }
 
-    public static FlowDocument Create(IReadOnlyList<PrintableNote> notes, string fontFamily, Size page)
+    public static FlowDocument Create(IReadOnlyList<PrintableNote> notes, string fontFamily, Size page, bool color = true)
     {
         var document = NewDocument(fontFamily, page.Width - 2 * Margin);
         document.PageWidth = page.Width;
@@ -70,7 +70,23 @@ public static class NotePrintDocument
                 AddLines(document.Blocks, NoteMarkdown.Parse(note.Markdown), note.ResolveImagePath, page.Width - 2 * Margin);
             }
         }
+        if (!color) MakeGray(document);
         return document;
+    }
+
+    /// <summary>Renkleri yazıcının sürücüsüne bırakmadan griye çevirir; böylece önizleme ile çıktı aynı olur.</summary>
+    private static void MakeGray(DependencyObject element)
+    {
+        foreach (var property in new[] { TextElement.ForegroundProperty, TextElement.BackgroundProperty, Block.BorderBrushProperty, TableCell.BorderBrushProperty, ListItem.BorderBrushProperty })
+        {
+            if (element.ReadLocalValue(property) is not SolidColorBrush { Color: var c }) continue;
+            byte gray = NoteImages.Luminance(c.R, c.G, c.B);
+            var brush = new SolidColorBrush(Color.FromArgb(c.A, gray, gray, gray));
+            brush.Freeze();
+            element.SetValue(property, brush);
+        }
+        if (element is Image { Source: System.Windows.Media.Imaging.BitmapSource source } image) image.Source = NoteImages.ToGray(source);
+        foreach (var child in LogicalTreeHelper.GetChildren(element).OfType<DependencyObject>().ToList()) MakeGray(child);
     }
 
     /// <summary>Word gibi programlara yapıştırmak için; liste ve başlıklar oranın kendi biçimleri olur.</summary>
@@ -170,12 +186,13 @@ public static class NotePrintDocument
         for (int i = 0; i < spans.Count; i++)
         {
             var span = spans[i];
-            var inline = NoteParagraphs.CreateInline(span, url => NoteParagraphs.LoadImage(resolveImage?.Invoke(url)), width - 40);
+            var inline = NoteParagraphs.CreateInline(span, url => NoteImages.Load(resolveImage?.Invoke(url)), width - 40);
             if (span.Style.Highlight is not null) inline.Background = NoteParagraphs.HighlightBrush(span.Style.Highlight);
             target.Add(inline);
             if (span.Style.Link is not { } link) continue;
             if (span.Style.Color is null) inline.Foreground = Accent;
             // Paper has no clickable links, so the address follows the text unless it is the text.
+            if (link.StartsWith("attachment:", StringComparison.OrdinalIgnoreCase)) continue;
             bool isEnd = i + 1 == spans.Count || spans[i + 1].Style.Link != link;
             if (isEnd && !link.Contains(span.Text.Trim(), StringComparison.OrdinalIgnoreCase)) target.Add(new Run($" ({link})") { Foreground = Muted, FontSize = BodySize * 0.8 });
         }
@@ -266,6 +283,8 @@ public sealed class NumberedPaginator : DocumentPaginator
     {
         var page = _inner.GetPage(pageNumber);
         if (page == DocumentPage.Missing) return page;
+        // The preview asks for the same page again when the user goes back to it.
+        if (VisualTreeHelper.GetParent(page.Visual) is ContainerVisual previous) previous.Children.Remove(page.Visual);
 
         var footer = new DrawingVisual();
         using (var dc = footer.RenderOpen())
@@ -281,66 +300,41 @@ public sealed class NumberedPaginator : DocumentPaginator
         return new DocumentPage(visual, page.Size, page.BleedBox, page.ContentBox);
 
         FormattedText Text(string text) => new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-            new Typeface(_font, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), 10, Brushes.SlateGray, 1);
+            new Typeface(_font, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), 10, Brushes.DimGray, 1);
     }
 }
 
 public static class NotePrinter
 {
-    /// <summary>Windows yazdırma penceresini açar ve seçilen yazıcıya gönderir; vazgeçilirse <c>false</c>.</summary>
-    public static bool Print(PrintableNote note, string fontFamily)
+    /// <summary>Önizlemenin, yazıcının ve PDF'in ortak sayfaları.</summary>
+    public static DocumentPaginator CreatePages(IReadOnlyList<PrintableNote> notes, string fontFamily, PrintSettings settings, Size paper, int repeat = 1)
     {
-        var dialog = new PrintDialog { UserPageRangeEnabled = true };
-        if (dialog.ShowDialog() != true) return false;
-
-        double width = dialog.PrintableAreaWidth, height = dialog.PrintableAreaHeight;
-        var page = width > 200 && height > 200 ? new Size(width, height) : NotePrintDocument.A4;
-        DocumentPaginator paginator = new NumberedPaginator(NotePrintDocument.Create([note], fontFamily, page));
-        if (dialog.PageRangeSelection == PageRangeSelection.UserPages)
-        {
-            paginator = new RangePaginator(paginator, dialog.PageRange.PageFrom - 1, dialog.PageRange.PageTo - 1);
-        }
-        dialog.PrintDocument(paginator, string.IsNullOrWhiteSpace(note.Title) ? "Notum" : note.Title);
-        return true;
+        var all = new NumberedPaginator(NotePrintDocument.Create(notes, fontFamily, settings.PageSize(paper), settings.Color));
+        var pages = PrintSettings.ParsePages(settings.Pages, all.PageCount) ?? throw new InvalidOperationException("Sayfa aralığı anlaşılamadı.");
+        if (repeat > 1) pages = Enumerable.Repeat(pages, repeat).SelectMany(p => p).ToArray();
+        return pages.Length == all.PageCount && repeat == 1 ? all : new SelectedPagesPaginator(all, pages);
     }
 
     /// <summary>
     /// Notları PDF dosyasına yazar. Belge ayrı bir iş parçacığında kurulur, bu yüzden uzun dışa aktarımlar arayüzü dondurmaz.
     /// </summary>
-    public static Task SavePdfAsync(string filePath, IReadOnlyList<PrintableNote> notes, string fontFamily, string title)
+    public static Task SavePdfAsync(string filePath, IReadOnlyList<PrintableNote> notes, string fontFamily, string title, PrintSettings? settings = null, Size? paper = null)
     {
-        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var thread = new Thread(() =>
+        return PrinterService.RunSta(() =>
         {
-            try
-            {
-                var bytes = PdfWriter.Write(new NumberedPaginator(NotePrintDocument.Create(notes, fontFamily, NotePrintDocument.A4)), title);
-                System.IO.File.WriteAllBytes(filePath, bytes);
-                completion.SetResult();
-            }
-            catch (Exception ex)
-            {
-                completion.SetException(ex);
-            }
-            finally
-            {
-                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
-        }) { IsBackground = true, Name = "Notum PDF" };
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        return completion.Task;
+            var bytes = PdfWriter.Write(CreatePages(notes, fontFamily, settings ?? new PrintSettings(Color: true), paper ?? NotePrintDocument.A4), title);
+            System.IO.File.WriteAllBytes(filePath, bytes);
+            return true;
+        });
     }
+}
 
-    internal sealed class RangePaginator(DocumentPaginator inner, int first, int last) : DocumentPaginator
-    {
-        private readonly int _first = Math.Clamp(first, 0, Math.Max(0, inner.PageCount - 1));
-        private readonly int _last = Math.Clamp(last, 0, Math.Max(0, inner.PageCount - 1));
-
-        public override bool IsPageCountValid => true;
-        public override int PageCount => Math.Max(0, _last - _first + 1);
-        public override Size PageSize { get => inner.PageSize; set => inner.PageSize = value; }
-        public override IDocumentPaginatorSource Source => inner.Source;
-        public override DocumentPage GetPage(int pageNumber) => inner.GetPage(_first + pageNumber);
-    }
+/// <summary>Bir belgenin yalnızca verilen sayfaları; aynı sayfa birden çok kez istenebilir.</summary>
+internal sealed class SelectedPagesPaginator(DocumentPaginator inner, int[] pages) : DocumentPaginator
+{
+    public override bool IsPageCountValid => true;
+    public override int PageCount => pages.Length;
+    public override Size PageSize { get => inner.PageSize; set => inner.PageSize = value; }
+    public override IDocumentPaginatorSource Source => inner.Source;
+    public override DocumentPage GetPage(int pageNumber) => pageNumber < pages.Length ? inner.GetPage(pages[pageNumber]) : DocumentPage.Missing;
 }

@@ -14,7 +14,7 @@ public static class CollectionLimits
     /// <summary>Only reminders that are not completed count, so a recurring reminder never blocks itself.</summary>
     public const int MaxActiveRemindersPerNote = 2;
 
-    public const int MaxAttachmentsPerNote = 5;
+    public const int MaxAttachmentsPerNote = 10;
     public const int MaxAttachmentMegabytesPerNote = 50;
     public const long MaxAttachmentBytesPerNote = MaxAttachmentMegabytesPerNote * 1024L * 1024L;
 

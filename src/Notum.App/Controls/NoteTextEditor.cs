@@ -102,6 +102,9 @@ public class NoteTextEditor : RichTextBox
     /// <summary>Resim adresini (<c>attachment:…</c>) dosya yoluna çevirir.</summary>
     public Func<string, string?>? ResolveImagePath { get; set; }
 
+    /// <summary>Panodaki dosya veya görseli nota ekler; panoda metin varsa <c>false</c> döner ve metin yapıştırılır.</summary>
+    public Func<bool>? PasteFilesOrImage { get; set; }
+
     /// <summary>Metin sınırı aşacağı için yapılmayan işlemde çağrılır.</summary>
     public event EventHandler? LimitReached;
 
@@ -197,7 +200,7 @@ public class NoteTextEditor : RichTextBox
 
     private Paragraph CreateParagraph(NoteLine line) => NoteParagraphs.Create(line, FontSize, LoadImage, MaxImageWidth);
 
-    private ImageSource? LoadImage(string url) => NoteParagraphs.LoadImage(ResolveImagePath?.Invoke(url));
+    private ImageSource? LoadImage(string url) => NoteImages.Load(ResolveImagePath?.Invoke(url));
 
     private double MaxImageWidth => Math.Max(120, ActualWidth - 60);
 
@@ -553,14 +556,17 @@ public class NoteTextEditor : RichTextBox
             }
 
             var first = lines[0];
+            // Whole lines put in front of a heading or list item push it down as it is.
+            bool pushesDown = caret == 0 && !isEmpty && lines.Count > 1 && lines[^1] is { Kind: LineKind.Text, Length: 0 };
             var result = new List<NoteLine>
             {
                 // Into an empty plain line the pasted line keeps its own type, otherwise it joins the line it lands in.
-                isEmpty && (current.Kind == LineKind.Text || first.Kind != LineKind.Text)
+                pushesDown || isEmpty && (current.Kind == LineKind.Text || first.Kind != LineKind.Text)
                     ? first.WithSpans(first.Spans)
                     : current.WithSpans([.. left, .. first.Spans])
             };
             result.AddRange(lines.Skip(1).Select(l => l.WithSpans(l.Spans)));
+            if (pushesDown) result[^1] = current.WithSpans([]);
             int offset = result[^1].Length;
             result[^1].Spans.AddRange(right);
 
@@ -880,6 +886,27 @@ public class NoteTextEditor : RichTextBox
         }
     }
 
+    public void PasteFromClipboard()
+    {
+        // WPF refuses its own paste command for copied files, so it must not be asked first.
+        if (!IsReadOnly && PasteFilesOrImage?.Invoke() != true) Paste();
+    }
+
+    /// <summary>Panoda ne olduğu; başka bir program panoyu tutuyorsa denemeye izin verilir.</summary>
+    private static (bool Any, bool Text) ClipboardState()
+    {
+        try
+        {
+            bool text = Clipboard.ContainsText();
+            return (text || Clipboard.ContainsFileDropList() || Clipboard.ContainsImage()
+                || Clipboard.ContainsData(ClipboardFormat) || Clipboard.ContainsData(DataFormats.Rtf) || Clipboard.ContainsData("FileGroupDescriptorW"), text);
+        }
+        catch (System.Runtime.InteropServices.ExternalException)
+        {
+            return (true, true);
+        }
+    }
+
     public void PastePlainText()
     {
         if (IsReadOnly) return;
@@ -1035,8 +1062,9 @@ public class NoteTextEditor : RichTextBox
         Add("Kopyala", Copy, enabled: !Selection.IsEmpty);
         if (!IsReadOnly)
         {
-            Add("Yapıştır", Paste);
-            Add("Düz metin olarak yapıştır", PastePlainText);
+            var clipboard = ClipboardState();
+            Add("Yapıştır", PasteFromClipboard, enabled: clipboard.Any);
+            Add("Düz metin olarak yapıştır", PastePlainText, enabled: clipboard.Text);
         }
         Add("Tümünü seç", SelectAll);
 

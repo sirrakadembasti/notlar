@@ -143,34 +143,8 @@ internal static class NoteParagraphs
                 MaxWidth = maxWidth,
                 ToolTip = span.Text
             }
-            : new TextBlock { Text = $"[Görsel: {span.Text}]", FontStyle = FontStyles.Italic, Opacity = 0.7 };
+            : new TextBlock { Text = $"[Görsel gösterilemiyor: {span.Text}]", FontStyle = FontStyles.Italic, Opacity = 0.7 };
         return new InlineUIContainer(child) { Tag = span };
-    }
-
-    /// <summary>Resmi dosyayı kilitlemeden ve gereğinden büyük açmadan yükler; açılamıyorsa <c>null</c>.</summary>
-    public static ImageSource? LoadImage(string? path)
-    {
-        if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
-        try
-        {
-            using var stream = File.OpenRead(path);
-            int width = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0].PixelWidth;
-            stream.Position = 0;
-            var image = new BitmapImage();
-            image.BeginInit();
-            image.CacheOption = BitmapCacheOption.OnLoad;
-            image.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
-            if (width > 1600) image.DecodePixelWidth = 1600;
-            image.StreamSource = stream;
-            image.EndInit();
-            image.Freeze();
-            return image;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException or ArgumentException or OverflowException)
-        {
-            AppLogger.LogError("NoteParagraphs.LoadImage", ex);
-            return null;
-        }
     }
 
     public static void SetFormat(Paragraph p, NoteLine line, double fontSize)

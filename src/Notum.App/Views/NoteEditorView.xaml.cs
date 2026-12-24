@@ -16,6 +16,7 @@ using Notum.App.Data;
 using Notum.App.Models;
 using Notum.App.Services;
 using Notum.App.ViewModels;
+using Notum.App.Views.Dialogs;
 
 namespace Notum.App.Views;
 
@@ -32,13 +33,13 @@ public partial class NoteEditorView : UserControl
         DataContextChanged += OnDataContextChanged;
         EditorTextBox.TextChanged += EditorTextBox_OnTextChanged;
         EditorTextBox.ResolveImagePath = url => _vm?.ResolveImagePath(url);
+        EditorTextBox.PasteFilesOrImage = TryPasteFilesOrImage;
         EditorTextBox.LimitReached += (_, _) => _vm?.ShowWarningMessage?.Invoke(
             $"Bir not en fazla {CollectionLimits.MaxNoteContentLength} karakter olabilir (renk ve boyut gibi biçimler de yer kaplar). Bu işlem sığmadığı için yapılmadı.");
         EditorTextBox.LinkActivated += (_, target) => OpenLink(target);
         SizeChanged += (_, e) =>
         {
             IsCompactToolbar = e.NewSize.Width < CompactToolbarWidth;
-            IsWideToolbar = e.NewSize.Width >= WideToolbarWidth;
             TagsScrollViewer.MaxWidth = Math.Max(120, e.NewSize.Width * 0.5);
             UpdateDetailsMaxHeight();
         };
@@ -50,7 +51,6 @@ public partial class NoteEditorView : UserControl
     }
 
     private const double CompactToolbarWidth = 580;
-    private const double WideToolbarWidth = 720;
 
     public static readonly DependencyProperty IsCompactToolbarProperty =
         DependencyProperty.Register(nameof(IsCompactToolbar), typeof(bool), typeof(NoteEditorView), new PropertyMetadata(false));
@@ -60,16 +60,6 @@ public partial class NoteEditorView : UserControl
     {
         get => (bool)GetValue(IsCompactToolbarProperty);
         private set => SetValue(IsCompactToolbarProperty, value);
-    }
-
-    public static readonly DependencyProperty IsWideToolbarProperty =
-        DependencyProperty.Register(nameof(IsWideToolbar), typeof(bool), typeof(NoteEditorView), new PropertyMetadata(false));
-
-    /// <summary>Geniş editörde girinti, hizalama, alıntı ve kod düğmeleri de görünür.</summary>
-    public bool IsWideToolbar
-    {
-        get => (bool)GetValue(IsWideToolbarProperty);
-        private set => SetValue(IsWideToolbarProperty, value);
     }
 
     private const double MinTextHeight = 110;
@@ -229,6 +219,7 @@ public partial class NoteEditorView : UserControl
             _vm.FindNextRequested -= OnFindNextRequested;
             _vm.ReplaceRequested -= OnReplaceRequested;
             _vm.PrintRequested -= OnPrintRequested;
+            _vm.PrintPreviewCloseRequested -= OnPrintPreviewCloseRequested;
             _vm.PropertyChanged -= OnVmPropertyChanged;
         }
 
@@ -240,6 +231,7 @@ public partial class NoteEditorView : UserControl
             _vm.FindNextRequested += OnFindNextRequested;
             _vm.ReplaceRequested += OnReplaceRequested;
             _vm.PrintRequested += OnPrintRequested;
+            _vm.PrintPreviewCloseRequested += OnPrintPreviewCloseRequested;
             _vm.PropertyChanged += OnVmPropertyChanged;
         }
     }
@@ -304,9 +296,9 @@ public partial class NoteEditorView : UserControl
         }
 
         var gesture = ShortcutGesture.FromKeyEvent(e);
-        if (gesture is { Key: Key.V, Modifiers: ModifierKeys.Control })
+        if (gesture is { Key: Key.V, Modifiers: ModifierKeys.Control } or { Key: Key.Insert, Modifiers: ModifierKeys.Shift })
         {
-            e.Handled = _vm.CanEditActiveContent && TryHandleClipboardImagePasteSync();
+            e.Handled = TryPasteFilesOrImage();
         }
         else if (gesture is { Key: Key.Escape, Modifiers: ModifierKeys.None } && _vm.IsFindReplaceOpen)
         {
@@ -356,62 +348,85 @@ public partial class NoteEditorView : UserControl
         });
     }
 
-    private bool TryHandleClipboardImagePasteSync()
+    private bool TryPasteFilesOrImage()
     {
-        if (_vm is null || !_vm.CanEditActiveContent) return false;
-        const int maxDimension = 8192;
-        const long maxPixels = 32_000_000L;
-
-        try
+        for (int attempt = 0; ; attempt++)
         {
-            BitmapSource? image = null;
-            for (int attempt = 0; attempt < 3; attempt++)
+            try
             {
-                try
-                {
-                    // Word and Excel put a picture of the text beside it; the text is what is wanted.
-                    if (!Clipboard.ContainsImage() || Clipboard.ContainsText()) return false;
-                    image = Clipboard.GetImage();
-                    break;
-                }
-                catch (COMException) when (attempt < 2)
-                {
-                    Thread.Sleep(30);
-                }
+                return Clipboard.GetDataObject() is { } data && TryPaste(data);
             }
-
-            if (image is null) return false;
-            if (image.PixelWidth > maxDimension
-                || image.PixelHeight > maxDimension
-                || (long)image.PixelWidth * image.PixelHeight > maxPixels)
+            catch (ExternalException ex)
             {
-                MessageBox.Show(
-                    $"Panodaki görsel çok büyük ({image.PixelWidth}x{image.PixelHeight}). Maksimum desteklenen boyut {maxDimension}px kenar / 32 megapikseldir.",
-                    "Notum",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
+                if (attempt < 3)
+                {
+                    Thread.Sleep(30); // Another program is still holding the clipboard.
+                    continue;
+                }
+                AppLogger.LogError("NoteEditorView.Paste", ex);
+                _vm?.ShowWarningMessage?.Invoke("Panoya ulaşılamadı; başka bir program kullanıyor olabilir. Biraz sonra yeniden deneyin.");
                 return true;
             }
-
-            using var ms = new MemoryStream();
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(image));
-            encoder.Save(ms);
-
-            var pngBytes = ms.ToArray();
-            var fileName = $"ekran_goruntusu_{DateTime.Now:yyyyMMdd_HHmmss}.png";
-            _ = AppLogger.RunSafeAsync(
-                () => _vm.AttachBytesAndInsertImageAsync(fileName, pngBytes),
-                "NoteEditorView.PasteClipboardImage",
-                msg => MessageBox.Show($"Görsel yapıştırılamadı: {msg}", "Notum", MessageBoxButton.OK, MessageBoxImage.Warning));
-            return true;
         }
-        catch (Exception ex)
+    }
+
+    /// <summary>Dosya veya görsel varsa nota ekler. Metin varsa <c>false</c> döner; onu metin editörü yapıştırır.</summary>
+    internal bool TryPaste(IDataObject data)
+    {
+        if (_vm is null || !_vm.CanEditActiveContent || data.GetDataPresent(NoteTextEditor.ClipboardFormat)) return false;
+        if (data.GetDataPresent(DataFormats.FileDrop) && data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files)
         {
-            AppLogger.LogError("NoteEditorView.TryHandleClipboardImagePasteSync", ex);
-            MessageBox.Show($"Görsel yapıştırılamadı: {ex.Message}", "Notum", MessageBoxButton.OK, MessageBoxImage.Warning);
+            AddFiles(files);
             return true;
         }
+
+        // Word and Excel put a picture of the text beside it; the text is what is wanted.
+        if (data.GetDataPresent(DataFormats.UnicodeText) || data.GetDataPresent(DataFormats.Text)) return false;
+
+        var fileName = $"ekran_goruntusu_{DateTime.Now:yyyyMMdd_HHmmss}.png";
+        if (data.GetDataPresent("PNG") && data.GetData("PNG") is Stream png) // Keeps transparency, which the bitmap format loses.
+        {
+            using var copy = new MemoryStream();
+            png.CopyTo(copy);
+            AddImage(() => copy.ToArray());
+            return true;
+        }
+        if (data.GetDataPresent(DataFormats.Bitmap) && data.GetData(DataFormats.Bitmap) is BitmapSource image)
+        {
+            if ((long)image.PixelWidth * image.PixelHeight > MaxClipboardPixels)
+            {
+                _vm.ShowWarningMessage?.Invoke($"Panodaki görsel çok büyük ({image.PixelWidth}x{image.PixelHeight}). En fazla {MaxClipboardPixels / 1_000_000} megapiksel yapıştırılabilir.");
+                return true;
+            }
+            // Many programs leave the transparency of a copied bitmap empty, which would make it invisible.
+            var frozen = new WriteableBitmap(new FormatConvertedBitmap(image, PixelFormats.Bgr32, null, 0));
+            frozen.Freeze();
+            AddImage(() => NoteImages.EncodePng(frozen));
+            return true;
+        }
+        if (data.GetDataPresent("FileGroupDescriptorW"))
+        {
+            _vm.ShowWarningMessage?.Invoke("Bu programdan kopyalanan dosya doğrudan alınamıyor. Dosyayı önce bilgisayarınıza kaydedin, sonra oradan kopyalayın.");
+            return true;
+        }
+        return false;
+
+        void AddImage(Func<byte[]> encode) => _ = AppLogger.RunSafeAsync(
+            async () =>
+            {
+                var bytes = await Task.Run(encode);
+                await _vm.AttachBytesAndInsertImageAsync(fileName, bytes);
+            },
+            "NoteEditorView.PasteImage",
+            msg => _vm.ShowWarningMessage?.Invoke($"Görsel yapıştırılamadı: {msg}"));
+    }
+
+    private const long MaxClipboardPixels = 64_000_000;
+
+    private void AddFiles(string[] files)
+    {
+        if (_vm is null) return;
+        _ = AppLogger.RunSafeAsync(() => _vm.AddFilesAsync(files), "NoteEditorView.AddFiles", msg => _vm.ShowWarningMessage?.Invoke($"Dosya eklenemedi: {msg}"));
     }
 
     private void EditorTextBox_OnPreviewDragOver(object sender, DragEventArgs e)
@@ -423,32 +438,12 @@ public partial class NoteEditorView : UserControl
         }
     }
 
-    private async void EditorTextBox_OnPreviewDrop(object sender, DragEventArgs e)
+    private void EditorTextBox_OnPreviewDrop(object sender, DragEventArgs e)
     {
-        if (_vm is null || !_vm.CanEditActiveContent || !e.Data.GetDataPresent(DataFormats.FileDrop))
-        {
-            return;
-        }
-
+        if (_vm?.CanEditActiveContent != true || !e.Data.GetDataPresent(DataFormats.FileDrop)) return;
         e.Handled = true;
-        if (e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
-
-        foreach (var file in files)
-        {
-            try
-            {
-                await _vm.AttachDroppedFileAsync(file);
-            }
-            catch (LimitReachedException ex)
-            {
-                MessageBox.Show(ex.Message, "Dosya Eki Sınırı", MessageBoxButton.OK, MessageBoxImage.Warning);
-                break;
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"Dosya eklenemedi: {ex.Message}", "Notum", MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
-        }
+        if (EditorTextBox.GetPositionFromPoint(e.GetPosition(EditorTextBox), snapToText: true) is { } position) EditorTextBox.CaretPosition = position;
+        TryPaste(e.Data);
     }
 
     private void FindQueryBox_OnKeyDown(object sender, KeyEventArgs e)
@@ -609,12 +604,10 @@ public partial class NoteEditorView : UserControl
         }
     };
 
-    private void AlignButton_OnClick(object sender, RoutedEventArgs e) => OpenAlignMenu(AlignButton);
-
-    private void OpenAlignMenu(Button target)
+    private void AlignButton_OnClick(object sender, RoutedEventArgs e) 
     {
         var align = EditorTextBox.CaretFormat.Align;
-        OpenMenu(target,
+        OpenMenu(AlignButton,
         [
             Entry("Sola hizala", LineAlign.Left, "Ctrl + L"), Entry("Ortala", LineAlign.Center, "Ctrl + E"),
             Entry("Sağa hizala", LineAlign.Right, "Ctrl + R"), Entry("İki yana yasla", LineAlign.Justify, "Ctrl + J")
@@ -631,43 +624,20 @@ public partial class NoteEditorView : UserControl
     private void MoreButton_OnClick(object sender, RoutedEventArgs e)
     {
         if (_vm is not { } vm) return;
-        var format = EditorTextBox.CaretFormat;
         var entries = new List<MenuEntry?>();
-        if (vm.ShowFormattingToolbar)
-        {
-            if (IsCompactToolbar)
-            {
-                entries.Add(new("Üstü çizili", () => Run("Strike"), Gesture("strike"), format.Strike));
-                entries.Add(new("Bağlantı…", OpenLinkPopup, Gesture("insert-link")));
-            }
-            if (!IsWideToolbar)
-            {
-                entries.Add(new("Alıntı", () => Run("Quote"), Gesture("quote"), format.IsQuote));
-                entries.Add(new("Kod", () => Run("Code"), Gesture("code"), format.IsCode));
-                entries.Add(new("Hizalama…", () => OpenAlignMenu(MoreButton)));
-                entries.Add(new("Girintiyi artır", () => Run("Indent"), "Tab"));
-                entries.Add(new("Girintiyi azalt", () => Run("Outdent"), "Shift + Tab"));
-            }
-            entries.Add(new("Ayırıcı çizgi", () => Run("Rule")));
-            entries.Add(new("Biçimi temizle", () => Run("ClearFormat"), Gesture("clear-format")));
-            entries.Add(null);
-            entries.Add(new("Bul…", () => OpenFind(false), Gesture("find")));
-            entries.Add(new("Bul ve değiştir…", () => OpenFind(true), Gesture("replace")));
-            entries.Add(new("Yazım denetimi", () => vm.ToggleSpellCheckCommand.Execute(null), IsChecked: vm.IsSpellCheckEnabled));
-            entries.Add(null);
-            entries.Add(new("Şablon olarak kaydet…", () => vm.RequestSaveAsTemplateCommand.Execute(null)));
-        }
+        if (vm.ShowFormattingToolbar) entries.Add(new("Şablon olarak kaydet…", () => vm.RequestSaveAsTemplateCommand.Execute(null)));
         entries.Add(new("Notu çoğalt", () => vm.DuplicateNoteCommand.Execute(null), Gesture("note-duplicate"), IsEnabled: vm.IsEditable));
         entries.Add(new(vm.IsNoteLocked ? "Kilidi kaldır…" : "Notu kilitle…", () => vm.ToggleLockCommand.Execute(null), Gesture("note-lock"), IsEnabled: vm.IsEditable));
         entries.Add(new(vm.IsArchived ? "Arşivden çıkar" : "Arşivle", () => vm.ToggleArchiveCommand.Execute(null), Gesture("note-archive"), IsEnabled: vm.CanEditActiveContent));
         OpenMenu(MoreButton, entries);
 
         string Gesture(string id) => vm.Shortcuts.GetLabel(id);
-        void OpenFind(bool replace)
-        {
-            vm.OpenFind(replace);
-            FocusFindBox();
-        }
+    }
+
+    private void FindButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        _vm?.OpenFind(false);
+        FocusFindBox();
     }
 
     private void Run(string token) => _vm?.InsertSnippetCommand.Execute(token);
@@ -782,6 +752,12 @@ public partial class NoteEditorView : UserControl
             _vm?.NavigateWikiLinkCommand.Execute(target[2..^2].Trim());
             return;
         }
+        if (target.StartsWith("attachment:", StringComparison.OrdinalIgnoreCase))
+        {
+            if (_vm?.FindAttachment(target) is { } attachment) _vm.OpenAttachmentCommand.Execute(attachment);
+            else _vm?.ShowWarningMessage?.Invoke("Bu dosya artık notun ekleri arasında değil.");
+            return;
+        }
         // A note can come from an imported file, so nothing but web and mail addresses may be started.
         if (!IsOpenable(target))
         {
@@ -804,32 +780,51 @@ public partial class NoteEditorView : UserControl
     private async void OnPrintRequested(object? sender, bool asPdf)
     {
         if (_vm?.CreatePrintableNote() is not { } note || !IsVisible) return;
+        var font = _vm.EditorFontFamily;
         try
         {
-            if (!asPdf)
+            if (asPdf)
             {
-                NotePrinter.Print(note, _vm.EditorFontFamily);
+                await SavePdfAsync(note, font, null, null);
                 return;
             }
-
-            var dialog = new SaveFileDialog
+            _printDialog = new PrintDialogWindow(note, font, _vm.LastPrinter)
             {
-                Title = "PDF Olarak Kaydet",
-                Filter = "PDF dosyası (*.pdf)|*.pdf",
-                DefaultExt = ".pdf",
-                FileName = SafeFileName(note.Title)
+                Owner = Window.GetWindow(this),
+                SavePdf = (settings, paper) => SavePdfAsync(note, font, settings, paper)
             };
-            if (dialog.ShowDialog() != true) return;
-            await NotePrinter.SavePdfAsync(dialog.FileName, [note], _vm.EditorFontFamily, note.Title);
-            if (MessageBox.Show("PDF kaydedildi. Şimdi açılsın mı?", "Notum", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
-            {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dialog.FileName) { UseShellExecute = true });
-            }
+            _printDialog.ShowDialog();
+            if (_printDialog.UsedPrinter is { } printer) _vm?.RememberPrinter(printer);
         }
         catch (Exception ex)
         {
             AppLogger.LogError("NoteEditorView.Print", ex);
             _vm?.ShowWarningMessage?.Invoke(asPdf ? $"PDF kaydedilemedi: {ex.Message}" : $"Not yazdırılamadı: {ex.Message}");
+        }
+        finally
+        {
+            _printDialog = null;
+        }
+    }
+
+    private PrintDialogWindow? _printDialog;
+
+    private void OnPrintPreviewCloseRequested(object? sender, EventArgs e) => _printDialog?.Close();
+
+    private static async Task SavePdfAsync(PrintableNote note, string font, PrintSettings? settings, Size? paper)
+    {
+        var dialog = new SaveFileDialog
+        {
+            Title = "PDF Olarak Kaydet",
+            Filter = "PDF dosyası (*.pdf)|*.pdf",
+            DefaultExt = ".pdf",
+            FileName = SafeFileName(note.Title)
+        };
+        if (dialog.ShowDialog() != true) return;
+        await NotePrinter.SavePdfAsync(dialog.FileName, [note], font, note.Title, settings, paper);
+        if (MessageBox.Show("PDF kaydedildi. Şimdi açılsın mı?", "Notum", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dialog.FileName) { UseShellExecute = true });
         }
     }
 
@@ -839,34 +834,11 @@ public partial class NoteEditorView : UserControl
         return name.Length == 0 ? "Not" : name.Length > 80 ? name[..80].TrimEnd() : name;
     }
 
-    private async void AttachFileButton_OnClick(object sender, RoutedEventArgs e)
+    private void AttachFileButton_OnClick(object sender, RoutedEventArgs e)
     {
         if (_vm is null || !_vm.HasNote || !_vm.CanEditActiveContent) return;
-
-        try
-        {
-            var dialog = new OpenFileDialog
-            {
-                Title = "Nota Dosya Ekle",
-                Multiselect = true
-            };
-
-            if (dialog.ShowDialog() == true)
-            {
-                foreach (var file in dialog.FileNames)
-                {
-                    await _vm.AttachFileFromPathAsync(file);
-                }
-            }
-        }
-        catch (InvalidOperationException ex)
-        {
-            MessageBox.Show(ex.Message, "Dosya Eki Sınırı", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show($"Dosya eklenemedi: {ex.Message}", "Notum", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
+        var dialog = new OpenFileDialog { Title = "Nota Dosya veya Görsel Ekle", Multiselect = true };
+        if (dialog.ShowDialog() == true) AddFiles(dialog.FileNames);
     }
 
     private void NewTagTextBox_OnKeyDown(object sender, KeyEventArgs e)

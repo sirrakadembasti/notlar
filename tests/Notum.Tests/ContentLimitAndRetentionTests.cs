@@ -108,18 +108,18 @@ public sealed class ContentLimitAndRetentionTests : IDisposable
     }
 
     [Fact]
-    public async Task SixthAttachment_IsRefused_AndLeavesNoFileBehind()
+    public async Task EleventhAttachment_IsRefused_AndLeavesNoFileBehind()
     {
         var note = await _notes.CreateAsync("Not", "");
-        for (int i = 0; i < 5; i++) await _attachments.AttachBytesAsync(note.Id, $"{i}.txt", [1, 2, 3]);
+        for (int i = 0; i < 10; i++) await _attachments.AttachBytesAsync(note.Id, $"{i}.txt", [1, 2, 3]);
 
-        var source = Path.Combine(_dir, "altinci.txt");
+        var source = Path.Combine(_dir, "onbirinci.txt");
         await File.WriteAllTextAsync(source, "x");
         var error = await Assert.ThrowsAsync<LimitReachedException>(() => _attachments.AttachFileAsync(note.Id, source));
-        await Assert.ThrowsAsync<LimitReachedException>(() => _attachments.AttachBytesAsync(note.Id, "6.png", [1]));
+        await Assert.ThrowsAsync<LimitReachedException>(() => _attachments.AttachBytesAsync(note.Id, "11.png", [1]));
 
-        Assert.Contains("en fazla 5 dosya", error.Message);
-        Assert.Equal(5, Directory.GetFiles(Path.Combine(_factory.AttachmentsRoot, note.Id.ToString())).Length);
+        Assert.Contains("en fazla 10 dosya", error.Message);
+        Assert.Equal(10, Directory.GetFiles(Path.Combine(_factory.AttachmentsRoot, note.Id.ToString())).Length);
     }
 
     [Fact]

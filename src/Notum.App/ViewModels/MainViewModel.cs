@@ -11,6 +11,9 @@ namespace Notum.App.ViewModels;
 
 public partial class MainViewModel : ObservableObject, IDisposable
 {
+    /// <summary>Bu bilgisayara özgüdür; yedeğe ve dışa aktarıma girmez.</summary>
+    internal const string LastPrinterKey = "LastPrinter";
+
     private readonly INoteRepository _noteRepo;
     private readonly INotebookRepository _notebookRepo;
     private readonly ITagRepository _tagRepo;
@@ -305,6 +308,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             await RefreshNotificationsAsync();
         }), "Workspace.Editor.NoteSaved");
         Workspace.Editor.SpellCheckToggled += (_, isOn) => RunEventAsync(() => _settingsRepo.SetAsync(Services.ExportService.SpellCheckKey, isOn ? "true" : "false"), "Workspace.Editor.SpellCheckToggled");
+        Workspace.Editor.PrinterUsed += (_, name) => RunEventAsync(() => _settingsRepo.SetAsync(LastPrinterKey, name), "Workspace.Editor.PrinterUsed");
         Workspace.Editor.AddReminderRequested += (_, note) => RunEventAsync(() => HandleAddReminderAsync(note), "Workspace.Editor.AddReminderRequested");
         Workspace.Editor.NoteRemoved += (_, _) => RunEventAsync(() => RefreshAfterRemovalAsync(activeNoteRemoved: true), "Workspace.Editor.NoteRemoved");
 
@@ -444,6 +448,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             _ = AppLogger.RunSafeAsync(() => _autoSaveService.FlushAsync(), "MainViewModel.LockDashboard.Flush");
         }
+        Workspace.Editor.ClosePrintPreview();
         Workspace.Editor.SealSessionImmediately();
     }
 
@@ -545,6 +550,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             Workspace.Editor.EditorFontFamily = fontFamily;
         }
 
+        Workspace.Editor.LastPrinter = all.GetValueOrDefault(LastPrinterKey);
         Workspace.Editor.IsSpellCheckEnabled = !string.Equals(all.GetValueOrDefault(Services.ExportService.SpellCheckKey), "false", StringComparison.OrdinalIgnoreCase);
 
         if (double.TryParse(all.GetValueOrDefault("MaxAttachmentSizeMb", "3"), NumberStyles.Float, CultureInfo.InvariantCulture, out var maxMb))

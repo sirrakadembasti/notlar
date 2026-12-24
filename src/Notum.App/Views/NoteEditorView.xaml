@@ -16,11 +16,12 @@
             <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
             <Style.Triggers>
-                <Trigger Property="Tag" Value="True">
+                <!-- A plain trigger would compare the bool in Tag with the text "True" and never match. -->
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
                     <Setter Property="Background" Value="{DynamicResource AccentBlueBgBrush}"/>
                     <Setter Property="BorderBrush" Value="{DynamicResource AccentBlueBorderBrush}"/>
                     <Setter Property="Foreground" Value="{DynamicResource AccentBlueLightBrush}"/>
-                </Trigger>
+                </DataTrigger>
             </Style.Triggers>
         </Style>
         <Style x:Key="ToolGlyphStyle" TargetType="TextBlock">
@@ -32,22 +33,6 @@
             <Setter Property="Height" Value="15"/>
             <Setter Property="Margin" Value="3,0"/>
             <Setter Property="Background" Value="{DynamicResource DividerBrush}"/>
-        </Style>
-        <!-- Hidden in a narrow editor; the same actions are in the ⋯ menu. -->
-        <Style x:Key="RoomyToolButtonStyle" TargetType="Button" BasedOn="{StaticResource ToolButtonStyle}">
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding IsCompactToolbar, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}" Value="True">
-                    <Setter Property="Visibility" Value="Collapsed"/>
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
-        <Style x:Key="WideToolButtonStyle" TargetType="Button" BasedOn="{StaticResource ToolButtonStyle}">
-            <Setter Property="Visibility" Value="Collapsed"/>
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding IsWideToolbar, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}" Value="True">
-                    <Setter Property="Visibility" Value="Visible"/>
-                </DataTrigger>
-            </Style.Triggers>
         </Style>
         <Style x:Key="NoteTextEditorStyle" TargetType="controls:NoteTextEditor">
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
@@ -432,7 +417,7 @@
             </ScrollViewer>
             </Grid>
 
-            <!-- Row 4: Formatting toolbar, always a single row -->
+            <!-- Row 4: Formatting toolbar, two rows: text on the first, lines and tools on the second -->
             <Border x:Name="ToolbarBorder" Grid.Row="4"
                     Background="{DynamicResource GlassFillBrush}"
                     BorderBrush="{DynamicResource DividerBrush}"
@@ -441,6 +426,7 @@
                     Padding="4,2"
                     Margin="0,0,0,5"
                     Visibility="{Binding HasNote, Converter={StaticResource BoolToVisibilityConverter}}">
+                <StackPanel>
                 <DockPanel>
                     <Button x:Name="MoreButton" DockPanel.Dock="Right" Style="{StaticResource ToolButtonStyle}"
                             Click="MoreButton_OnClick" ToolTip="Diğer İşlemler" AutomationProperties.Name="Diğer İşlemler">
@@ -477,7 +463,7 @@
                         <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Underline" Tag="{Binding CaretFormat.Underline, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[underline]}" AutomationProperties.Name="Altı Çizili">
                             <TextBlock Text="A" TextDecorations="Underline"/>
                         </Button>
-                        <Button Style="{StaticResource RoomyToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Strike" Tag="{Binding CaretFormat.Strike, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[strike]}" AutomationProperties.Name="Üstü Çizili">
+                        <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Strike" Tag="{Binding CaretFormat.Strike, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[strike]}" AutomationProperties.Name="Üstü Çizili">
                             <TextBlock Text="S" TextDecorations="Strikethrough"/>
                         </Button>
                         <Button x:Name="SizeButton" Style="{StaticResource ToolButtonStyle}" Width="58" Click="SizeButton_OnClick" ToolTip="Yazı boyutu" AutomationProperties.Name="Yazı Boyutu">
@@ -492,36 +478,54 @@
                         <Button x:Name="HighlightButton" Style="{StaticResource ToolButtonStyle}" Click="HighlightButton_OnClick" ToolTip="Vurgu Rengi" AutomationProperties.Name="Vurgu Rengi">
                             <StackPanel><TextBlock Text="&#xE7E6;" Style="{StaticResource ToolGlyphStyle}" FontSize="11.5" HorizontalAlignment="Center" Margin="0,-1,0,1"/><Border x:Name="HighlightSample" Height="3" Width="14" CornerRadius="1"/></StackPanel>
                         </Button>
-                        <Border Style="{StaticResource ToolSeparatorStyle}"/>
-                        <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="List" Tag="{Binding CaretFormat.IsBullet, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[list]}" AutomationProperties.Name="Madde Listesi">
-                            <TextBlock Text="&#xE8FD;" Style="{StaticResource ToolGlyphStyle}"/>
-                        </Button>
-                        <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Numbered" Tag="{Binding CaretFormat.IsNumber, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[numbered-list]}" AutomationProperties.Name="Numaralı Liste">
-                            <TextBlock Text="1." FontWeight="SemiBold"/>
-                        </Button>
-                        <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Checklist" Tag="{Binding CaretFormat.IsTask, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[checklist]}" AutomationProperties.Name="Görev Listesi">
-                            <TextBlock Text="&#xE73A;" Style="{StaticResource ToolGlyphStyle}"/>
-                        </Button>
-                        <Button Style="{StaticResource WideToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Outdent" ToolTip="Girintiyi Azalt (Shift + Tab)" AutomationProperties.Name="Girintiyi Azalt">
-                            <TextBlock Text="&#xE291;" Style="{StaticResource ToolGlyphStyle}"/>
-                        </Button>
-                        <Button Style="{StaticResource WideToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Indent" ToolTip="Girintiyi Artır (Tab)" AutomationProperties.Name="Girintiyi Artır">
-                            <TextBlock Text="&#xE290;" Style="{StaticResource ToolGlyphStyle}"/>
-                        </Button>
-                        <Button x:Name="AlignButton" Style="{StaticResource WideToolButtonStyle}" Click="AlignButton_OnClick" ToolTip="Hizalama" AutomationProperties.Name="Hizalama">
-                            <TextBlock Text="&#xE8E4;" Style="{StaticResource ToolGlyphStyle}"/>
-                        </Button>
-                        <Button Style="{StaticResource WideToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Quote" Tag="{Binding CaretFormat.IsQuote, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[quote]}" AutomationProperties.Name="Alıntı">
-                            <TextBlock Text="❝" FontSize="12"/>
-                        </Button>
-                        <Button Style="{StaticResource WideToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Code" Tag="{Binding CaretFormat.IsCode, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[code]}" AutomationProperties.Name="Kod">
-                            <TextBlock Text="&lt;/&gt;" FontSize="11" FontFamily="{StaticResource MonoFont}"/>
-                        </Button>
-                        <Button x:Name="LinkButton" Style="{StaticResource RoomyToolButtonStyle}" Click="LinkButton_OnClick" ToolTip="{Binding Shortcuts.Tooltips[insert-link]}" AutomationProperties.Name="Bağlantı">
-                            <TextBlock Text="&#xE71B;" Style="{StaticResource ToolGlyphStyle}"/>
-                        </Button>
                     </StackPanel>
                 </DockPanel>
+                <StackPanel x:Name="ParagraphPanel" Orientation="Horizontal" Margin="0,2,0,0"
+                            Visibility="{Binding ShowFormattingToolbar, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="List" Tag="{Binding CaretFormat.IsBullet, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[list]}" AutomationProperties.Name="Madde Listesi">
+                        <TextBlock Text="&#xE8FD;" Style="{StaticResource ToolGlyphStyle}"/>
+                    </Button>
+                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Numbered" Tag="{Binding CaretFormat.IsNumber, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[numbered-list]}" AutomationProperties.Name="Numaralı Liste">
+                        <TextBlock Text="1." FontWeight="SemiBold"/>
+                    </Button>
+                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Checklist" Tag="{Binding CaretFormat.IsTask, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[checklist]}" AutomationProperties.Name="Görev Listesi">
+                        <TextBlock Text="&#xE73A;" Style="{StaticResource ToolGlyphStyle}"/>
+                    </Button>
+                    <Border Style="{StaticResource ToolSeparatorStyle}"/>
+                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Outdent" ToolTip="Girintiyi Azalt (Shift + Tab)" AutomationProperties.Name="Girintiyi Azalt">
+                        <TextBlock Text="&#xE291;" Style="{StaticResource ToolGlyphStyle}"/>
+                    </Button>
+                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Indent" ToolTip="Girintiyi Artır (Tab)" AutomationProperties.Name="Girintiyi Artır">
+                        <TextBlock Text="&#xE290;" Style="{StaticResource ToolGlyphStyle}"/>
+                    </Button>
+                    <Button x:Name="AlignButton" Style="{StaticResource ToolButtonStyle}" Click="AlignButton_OnClick" ToolTip="Hizalama" AutomationProperties.Name="Hizalama">
+                        <TextBlock Text="&#xE8E4;" Style="{StaticResource ToolGlyphStyle}"/>
+                    </Button>
+                    <Border Style="{StaticResource ToolSeparatorStyle}"/>
+                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Quote" Tag="{Binding CaretFormat.IsQuote, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[quote]}" AutomationProperties.Name="Alıntı">
+                        <TextBlock Text="❝" FontSize="12"/>
+                    </Button>
+                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Code" Tag="{Binding CaretFormat.IsCode, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[code]}" AutomationProperties.Name="Kod">
+                        <TextBlock Text="&lt;/&gt;" FontSize="11" FontFamily="{StaticResource MonoFont}"/>
+                    </Button>
+                    <Button x:Name="LinkButton" Style="{StaticResource ToolButtonStyle}" Click="LinkButton_OnClick" ToolTip="{Binding Shortcuts.Tooltips[insert-link]}" AutomationProperties.Name="Bağlantı">
+                        <TextBlock Text="&#xE71B;" Style="{StaticResource ToolGlyphStyle}"/>
+                    </Button>
+                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Rule" ToolTip="Ayırıcı Çizgi" AutomationProperties.Name="Ayırıcı Çizgi">
+                        <Border Height="1.5" Width="14" Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                    </Button>
+                    <Border Style="{StaticResource ToolSeparatorStyle}"/>
+                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="ClearFormat" ToolTip="{Binding Shortcuts.Tooltips[clear-format]}" AutomationProperties.Name="Biçimi Temizle">
+                        <TextBlock Text="&#xE75C;" Style="{StaticResource ToolGlyphStyle}"/>
+                    </Button>
+                    <Button Style="{StaticResource ToolButtonStyle}" Click="FindButton_OnClick" ToolTip="{Binding Shortcuts.Tooltips[find]}" AutomationProperties.Name="Bul">
+                        <TextBlock Text="&#xE721;" Style="{StaticResource ToolGlyphStyle}"/>
+                    </Button>
+                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding ToggleSpellCheckCommand}" Tag="{Binding IsSpellCheckEnabled}" ToolTip="Yazım Denetimi" AutomationProperties.Name="Yazım Denetimi">
+                        <TextBlock Text="abç" FontSize="10.5" TextDecorations="Underline"/>
+                    </Button>
+                </StackPanel>
+                </StackPanel>
             </Border>
 
             <!-- Row 5: Find/Replace Bar + Note Editor + Lock Overlay -->
