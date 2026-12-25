@@ -21,6 +21,7 @@ public partial class App : Application
     private Mutex? _instanceMutex;
     private CancellationTokenSource? _pipeCts;
     private bool _allowRealClose;
+    private bool _restartAfterExit;
     private int _handlingDispatcherError;
 
     private static string BuildPipeName()
@@ -35,20 +36,20 @@ public partial class App : Application
     {
         if (dueList.Count == 0)
         {
-            return "Zamanı gelen bir hatırlatıcınız var.";
+            return L.T("Zamanı gelen bir hatırlatıcınız var.");
         }
 
         if (isDashboardLocked)
         {
             return dueList.Count == 1
-                ? "Zamanı gelen 1 hatırlatıcınız var. Detaylar için kilidi açın."
-                : $"Zamanı gelen {dueList.Count} hatırlatıcınız var. Detaylar için kilidi açın.";
+                ? L.T("Zamanı gelen 1 hatırlatıcınız var. Detaylar için kilidi açın.")
+                : L.F($"Zamanı gelen {dueList.Count} hatırlatıcınız var. Detaylar için kilidi açın.");
         }
 
         var first = dueList[0];
         return dueList.Count == 1
             ? $"{first.NoteTitle} — {first.Title}"
-            : $"{first.Title} ve {dueList.Count - 1} hatırlatıcı daha";
+            : L.F($"{first.Title} ve {dueList.Count - 1} hatırlatıcı daha");
     }
 
     protected override void OnStartup(StartupEventArgs e)
@@ -83,7 +84,7 @@ public partial class App : Application
                             "Notum",
                             "crash.log");
                         MessageBox.Show(
-                            $"Beklenmeyen bir arayüz hatası oluştu ve günlüğe kaydedildi:\n{args.Exception.Message}\n\nGünlük: {logPath}",
+                            L.F($"Beklenmeyen bir arayüz hatası oluştu ve günlüğe kaydedildi:\n{args.Exception.Message}\n\nGünlük: {logPath}"),
                             "Notum",
                             MessageBoxButton.OK,
                             MessageBoxImage.Error);
@@ -110,14 +111,17 @@ public partial class App : Application
 
         try
         {
-            _root = AppCompositionRoot.Create();
+            var databasePath = new Data.SqliteConnectionFactory().DatabasePath;
+            L.Use(LanguageSetting.Read(databasePath, System.Globalization.CultureInfo.CurrentUICulture));
+            _root = AppCompositionRoot.Create(databasePath);
+            if (_root.StartupHealth.IsHealthy) LanguageSetting.SaveIfMissing(databasePath, L.Current.Code);
             if (!_root.StartupHealth.IsHealthy)
             {
                 AppLogger.LogError("App.StartupQuickCheck", new InvalidOperationException(_root.StartupHealth.Details));
                 MessageBox.Show(
-                    $"Veritabanı açılış sağlık kontrolünde sorun tespit edildi:\n{_root.StartupHealth.Details}\n\n" +
-                    "Veri kaybını önlemek için Ayarlar > Yedekle / Dışa Aktar bölümünden son yedeğinizi geri yüklemeniz veya Bütünlük Denetimi çalıştırmanız önerilir.",
-                    "Notum — Veritabanı Sağlık Uyarısı",
+                    L.F($"Veritabanı açılış sağlık kontrolünde sorun tespit edildi:\n{_root.StartupHealth.Details}\n\n") +
+                    L.T("Veri kaybını önlemek için Ayarlar > Yedekle / Dışa Aktar bölümünden son yedeğinizi geri yüklemeniz veya Bütünlük Denetimi çalıştırmanız önerilir."),
+                    L.T("Notum — Veritabanı Sağlık Uyarısı"),
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
             }
@@ -160,7 +164,7 @@ public partial class App : Application
                 if (dueList.Count == 0 || _trayService is null) return;
                 var isLocked = _root.MainViewModel.IsDashboardLocked;
                 var body = FormatReminderToastBody(dueList, isLocked);
-                _trayService.ShowReminderToast("Notum Hatırlatıcısı", body, isLocked ? 0 : dueList[0].NoteId);
+                _trayService.ShowReminderToast(L.T("Notum Hatırlatıcısı"), body, isLocked ? 0 : dueList[0].NoteId);
             };
 
             mainWindow.StateChanged += (_, _) =>
@@ -175,6 +179,11 @@ public partial class App : Application
                         _root.MainViewModel.OnRestoredFromTray();
                     }, "App.MinimizeFlush");
                 }
+            };
+            mainWindow.RestartRequested = () =>
+            {
+                _restartAfterExit = true;
+                CloseForGood(mainWindow);
             };
             mainWindow.ShouldHideToTrayOnClose = () => !_allowRealClose && _root.MainViewModel.MinimizeToTray;
 
@@ -199,7 +208,7 @@ public partial class App : Application
             StartUpdateChecks(_root, mainWindow);
             if (e.Args.Contains(UpdatedArgument))
             {
-                _trayService.ShowReminderToast("Notum güncellendi", $"Artık {AppInfo.Version} sürümünü kullanıyorsunuz.", 0);
+                _trayService.ShowReminderToast(L.T("Notum güncellendi"), L.F($"Artık {AppInfo.Version} sürümünü kullanıyorsunuz."), 0);
             }
             // Not at sign-in: a message box would cover the user's screen. The next normal start shows it.
             if (!startedAtSignIn)
@@ -216,8 +225,8 @@ public partial class App : Application
                 "Notum",
                 "crash.log");
             MessageBox.Show(
-                $"Notum başlatılırken kritik bir hata oluştu:\n{ex.Message}\n\nLütfen veritabanı dosyasını ve günlük kaydını kontrol edin:\n{logPath}",
-                "Notum — Başlatma Hatası",
+                L.F($"Notum başlatılırken kritik bir hata oluştu:\n{ex.Message}\n\nLütfen veritabanı dosyasını ve günlük kaydını kontrol edin:\n{logPath}"),
+                L.T("Notum — Başlatma Hatası"),
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
             Shutdown(-1);
@@ -227,13 +236,8 @@ public partial class App : Application
     private void StartUpdateChecks(AppCompositionRoot root, MainWindow mainWindow)
     {
         var updates = root.MainViewModel.Updates;
-        updates.ShutdownRequested += (_, _) =>
-        {
-            // The installer is waiting for Notum to close and opens the new version itself.
-            _allowRealClose = true;
-            foreach (var dialog in mainWindow.OwnedWindows.Cast<Window>().ToList()) dialog.Close();
-            mainWindow.Close();
-        };
+        // The installer is waiting for Notum to close and opens the new version itself.
+        updates.ShutdownRequested += (_, _) => CloseForGood(mainWindow);
         // Notum can stay open for days, so the due date is looked at again from time to time.
         _updateTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromHours(3) };
         _updateTimer.Tick += (_, _) => _ = AppLogger.RunSafeAsync(updates.CheckIfDueAsync, "App.UpdateCheck");
@@ -245,6 +249,14 @@ public partial class App : Application
             await Task.Delay(TimeSpan.FromSeconds(5)); // The first screen comes first.
             await updates.CheckIfDueAsync();
         }, "App.UpdateCheck");
+    }
+
+    /// <summary>Closes the window with its dialogs instead of hiding it to the tray; the open note is saved as on every close.</summary>
+    private void CloseForGood(MainWindow mainWindow)
+    {
+        _allowRealClose = true;
+        foreach (var dialog in mainWindow.OwnedWindows.Cast<Window>().ToList()) dialog.Close();
+        mainWindow.Close();
     }
 
     private void OnSessionEnding(object sender, SessionEndingCancelEventArgs e)
@@ -340,6 +352,11 @@ public partial class App : Application
         {
             try { _instanceMutex.ReleaseMutex(); } catch { }
             _instanceMutex.Dispose();
+        }
+        if (_restartAfterExit) // The mutex is free now, so the new instance does not take this one for a running Notum.
+        {
+            try { System.Diagnostics.Process.Start(Environment.ProcessPath!)?.Dispose(); }
+            catch (Exception ex) { AppLogger.LogError("App.Restart", ex); }
         }
         base.OnExit(e);
     }

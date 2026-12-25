@@ -16,7 +16,7 @@ public class AppTheme
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 
-    public string KindLabel => IsBuiltIn ? "Yerleşik" : "Özel";
+    public string KindLabel => IsBuiltIn ? L.T("Yerleşik") : L.T("Özel");
 
     public override string ToString() => Name;
 }

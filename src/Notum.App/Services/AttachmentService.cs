@@ -64,7 +64,7 @@ public class AttachmentService : IAttachmentService, IDisposable
     {
         if (!File.Exists(sourceFilePath))
         {
-            throw new FileNotFoundException("Eklenecek dosya bulunamadı.", sourceFilePath);
+            throw new FileNotFoundException(L.T("Eklenecek dosya bulunamadı."), sourceFilePath);
         }
 
         var fileName = Path.GetFileName(sourceFilePath);
@@ -73,7 +73,7 @@ public class AttachmentService : IAttachmentService, IDisposable
         {
             double fileMb = info.Length / (1024.0 * 1024.0);
             throw new InvalidOperationException(
-                $"\"{fileName}\" dosyası ({fileMb:0.##} MB), izin verilen maksimum dosya boyutu limitini ({MaxFileSizeMb:0.##} MB) aşıyor. Bu limiti Ayarlar > Genel & Editör bölümünden değiştirebilirsiniz.");
+                L.F($"\"{fileName}\" dosyası ({fileMb:0.##} MB), izin verilen maksimum dosya boyutu limitini ({MaxFileSizeMb:0.##} MB) aşıyor. Bu limiti Ayarlar > Genel & Editör bölümünden değiştirebilirsiniz."));
         }
 
         await using var source = new FileStream(sourceFilePath, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 81920, useAsync: true);
@@ -88,7 +88,7 @@ public class AttachmentService : IAttachmentService, IDisposable
         {
             double fileMb = data.LongLength / (1024.0 * 1024.0);
             throw new InvalidOperationException(
-                $"\"{safeFileName}\" dosyası ({fileMb:0.##} MB), izin verilen maksimum dosya boyutu limitini ({MaxFileSizeMb:0.##} MB) aşıyor. Bu limiti Ayarlar > Genel & Editör bölümünden değiştirebilirsiniz.");
+                L.F($"\"{safeFileName}\" dosyası ({fileMb:0.##} MB), izin verilen maksimum dosya boyutu limitini ({MaxFileSizeMb:0.##} MB) aşıyor. Bu limiti Ayarlar > Genel & Editör bölümünden değiştirebilirsiniz."));
         }
 
         using var source = new MemoryStream(data, writable: false);
@@ -102,7 +102,7 @@ public class AttachmentService : IAttachmentService, IDisposable
         {
             // The database decides, not the caller: the note may have been locked while the file was being picked.
             bool encrypt = await IsNoteLockedAsync(noteId);
-            if (encrypt && vault is null) throw new InvalidOperationException("Kilitli nota dosya eklemek için önce notun kilidini açın.");
+            if (encrypt && vault is null) throw new InvalidOperationException(L.T("Kilitli nota dosya eklemek için önce notun kilidini açın."));
 
             await EnsureRoomForAsync(noteId, source.Length);
             var noteDir = GetNoteDirectory(noteId);
@@ -248,7 +248,7 @@ public class AttachmentService : IAttachmentService, IDisposable
                     {
                         if (TryGetExistingFile(attachment, out var path) && !vault.TryAddKeyOf(path))
                         {
-                            AppLogger.LogError("AttachmentService.OpenVault", new CryptographicException($"Ek {attachment.Id} bu parolayla açılamadı."));
+                            AppLogger.LogError("AttachmentService.OpenVault", new CryptographicException(L.F($"Ek {attachment.Id} bu parolayla açılamadı.")));
                         }
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -342,7 +342,7 @@ public class AttachmentService : IAttachmentService, IDisposable
             var (plain, encrypted) = encrypt ? (source, written) : (written, source);
             if (!SHA256.HashData(plain).AsSpan().SequenceEqual(HashDecrypted(encrypted, vault)))
             {
-                throw new IOException("Yazılan dosya doğrulanamadı.");
+                throw new IOException(L.T("Yazılan dosya doğrulanamadı."));
             }
         });
         return new AttachmentFileChange(attachment.Id, attachment.StoredPath, newStoredPath, encrypt);
@@ -516,22 +516,22 @@ public class AttachmentService : IAttachmentService, IDisposable
         ArgumentNullException.ThrowIfNull(attachment);
         if (string.IsNullOrWhiteSpace(attachment.StoredPath))
         {
-            throw new FileNotFoundException($"Ek dosyası diskte bulunamadı: {attachment.FileName}", string.Empty);
+            throw new FileNotFoundException(L.F($"Ek dosyası diskte bulunamadı: {attachment.FileName}"), string.Empty);
         }
 
         if (!_factory.TryResolveSafeAttachmentPath(attachment.StoredPath, out var resolvedPath))
         {
-            throw new UnauthorizedAccessException($"Güvenlik nedeniyle ek dosyası yolu reddedildi: {attachment.FileName}");
+            throw new UnauthorizedAccessException(L.F($"Güvenlik nedeniyle ek dosyası yolu reddedildi: {attachment.FileName}"));
         }
 
         if (!File.Exists(resolvedPath))
         {
-            throw new FileNotFoundException($"Ek dosyası diskte bulunamadı: {attachment.FileName}", resolvedPath);
+            throw new FileNotFoundException(L.F($"Ek dosyası diskte bulunamadı: {attachment.FileName}"), resolvedPath);
         }
 
         if (attachment.IsEncrypted && vault is null)
         {
-            throw new UnauthorizedAccessException("Bu ek şifreli; önce notun kilidini açın.");
+            throw new UnauthorizedAccessException(L.T("Bu ek şifreli; önce notun kilidini açın."));
         }
 
         if (IsDangerousFileName(resolvedPath) || IsDangerousFileName(attachment.FileName))
@@ -545,12 +545,12 @@ public class AttachmentService : IAttachmentService, IDisposable
             if (ConfirmOpenDangerousFile is null)
             {
                 throw new UnauthorizedAccessException(
-                    $"\"{attachment.FileName}\" ({ext}) çalıştırılabilir veya tehlikeli bir dosya türüdür ve kullanıcı onayı olmadan açılamaz.");
+                    L.F($"\"{attachment.FileName}\" ({ext}) çalıştırılabilir veya tehlikeli bir dosya türüdür ve kullanıcı onayı olmadan açılamaz."));
             }
 
             if (!ConfirmOpenDangerousFile(
-                    "Çalıştırılabilir Dosya Uyarısı",
-                    $"\"{attachment.FileName}\" ({ext}) çalıştırılabilir veya betik türünde bir dosyadır. Açmak istediğinize emin misiniz?"))
+                    L.T("Çalıştırılabilir Dosya Uyarısı"),
+                    L.F($"\"{attachment.FileName}\" ({ext}) çalıştırılabilir veya betik türünde bir dosyadır. Açmak istediğinize emin misiniz?")))
             {
                 return;
             }
@@ -562,7 +562,7 @@ public class AttachmentService : IAttachmentService, IDisposable
         }
         catch (CryptographicException ex)
         {
-            throw new IOException("Ek dosyası bozuk ya da başka bir parolayla şifrelenmiş.", ex);
+            throw new IOException(L.T("Ek dosyası bozuk ya da başka bir parolayla şifrelenmiş."), ex);
         }
     }
 
@@ -587,10 +587,10 @@ public class AttachmentService : IAttachmentService, IDisposable
 /// <summary>Bir ek dosyası şifrelenemedi ya da çözülemedi; hiçbir şey değişmedi. İletisi kullanıcıya gösterilir.</summary>
 public sealed class AttachmentProtectionException(string fileName, bool encrypting, Exception inner) : Exception(
     encrypting
-        ? $"\"{fileName}\" eki şifrelenemedi. {Reason(inner)}"
-        : $"\"{fileName}\" ekinin şifresi çözülemedi. {Reason(inner)}", inner)
+        ? L.F($"\"{fileName}\" eki şifrelenemedi. {Reason(inner)}")
+        : L.F($"\"{fileName}\" ekinin şifresi çözülemedi. {Reason(inner)}"), inner)
 {
     private static string Reason(Exception inner) => inner is CryptographicException
-        ? "Dosya bozuk ya da başka bir parolayla şifrelenmiş; eki nottan kaldırıp yeniden deneyebilirsiniz."
-        : "Dosya başka bir programda açık olabilir veya diskte yer kalmamış olabilir.";
+        ? L.T("Dosya bozuk ya da başka bir parolayla şifrelenmiş; eki nottan kaldırıp yeniden deneyebilirsiniz.")
+        : L.T("Dosya başka bir programda açık olabilir veya diskte yer kalmamış olabilir.");
 }

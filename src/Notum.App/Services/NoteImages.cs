@@ -76,7 +76,7 @@ public static class NoteImages
         try
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            if (stream.Length > MaxSourceBytes) return new PreparedImage(name, Problem: "görsel küçültülemeyecek kadar büyük");
+            if (stream.Length > MaxSourceBytes) return new PreparedImage(name, Problem: L.T("görsel küçültülemeyecek kadar büyük"));
             return Prepare(stream, name, maxBytes);
         }
         catch (Exception ex) when (ex is not (IOException or UnauthorizedAccessException) && IsImageError(ex))
@@ -99,7 +99,7 @@ public static class NoteImages
             var data = EncodeJpeg(Decode(stream, side));
             if (data.LongLength <= maxBytes) return new PreparedImage(Path.ChangeExtension(name, ".jpg"), data);
         }
-        return new PreparedImage(name, Problem: "görsel sınıra sığacak kadar küçültülemedi");
+        return new PreparedImage(name, Problem: L.T("görsel sınıra sığacak kadar küçültülemedi"));
     }
 
     public static byte[] EncodePng(BitmapSource image)
@@ -117,7 +117,7 @@ public static class NoteImages
         stream.Position = 0;
         var frame = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
         int width = frame.PixelWidth, height = frame.PixelHeight;
-        if ((long)width * height > MaxPixels) throw new InvalidDataException($"Görselin çözünürlüğü çok yüksek ({width}x{height}).");
+        if ((long)width * height > MaxPixels) throw new InvalidDataException(L.F($"Görselin çözünürlüğü çok yüksek ({width}x{height})."));
         var orientation = ReadOrientation(frame);
 
         stream.Position = 0;
@@ -202,10 +202,10 @@ public static class NoteImages
 
     private static string DescribeProblem(Exception ex, string name) => ex switch
     {
-        InvalidDataException => "görselin çözünürlüğü çok yüksek",
+        InvalidDataException => L.T("görselin çözünürlüğü çok yüksek"),
         NotSupportedException when Path.GetExtension(name).ToLowerInvariant() is ".heic" or ".heif" or ".webp" or ".avif" =>
-            "bu görsel türünü gösterecek Windows bileşeni bu bilgisayarda kurulu değil",
-        _ => "görsel bozuk ya da içeriği dosya türüyle uyuşmuyor"
+            L.T("bu görsel türünü gösterecek Windows bileşeni bu bilgisayarda kurulu değil"),
+        _ => L.T("görsel bozuk ya da içeriği dosya türüyle uyuşmuyor")
     };
 
     internal static bool IsImageError(Exception ex) => ex is IOException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException

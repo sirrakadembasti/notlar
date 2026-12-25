@@ -44,7 +44,7 @@ public partial class SettingsViewModel
             var label = _shortcuts.GetLabel(item.Id);
             item.HasGesture = label.Length > 0;
             item.IsModified = !_shortcuts.IsDefault(item.Id);
-            item.GestureText = item.IsRecording ? "Tuşlara basın…" : item.HasGesture ? label : "Atanmadı";
+            item.GestureText = item.IsRecording ? L.T("Tuşlara basın…") : item.HasGesture ? label : L.T("Atanmadı");
         }
     }
 
@@ -57,7 +57,7 @@ public partial class SettingsViewModel
         foreach (var other in ShortcutItems) other.IsRecording = false;
         item.IsRecording = start;
         RefreshShortcutItems();
-        if (start) SetSuccess($"\"{item.Name}\" için yeni tuş bileşimine basın. Vazgeçmek için Esc.");
+        if (start) SetSuccess(L.F($"\"{item.Name}\" için yeni tuş bileşimine basın. Vazgeçmek için Esc."));
         else StatusMessage = string.Empty;
     }
 
@@ -80,7 +80,7 @@ public partial class SettingsViewModel
             return;
         }
         item.IsRecording = false;
-        await SaveShortcutsAsync($"\"{item.Name}\" kısayolu {gesture.ToDisplayString()} olarak kaydedildi.");
+        await SaveShortcutsAsync(L.F($"\"{item.Name}\" kısayolu {gesture.ToDisplayString()} olarak kaydedildi."));
     }
 
     [RelayCommand]
@@ -88,7 +88,7 @@ public partial class SettingsViewModel
     {
         CancelShortcutRecording();
         _shortcuts.Clear(item.Id);
-        await SaveShortcutsAsync($"\"{item.Name}\" kısayolu kaldırıldı.");
+        await SaveShortcutsAsync(L.F($"\"{item.Name}\" kısayolu kaldırıldı."));
     }
 
     [RelayCommand]
@@ -100,16 +100,16 @@ public partial class SettingsViewModel
             SetError(error);
             return;
         }
-        await SaveShortcutsAsync($"\"{item.Name}\" varsayılan kısayoluna döndürüldü.");
+        await SaveShortcutsAsync(L.F($"\"{item.Name}\" varsayılan kısayoluna döndürüldü."));
     }
 
     [RelayCommand]
     private async Task ResetAllShortcutsAsync()
     {
         CancelShortcutRecording();
-        if (ConfirmAction is not null && !ConfirmAction("Kısayolları Sıfırla", "Tüm kısayollar varsayılan tuşlarına dönecek. Devam edilsin mi?")) return;
+        if (ConfirmAction is not null && !ConfirmAction(L.T("Kısayolları Sıfırla"), L.T("Tüm kısayollar varsayılan tuşlarına dönecek. Devam edilsin mi?"))) return;
         _shortcuts.Load(null);
-        await SaveShortcutsAsync("Tüm kısayollar varsayılana döndürüldü.");
+        await SaveShortcutsAsync(L.T("Tüm kısayollar varsayılana döndürüldü."));
     }
 
     private async Task SaveShortcutsAsync(string message)

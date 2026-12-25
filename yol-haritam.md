@@ -1,6 +1,6 @@
 # Notum — Kapsamlı Teknik İnceleme, Güvenlik Denetimi ve Geliştirme Yol Haritası
 
-> **Tarih:** 22 Aralık 2026 (son güncelleme 25 Aralık 2026, sürüm 1.7.1)  
+> **Tarih:** 22 Aralık 2026 (son güncelleme 25 Aralık 2026, sürüm 1.8.0)  
 > **Son Güncellenen Commit:** `3461867` (sürüm 1.2.0; ilk denetim `4c919cb` üzerinde yapıldı)  
 > **Kapsam:** Git geçmişi, `README.md`, tüm kaynak kod (`src/Notum.App/`), test projesi (`tests/Notum.Tests/`), güvenlik açıkları, buglar, defansif programlama eksiklikleri, mimari/frontend/backend/API değerlendirmesi ve yeni özellik önerileri.  
 > **Durum:** **Tüm 5 Faz (`SEC-01`–`SEC-09`, `BUG-01`–`BUG-14`, `DEF-01`–`DEF-08`, `ARC-01`–`ARC-07` — toplam 38/38 bulgu) ve Stabilite & Çekirdek Özellikler Fazı (`#2`, `#11`, `#13`, şema geçişi öncesi yedek, açılış `PRAGMA quick_check`) tamamlandı!** Güncel test sonucu: **211 / 211 test** başarıyla geçti (`0 Uyarı, 0 Hata`).
@@ -25,8 +25,8 @@
   - `c201520` — Faz 6: Final doğrulama kapısı, bul-değiştir düzeltmesi ve regresyon paketi
   - `4c919cb` — Kompakt üst bar, Dashboard Kilidi, parola ipuçları, 6 sekmeli Ayarlar ve uygulama ikonu (`MarkdownFlowDocumentRenderer.cs` [506 satır] ve eski `YOL_HARITASI.md` bu commit'te kaldırılmış)
 - **Test & Derleme Baz Çizgisi:**
-  - `tests/Notum.Tests/` içinde **353 adet çalışan xUnit test metodu/vakası** mevcut (`Faz1SecurityAndBackupTests.cs` ile 13, `Faz2StabilityAndCryptoTests.cs` ile 7, `Faz3BugFixesAndUxTests.cs` ile 8, `Faz4ArchitectureAndPerformanceTests.cs` ile 4, `Faz5SyncAndResilienceTests.cs` ile 5, `ConcurrencyAndStressTests.cs` ile 3 `StabilityAndCoreFeaturesTests.cs` ile 5 ve `ResidueAndRestoreRegressionTests.cs` ile 7 yeni test vakası eklendi).
-  - `Notum.App` ve `Notum.Tests` derlemesi `0 Uyarı, 0 Hata` (`-warnaserror`); `dotnet test --no-build --no-restore` sonucu: **353 / 353 başarılı (`0` başarısız, `0` atlanan)**.
+  - `tests/Notum.Tests/` içinde **361 adet çalışan xUnit test metodu/vakası** mevcut (`Faz1SecurityAndBackupTests.cs` ile 13, `Faz2StabilityAndCryptoTests.cs` ile 7, `Faz3BugFixesAndUxTests.cs` ile 8, `Faz4ArchitectureAndPerformanceTests.cs` ile 4, `Faz5SyncAndResilienceTests.cs` ile 5, `ConcurrencyAndStressTests.cs` ile 3 `StabilityAndCoreFeaturesTests.cs` ile 5 ve `ResidueAndRestoreRegressionTests.cs` ile 7 yeni test vakası eklendi).
+  - `Notum.App` ve `Notum.Tests` derlemesi `0 Uyarı, 0 Hata` (`-warnaserror`); `dotnet test --no-build --no-restore` sonucu: **361 / 361 başarılı (`0` başarısız, `0` atlanan)**.
 - **Kısayol Yönetimi & Yerleşim:** Kısayollar tek kaynakta (`Services/KeyboardShortcuts.cs`, `ShortcutMap`) tanımlıdır; Ayarlar > Kısayollar sekmesinden değiştirilir ve `KeyboardShortcuts` ayarında yalnızca varsayılandan farklı olanlar JSON olarak saklanır. Editörün alt şeridi, metin alanına en az ~110 px kalacak biçimde sınırlanır ve tek kaydırma çubuğu kullanır; not kartlarının genişliği listenin görünen alanına bağlıdır (`ShortcutAndLayoutTests.cs`, 29 test).
 - **Sayfalama, Kart Menüsü & Görev Çubuğu:** `NoteWorkspaceViewModel.Notes` etkin filtrenin tüm notlarını, `PagedNotes` ekrandaki 6 notluk sayfayı tutar; toplu seçim ve sayaçlar tüm notlar üzerinden çalışır. Filtre veya sıralama değişince ilk sayfaya dönülür, açılan notun sayfasına gidilir. Kart sağ tık menüsü sabitler, kopyalar ve çöp kutusuna taşır (çöp kutusundaki kartlarda açılmaz). Editördeki **Notlar** bağlantısı görünümü değiştirmez. Küçültülen pencere görev çubuğunda kalır; yalnızca kapatmak tepsiye gizler.
 - **Klasör & Etiket Sınırı:** En fazla 10 klasör ve 10 etiket oluşturulabilir (`CollectionLimits`); denetim depo katmanında, ekleme sorgusunun içindedir. Mevcut kayıtlar silinmez. Yedekten geri yükleme sınırdan muaftır (veri kaybı olmasın diye); `.md` içe aktarma notları alır, sığmayan klasör ve etiketleri oluşturmadan sayısını bildirir (`CollectionLimitTests.cs`, 5 test).
@@ -260,8 +260,8 @@
   - **Çözüm:** Kullanılmayan `ExportDialog.xaml(.cs)`, `MainViewModel.ShowExportDialog`, `SidebarViewModel.ExportRequested`/`RequestExportCommand` ve `NoteEditorViewModel.ResolveAttachmentPath` temizlendi; `UpsertTodayActivityAsync` no-op yazmalarını atlayacak şekilde sadeleştirildi; `README.md` gerçek özellik durumuyla senkronize edildi.
 
 - [x] **`ARC-04` [Orta] Frontend (WPF) Erişilebilirlik, Klavye Navigasyonu ve Yerelleştirme**
-  - **Konum:** `Styles/Controls.xaml`, `MainWindow.xaml`, `NoteEditorView.xaml`, `NoteListView.xaml`, `SettingsDialog.xaml`, `Styles/Strings.tr-TR.xaml`, `Styles/Strings.en-US.xaml`, `LocalizationService.cs`.
-  - **Çözüm:** `NotumFocusVisualStyle` odak halkası eklendi ve ana buton stillerine bağlandı; ana pencere, editör, ek/hatırlatıcı ve bakım butonlarına `AutomationProperties.Name` atandı; `ResourceDictionary` tabanlı TR/EN sözlük altyapısı ve `LocalizationService` oluşturuldu.
+  - **Konum:** `Styles/Controls.xaml`, `MainWindow.xaml`, `NoteEditorView.xaml`, `NoteListView.xaml`, `SettingsDialog.xaml`, `Languages/L.cs`, `Languages/en.json`.
+  - **Çözüm:** `NotumFocusVisualStyle` odak halkası eklendi ve ana buton stillerine bağlandı; ana pencere, editör, ek/hatırlatıcı ve bakım butonlarına `AutomationProperties.Name` atandı; arayüz dili altyapısı 1.8.0 ile `Languages/L.cs` ve `Languages/<kod>.json` düzenine taşındı (eski `LocalizationService` ve `Strings.*.xaml` kaldırıldı); yeni dil için `docs/CEVIRI.md`.
 
 - [x] **`ARC-05` [Orta] Backend (SQLite / FTS5) İyileştirmeleri**
   - **Konum:** `DatabaseInitializer.cs` (şema `v6`), `NoteRepository.cs`, `DatabaseMaintenanceService.cs`, `SettingsViewModel.Maintenance.cs`, `SettingsDialog.xaml`.

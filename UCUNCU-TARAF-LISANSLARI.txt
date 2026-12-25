@@ -1,10 +1,12 @@
 Notum, aşağıdaki açık kaynak bileşenleri kullanır. Notum'un kendi lisansı LICENSE dosyasındadır.
+Notum uses the open source components below. Notum's own license is in the LICENSE file.
 
 ==============================================================================
 .NET 9 ve WPF - MIT
 Copyright (c) .NET Foundation and Contributors
 https://github.com/dotnet/runtime, https://github.com/dotnet/wpf
-(Kurulum, Microsoft'un kendi lisans ve bildirim dosyalarını "Lisanslar" klasörüne koyar.)
+(Kurulum, Microsoft'un kendi lisans ve bildirim dosyalarını "Lisanslar" klasörüne koyar. /
+ The installer places Microsoft's own license and notice files in the "Lisanslar" folder.)
 
 Microsoft.Data.Sqlite 9.0.3 - MIT
 Copyright (c) .NET Foundation and Contributors
@@ -215,5 +217,5 @@ https://github.com/ericsink/SQLitePCL.raw
    END OF TERMS AND CONDITIONS
 
 ==============================================================================
-SQLite - kamu malı (public domain)
+SQLite - public domain (kamu malı)
 https://www.sqlite.org/copyright.html

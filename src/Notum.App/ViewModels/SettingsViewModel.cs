@@ -55,12 +55,27 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private int _autoSaveSeconds = 10;
     [ObservableProperty] private int _maxAttachmentSizeMb = 3;
     [ObservableProperty] private bool _trashAutoDeleteEnabled = true;
-    public string TrashAutoDeleteLabel { get; } = $"Çöp kutusundaki notları {CollectionLimits.TrashRetentionDays} gün sonra kalıcı olarak sil";
+    public string TrashAutoDeleteLabel { get; } = L.F($"Çöp kutusundaki notları {CollectionLimits.TrashRetentionDays} gün sonra kalıcı olarak sil");
     [ObservableProperty] private bool _minimizeToTray = true;
     [ObservableProperty] private bool _startWithWindows;
     [ObservableProperty] private bool _isManualStartupAddOffered;
     // Kept by Windows, not in the database: a restored backup must not change how this computer starts.
     public IAutoStartService? AutoStart { get; init; }
+    public Action? RestartRequested { get; init; }
+
+    public IReadOnlyList<AppLanguage> LanguageOptions => L.Languages;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsRestartNeeded))]
+    [NotifyPropertyChangedFor(nameof(RestartNeededText))]
+    [NotifyPropertyChangedFor(nameof(RestartNowText))]
+    private AppLanguage _selectedLanguage = L.Current;
+
+    public bool IsRestartNeeded => SelectedLanguage != L.Current;
+
+    // Yeni seçilen dilde yazılır; Türkçe bilmeyen biri de ne yapacağını görür.
+    public string RestartNeededText => L.In(SelectedLanguage.Code, "Dil, Notum yeniden açılınca değişir. Açık notunuz kaydedilir.");
+    public string RestartNowText => L.In(SelectedLanguage.Code, "Şimdi yeniden başlat");
     [ObservableProperty] private ViewModeOptionItem _selectedDefaultViewMode;
     [ObservableProperty] private SortOptionItem _selectedDefaultSort;
 
@@ -73,8 +88,8 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _isBackupEncryptionEnabled;
 
     public string BackupEncryptionStatusText => IsBackupEncryptionEnabled
-        ? "Yedek şifreleme etkin — tam yedekler AES-256-GCM ile .notumbak olarak kaydedilir."
-        : "Yedek şifreleme kapalı — tam yedekler şifresiz .zip olarak kaydedilir.";
+        ? L.T("Yedek şifreleme etkin — tam yedekler AES-256-GCM ile .notumbak olarak kaydedilir.")
+        : L.T("Yedek şifreleme kapalı — tam yedekler şifresiz .zip olarak kaydedilir.");
 
     // Tab 6: Security (Güvenlik - Dashboard Kilidi)
     [ObservableProperty] private bool _isDashboardLockEnabled;
@@ -86,15 +101,15 @@ public partial class SettingsViewModel : ObservableObject
 
     public IReadOnlyList<IdleLockOptionItem> IdleLockOptions { get; } =
     [
-        new(0, "Kapalı"),
-        new(1, "1 dakika"),
-        new(5, "5 dakika"),
-        new(15, "15 dakika"),
-        new(30, "30 dakika")
+        new(0, L.T("Kapalı")),
+        new(1, L.T("1 dakika")),
+        new(5, L.T("5 dakika")),
+        new(15, L.T("15 dakika")),
+        new(30, L.T("30 dakika"))
     ];
 
     public bool HasSelectedNoteForExport => _selectedNoteForExport is not null;
-    public string DashboardLockStatusText => IsDashboardLockEnabled ? "Dashboard Kilidi Aktif" : "Dashboard Kilidi Devre Dışı";
+    public string DashboardLockStatusText => IsDashboardLockEnabled ? L.T("Dashboard Kilidi Aktif") : L.T("Dashboard Kilidi Devre Dışı");
 
     public IReadOnlyList<string> AvailableFontFamilies { get; } =
     [
@@ -107,15 +122,15 @@ public partial class SettingsViewModel : ObservableObject
 
     public IReadOnlyList<ViewModeOptionItem> ViewModeOptions { get; } =
     [
-        new(WorkspaceViewMode.SplitEditor, "Önizlemeli Görünüm"),
-        new(WorkspaceViewMode.Card, "Kart Görünümü")
+        new(WorkspaceViewMode.SplitEditor, L.T("Önizlemeli Görünüm")),
+        new(WorkspaceViewMode.Card, L.T("Kart Görünümü"))
     ];
 
     public IReadOnlyList<SortOptionItem> SortOptions { get; } =
     [
-        new(NoteSortOption.LastModifiedDesc, "Son Düzenlenen ↓"),
+        new(NoteSortOption.LastModifiedDesc, L.T("Son Düzenlenen ↓")),
         new(NoteSortOption.TitleAsc, "A-Z"),
-        new(NoteSortOption.CreatedDesc, "Oluşturma Tarihi")
+        new(NoteSortOption.CreatedDesc, L.T("Oluşturma Tarihi"))
     ];
 
     public IReadOnlyList<string> ColorPalette { get; } =
@@ -260,6 +275,7 @@ public partial class SettingsViewModel : ObservableObject
         {
             EditorFontSize = Math.Clamp(fs, 10, 28);
         }
+        SelectedLanguage = LanguageOptions.FirstOrDefault(l => l.Code == all.GetValueOrDefault(LanguageSetting.Key)) ?? L.Current;
         var fontFam = all.GetValueOrDefault("EditorFontFamily", "Segoe UI Variable");
         SelectedFontFamily = AvailableFontFamilies.FirstOrDefault(f => f == fontFam) ?? AvailableFontFamilies[0];
 
@@ -372,6 +388,7 @@ public partial class SettingsViewModel : ObservableObject
         {
             ["EditorFontSize"] = clampedSize.ToString("0.#", CultureInfo.InvariantCulture),
             ["EditorFontFamily"] = SelectedFontFamily,
+            [LanguageSetting.Key] = SelectedLanguage.Code,
             ["AutoSaveDelayMs"] = (clampedSec * 1000).ToString(CultureInfo.InvariantCulture),
             ["MaxAttachmentSizeMb"] = clampedMaxMb.ToString(CultureInfo.InvariantCulture),
             ["DefaultViewMode"] = SelectedDefaultViewMode.Mode.ToString(),
@@ -386,12 +403,19 @@ public partial class SettingsViewModel : ObservableObject
             StartWithWindows = AutoStart.IsEnabled();
             IsManualStartupAddOffered = !StartWithWindows && File.Exists(AutoStart.PreparedShortcutPath);
             SetError(IsManualStartupAddOffered
-                ? "Diğer ayarlar kaydedildi. Güvenlik ayarları başlangıca eklemeyi size bırakıyor: Başlangıca ekle düğmesine basın."
-                : "Diğer ayarlar kaydedildi, ancak bu bilgisayarın güvenlik ayarları Windows başlangıç ayarını değiştirmeye izin vermedi.");
+                ? L.T("Diğer ayarlar kaydedildi. Güvenlik ayarları başlangıca eklemeyi size bırakıyor: Başlangıca ekle düğmesine basın.")
+                : L.T("Diğer ayarlar kaydedildi, ancak bu bilgisayarın güvenlik ayarları Windows başlangıç ayarını değiştirmeye izin vermedi."));
             return;
         }
         IsManualStartupAddOffered = false;
-        SetSuccess("Genel, editör ve sistem tepsisi ayarları kaydedildi.");
+        SetSuccess(L.T("Genel, editör ve sistem tepsisi ayarları kaydedildi."));
+    }
+
+    [RelayCommand]
+    private async Task RestartForLanguageAsync()
+    {
+        await _settingsRepo.SetAsync(LanguageSetting.Key, SelectedLanguage.Code);
+        RestartRequested?.Invoke();
     }
 
     [RelayCommand]
@@ -400,11 +424,11 @@ public partial class SettingsViewModel : ObservableObject
         if (AutoStart is null) return;
         if (AutoStart.PrepareManualAdd())
         {
-            SetSuccess("Açılan klasörde boş bir yere tıklayıp Ctrl+V'ye basın, sonra bu pencereye dönün.");
+            SetSuccess(L.T("Açılan klasörde boş bir yere tıklayıp Ctrl+V'ye basın, sonra bu pencereye dönün."));
         }
         else
         {
-            SetError($"Kısayol kopyalanamadı. {AutoStart.PreparedShortcutPath} dosyasını kopyalayın, Windows+R'ye shell:startup yazıp açılan klasöre yapıştırın.");
+            SetError(L.F($"Kısayol kopyalanamadı. {AutoStart.PreparedShortcutPath} dosyasını kopyalayın, Windows+R'ye shell:startup yazıp açılan klasöre yapıştırın."));
         }
     }
 
@@ -414,7 +438,7 @@ public partial class SettingsViewModel : ObservableObject
         if (!IsManualStartupAddOffered || AutoStart?.IsEnabled() != true) return;
         IsManualStartupAddOffered = false;
         StartWithWindows = true;
-        SetSuccess("Tamam, Notum Windows ile birlikte açılacak.");
+        SetSuccess(L.T("Tamam, Notum Windows ile birlikte açılacak."));
     }
 
     [RelayCommand]
@@ -440,13 +464,13 @@ public partial class SettingsViewModel : ObservableObject
 
         if (trimmed.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
         {
-            error = "Yedekleme klasörü yolunda geçersiz karakterler bulunuyor.";
+            error = L.T("Yedekleme klasörü yolunda geçersiz karakterler bulunuyor.");
             return false;
         }
 
         if (!Path.IsPathFullyQualified(trimmed))
         {
-            error = "Yedekleme klasörü tam (mutlak) bir klasör yolu olmalıdır.";
+            error = L.T("Yedekleme klasörü tam (mutlak) bir klasör yolu olmalıdır.");
             return false;
         }
 
@@ -463,7 +487,7 @@ public partial class SettingsViewModel : ObservableObject
                     || candidateFull.StartsWith(attDirFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(candidateFull, attDirFull, StringComparison.OrdinalIgnoreCase))
                 {
-                    error = "Yedekleme klasörü uygulama veritabanı veya ekler klasörü ile aynı olamaz.";
+                    error = L.T("Yedekleme klasörü uygulama veritabanı veya ekler klasörü ile aynı olamaz.");
                     return false;
                 }
             }
@@ -482,7 +506,7 @@ public partial class SettingsViewModel : ObservableObject
         catch (Exception ex)
         {
             AppLogger.LogError("SettingsViewModel.ValidateBackupFolder", ex);
-            error = "Belirtilen yedekleme klasörü oluşturulamadı veya yazma izni yok.";
+            error = L.T("Belirtilen yedekleme klasörü oluşturulamadı veya yazma izni yok.");
             return false;
         }
     }
@@ -504,14 +528,14 @@ public partial class SettingsViewModel : ObservableObject
             if (!string.IsNullOrWhiteSpace(zipPath))
             {
                 SetSuccess(IsBackupEncryptionEnabled
-                    ? $"Şifreli tam yedek (.notumbak) oluşturuldu: {Path.GetFileName(zipPath)}"
-                    : $"Tam yedek (.zip) oluşturuldu: {Path.GetFileName(zipPath)}");
+                    ? L.F($"Şifreli tam yedek (.notumbak) oluşturuldu: {Path.GetFileName(zipPath)}")
+                    : L.F($"Tam yedek (.zip) oluşturuldu: {Path.GetFileName(zipPath)}"));
             }
         }
         catch (Exception ex)
         {
             AppLogger.LogError("SettingsViewModel.RunBackupNow", ex);
-            SetError($"Yedekleme hatası: {AppLogger.FormatUserFriendlyError(ex)}");
+            SetError(L.F($"Yedekleme hatası: {AppLogger.FormatUserFriendlyError(ex)}"));
         }
     }
 
@@ -544,7 +568,7 @@ public partial class SettingsViewModel : ObservableObject
             ["AutoBackupFolder"] = normalizedFolder
         });
         await _onAppDataChanged();
-        SetSuccess("Otomatik yedekleme ayarları kaydedildi.");
+        SetSuccess(L.T("Otomatik yedekleme ayarları kaydedildi."));
     }
 
     [RelayCommand]
@@ -552,20 +576,20 @@ public partial class SettingsViewModel : ObservableObject
     {
         if (_exportService is null)
         {
-            SetError("Dışa aktarma servisi kullanılabilir değil.");
+            SetError(L.T("Dışa aktarma servisi kullanılabilir değil."));
             return;
         }
         try
         {
-            var defaultName = SanitizeFileName(GetExportTargetNote()?.Title, $"Notum_Yedek_{DateTime.Now:yyyyMMdd}");
-            var path = PickSaveFileAction?.Invoke("Markdown Dosyası (*.md)|*.md", defaultName);
+            var defaultName = SanitizeFileName(GetExportTargetNote()?.Title, L.F($"Notum_Yedek_{DateTime.Now:yyyyMMdd}"));
+            var path = PickSaveFileAction?.Invoke(L.T("Markdown Dosyası (*.md)|*.md"), defaultName);
             if (string.IsNullOrWhiteSpace(path)) return;
             await _exportService.ExportMarkdownAsync(path, GetExportTargetNote());
-            SetSuccess($"Markdown başarıyla dışa aktarıldı: {Path.GetFileName(path)}");
+            SetSuccess(L.F($"Markdown başarıyla dışa aktarıldı: {Path.GetFileName(path)}"));
         }
         catch (Exception ex)
         {
-            SetError($"Markdown dışa aktarma hatası: {ex.Message}");
+            SetError(L.F($"Markdown dışa aktarma hatası: {ex.Message}"));
         }
     }
 
@@ -574,20 +598,20 @@ public partial class SettingsViewModel : ObservableObject
     {
         if (_exportService is null)
         {
-            SetError("Dışa aktarma servisi kullanılabilir değil.");
+            SetError(L.T("Dışa aktarma servisi kullanılabilir değil."));
             return;
         }
         try
         {
-            var defaultName = SanitizeFileName(GetExportTargetNote()?.Title, $"Notum_Yedek_{DateTime.Now:yyyyMMdd}");
-            var path = PickSaveFileAction?.Invoke("PDF Belgesi (*.pdf)|*.pdf", defaultName);
+            var defaultName = SanitizeFileName(GetExportTargetNote()?.Title, L.F($"Notum_Yedek_{DateTime.Now:yyyyMMdd}"));
+            var path = PickSaveFileAction?.Invoke(L.T("PDF Belgesi (*.pdf)|*.pdf"), defaultName);
             if (string.IsNullOrWhiteSpace(path)) return;
             await _exportService.ExportPdfAsync(path, GetExportTargetNote());
-            SetSuccess($"PDF başarıyla oluşturuldu: {Path.GetFileName(path)}");
+            SetSuccess(L.F($"PDF başarıyla oluşturuldu: {Path.GetFileName(path)}"));
         }
         catch (Exception ex)
         {
-            SetError($"PDF oluşturma hatası: {ex.Message}");
+            SetError(L.F($"PDF oluşturma hatası: {ex.Message}"));
         }
     }
 
@@ -596,20 +620,20 @@ public partial class SettingsViewModel : ObservableObject
     {
         if (_exportService is null)
         {
-            SetError("Dışa aktarma servisi kullanılabilir değil.");
+            SetError(L.T("Dışa aktarma servisi kullanılabilir değil."));
             return;
         }
         try
         {
-            var defaultName = $"Notum_Yedek_{DateTime.Now:yyyyMMdd_HHmm}";
-            var path = PickSaveFileAction?.Invoke("JSON Yedeği (*.json)|*.json", defaultName);
+            var defaultName = L.F($"Notum_Yedek_{DateTime.Now:yyyyMMdd_HHmm}");
+            var path = PickSaveFileAction?.Invoke(L.T("JSON Yedeği (*.json)|*.json"), defaultName);
             if (string.IsNullOrWhiteSpace(path)) return;
             await _exportService.ExportJsonAsync(path, GetExportTargetNote());
-            SetSuccess($"JSON yedeği kaydedildi: {Path.GetFileName(path)}");
+            SetSuccess(L.F($"JSON yedeği kaydedildi: {Path.GetFileName(path)}"));
         }
         catch (Exception ex)
         {
-            SetError($"JSON yedekleme hatası: {ex.Message}");
+            SetError(L.F($"JSON yedekleme hatası: {ex.Message}"));
         }
     }
 
@@ -618,12 +642,12 @@ public partial class SettingsViewModel : ObservableObject
     {
         if (_exportService is null)
         {
-            SetError("İçe aktarma servisi kullanılabilir değil.");
+            SetError(L.T("İçe aktarma servisi kullanılabilir değil."));
             return;
         }
         try
         {
-            var files = PickOpenFileAction?.Invoke("JSON Yedeği (*.json)|*.json", false);
+            var files = PickOpenFileAction?.Invoke(L.T("JSON Yedeği (*.json)|*.json"), false);
             var path = files?.FirstOrDefault();
             if (string.IsNullOrWhiteSpace(path)) return;
             var count = await _exportService.ImportJsonBackupAsync(path);
@@ -632,12 +656,12 @@ public partial class SettingsViewModel : ObservableObject
             await RefreshFoldersAsync();
             await RefreshTagsAsync();
             LoadShortcuts(await _settingsRepo.GetAsync(ShortcutMap.SettingKey));
-            SetSuccess($"{count} not JSON yedeğinden içe aktarıldı.");
+            SetSuccess(L.F($"{count} not JSON yedeğinden içe aktarıldı."));
         }
         catch (Exception ex)
         {
             AppLogger.LogError("SettingsViewModel.ImportJson", ex);
-            SetError($"JSON geri yükleme hatası: {AppLogger.FormatUserFriendlyError(ex)}");
+            SetError(L.F($"JSON geri yükleme hatası: {AppLogger.FormatUserFriendlyError(ex)}"));
         }
     }
 
@@ -646,25 +670,25 @@ public partial class SettingsViewModel : ObservableObject
     {
         if (_backupService is null)
         {
-            SetError("Tam yedekleme servisi kullanılabilir değil.");
+            SetError(L.T("Tam yedekleme servisi kullanılabilir değil."));
             return;
         }
         try
         {
-            var defaultName = $"Notum_TamYedek_{DateTime.Now:yyyyMMdd_HHmm}";
+            var defaultName = L.F($"Notum_TamYedek_{DateTime.Now:yyyyMMdd_HHmm}");
             var filter = IsBackupEncryptionEnabled
-                ? "Notum Şifreli Yedek (*.notumbak)|*.notumbak"
-                : "Notum Tam Yedek (*.zip)|*.zip";
+                ? L.T("Notum Şifreli Yedek (*.notumbak)|*.notumbak")
+                : L.T("Notum Tam Yedek (*.zip)|*.zip");
             var path = PickSaveFileAction?.Invoke(filter, defaultName);
             if (string.IsNullOrWhiteSpace(path)) return;
             await _backupService.CreateFullZipBackupAsync(path);
             SetSuccess(IsBackupEncryptionEnabled
-                ? $"Şifreli tam yedek oluşturuldu: {Path.GetFileName(path)}"
-                : $"Tam ZIP yedeği oluşturuldu: {Path.GetFileName(path)}");
+                ? L.F($"Şifreli tam yedek oluşturuldu: {Path.GetFileName(path)}")
+                : L.F($"Tam ZIP yedeği oluşturuldu: {Path.GetFileName(path)}"));
         }
         catch (Exception ex)
         {
-            SetError($"ZIP yedekleme hatası: {ex.Message}");
+            SetError(L.F($"ZIP yedekleme hatası: {ex.Message}"));
         }
     }
 
@@ -673,12 +697,12 @@ public partial class SettingsViewModel : ObservableObject
     {
         if (_backupService is null)
         {
-            SetError("Tam yedekleme servisi kullanılabilir değil.");
+            SetError(L.T("Tam yedekleme servisi kullanılabilir değil."));
             return;
         }
         try
         {
-            var files = PickOpenFileAction?.Invoke("Notum Yedekleri (*.zip;*.notumbak)|*.zip;*.notumbak|Notum Tam Yedek (*.zip)|*.zip|Notum Şifreli Yedek (*.notumbak)|*.notumbak", false);
+            var files = PickOpenFileAction?.Invoke(L.T("Notum Yedekleri (*.zip;*.notumbak)|*.zip;*.notumbak|Notum Tam Yedek (*.zip)|*.zip|Notum Şifreli Yedek (*.notumbak)|*.notumbak"), false);
             var path = files?.FirstOrDefault();
             if (string.IsNullOrWhiteSpace(path)) return;
             var count = await RestoreWithPasswordPromptAsync(path);
@@ -688,12 +712,12 @@ public partial class SettingsViewModel : ObservableObject
             await RefreshFoldersAsync();
             await RefreshTagsAsync();
             LoadShortcuts(await _settingsRepo.GetAsync(ShortcutMap.SettingKey));
-            SetSuccess($"{count} not ve ekleri ZIP yedeğinden geri yüklendi.");
+            SetSuccess(L.F($"{count} not ve ekleri ZIP yedeğinden geri yüklendi."));
         }
         catch (Exception ex)
         {
             AppLogger.LogError("SettingsViewModel.ImportZip", ex);
-            SetError($"ZIP geri yükleme hatası: {AppLogger.FormatUserFriendlyError(ex)}");
+            SetError(L.F($"ZIP geri yükleme hatası: {AppLogger.FormatUserFriendlyError(ex)}"));
         }
     }
 
@@ -702,25 +726,25 @@ public partial class SettingsViewModel : ObservableObject
     {
         if (_markdownImportService is null)
         {
-            SetError("Markdown içe aktarma servisi kullanılabilir değil.");
+            SetError(L.T("Markdown içe aktarma servisi kullanılabilir değil."));
             return;
         }
         try
         {
-            var files = PickOpenFileAction?.Invoke("Markdown Dosyaları (*.md)|*.md", true);
+            var files = PickOpenFileAction?.Invoke(L.T("Markdown Dosyaları (*.md)|*.md"), true);
             if (files is null || files.Length == 0) return;
             var res = await _markdownImportService.ImportMarkdownFilesAsync(files);
             await _onAppDataChanged();
             await RefreshThemesAsync();
             await RefreshFoldersAsync();
             await RefreshTagsAsync();
-            var failedSuffix = res.FailedCount > 0 ? $", {res.FailedCount} dosya hatalı/atlandı" : string.Empty;
-            SetSuccess($"{res.ImportedCount} Markdown notu içe aktarıldı ({res.SkippedDuplicateCount} mükerrer atlandı{failedSuffix}).{DescribeSkippedByLimit(res)}");
+            var failedSuffix = res.FailedCount > 0 ? L.F($", {res.FailedCount} dosya hatalı/atlandı") : string.Empty;
+            SetSuccess(L.F($"{res.ImportedCount} Markdown notu içe aktarıldı ({res.SkippedDuplicateCount} mükerrer atlandı{failedSuffix}).{DescribeSkippedByLimit(res)}"));
         }
         catch (Exception ex)
         {
             AppLogger.LogError("SettingsViewModel.ImportMarkdownFiles", ex);
-            SetError($"Markdown içe aktarma hatası: {AppLogger.FormatUserFriendlyError(ex)}");
+            SetError(L.F($"Markdown içe aktarma hatası: {AppLogger.FormatUserFriendlyError(ex)}"));
         }
     }
 
@@ -729,12 +753,12 @@ public partial class SettingsViewModel : ObservableObject
     {
         if (_markdownImportService is null)
         {
-            SetError("Markdown içe aktarma servisi kullanılabilir değil.");
+            SetError(L.T("Markdown içe aktarma servisi kullanılabilir değil."));
             return;
         }
         try
         {
-            var folder = PickOpenFolderAction?.Invoke("Markdown Klasörü Seçin");
+            var folder = PickOpenFolderAction?.Invoke(L.T("Markdown Klasörü Seçin"));
             if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder)) return;
             var files = await Task.Run(() => Directory.EnumerateFiles(
                 folder,
@@ -745,25 +769,25 @@ public partial class SettingsViewModel : ObservableObject
             await RefreshThemesAsync();
             await RefreshFoldersAsync();
             await RefreshTagsAsync();
-            var failedSuffix = res.FailedCount > 0 ? $", {res.FailedCount} dosya hatalı/atlandı" : string.Empty;
-            SetSuccess($"{res.ImportedCount} Markdown notu klasörden içe aktarıldı ({res.SkippedDuplicateCount} mükerrer atlandı{failedSuffix}).{DescribeSkippedByLimit(res)}");
+            var failedSuffix = res.FailedCount > 0 ? L.F($", {res.FailedCount} dosya hatalı/atlandı") : string.Empty;
+            SetSuccess(L.F($"{res.ImportedCount} Markdown notu klasörden içe aktarıldı ({res.SkippedDuplicateCount} mükerrer atlandı{failedSuffix}).{DescribeSkippedByLimit(res)}"));
         }
         catch (Exception ex)
         {
             AppLogger.LogError("SettingsViewModel.ImportMarkdownFolder", ex);
-            SetError($"Klasörden içe aktarma hatası: {AppLogger.FormatUserFriendlyError(ex)}");
+            SetError(L.F($"Klasörden içe aktarma hatası: {AppLogger.FormatUserFriendlyError(ex)}"));
         }
     }
 
     private static string DescribeSkippedByLimit(MarkdownImportResult result)
     {
         var parts = new List<string>();
-        if (result.SkippedNotebooks.Count > 0) parts.Add($"{result.SkippedNotebooks.Count} klasör (en fazla {CollectionLimits.MaxNotebooks})");
-        if (result.SkippedTags.Count > 0) parts.Add($"{result.SkippedTags.Count} etiket (en fazla {CollectionLimits.MaxTags})");
-        var text = parts.Count == 0 ? string.Empty : $" Sınır dolduğu için oluşturulmadı: {string.Join(", ", parts)}.";
+        if (result.SkippedNotebooks.Count > 0) parts.Add(L.F($"{result.SkippedNotebooks.Count} klasör (en fazla {CollectionLimits.MaxNotebooks})"));
+        if (result.SkippedTags.Count > 0) parts.Add(L.F($"{result.SkippedTags.Count} etiket (en fazla {CollectionLimits.MaxTags})"));
+        var text = parts.Count == 0 ? string.Empty : L.F($" Sınır dolduğu için oluşturulmadı: {string.Join(", ", parts)}.");
         return result.TooLongCount == 0
             ? text
-            : $"{text} {result.TooLongCount} dosya {CollectionLimits.MaxNoteContentLength} karakterden uzun olduğu için alınmadı.";
+            : L.F($"{text} {result.TooLongCount} dosya {CollectionLimits.MaxNoteContentLength} karakterden uzun olduğu için alınmadı.");
     }
 
     /// <summary>
@@ -789,12 +813,12 @@ public partial class SettingsViewModel : ObservableObject
                 }
 
                 var prompt = ex.WasPasswordRejected
-                    ? "Parola hatalı. Şifreli yedeğin parolasını yeniden girin."
-                    : "Bu yedek şifreli. Geri yüklemek için yedek parolasını girin.";
+                    ? L.T("Parola hatalı. Şifreli yedeğin parolasını yeniden girin.")
+                    : L.T("Bu yedek şifreli. Geri yüklemek için yedek parolasını girin.");
                 password = RequestBackupPasswordAction(prompt);
                 if (string.IsNullOrEmpty(password))
                 {
-                    SetError("Şifreli yedek geri yükleme iptal edildi.");
+                    SetError(L.T("Şifreli yedek geri yükleme iptal edildi."));
                     return null;
                 }
             }
@@ -806,19 +830,19 @@ public partial class SettingsViewModel : ObservableObject
     {
         if (_backupService is null)
         {
-            SetError("Tam yedekleme servisi kullanılabilir değil.");
+            SetError(L.T("Tam yedekleme servisi kullanılabilir değil."));
             return false;
         }
 
         if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < PasswordSecurityPolicy.MinNewPasswordLength)
         {
-            SetError($"Yedek parolası en az {PasswordSecurityPolicy.MinNewPasswordLength} karakter olmalıdır.");
+            SetError(L.F($"Yedek parolası en az {PasswordSecurityPolicy.MinNewPasswordLength} karakter olmalıdır."));
             return false;
         }
 
         if (!string.Equals(newPassword, confirmPassword, StringComparison.Ordinal))
         {
-            SetError("Girilen yedek parolaları birbiriyle eşleşmiyor.");
+            SetError(L.T("Girilen yedek parolaları birbiriyle eşleşmiyor."));
             return false;
         }
 
@@ -826,13 +850,13 @@ public partial class SettingsViewModel : ObservableObject
         {
             await _backupService.EnableEncryptionAsync(newPassword);
             IsBackupEncryptionEnabled = true;
-            SetSuccess("Yedek şifreleme etkinleştirildi. Parolayı unutursanız şifreli yedekler kurtarılamaz.");
+            SetSuccess(L.T("Yedek şifreleme etkinleştirildi. Parolayı unutursanız şifreli yedekler kurtarılamaz."));
             return true;
         }
         catch (Exception ex)
         {
             AppLogger.LogError("SettingsViewModel.EnableBackupEncryption", ex);
-            SetError($"Yedek şifreleme etkinleştirilemedi: {AppLogger.FormatUserFriendlyError(ex)}");
+            SetError(L.F($"Yedek şifreleme etkinleştirilemedi: {AppLogger.FormatUserFriendlyError(ex)}"));
             return false;
         }
     }
@@ -842,15 +866,15 @@ public partial class SettingsViewModel : ObservableObject
     {
         if (_backupService is null || !IsBackupEncryptionEnabled) return;
         if (ConfirmAction is not null && !ConfirmAction(
-            "Yedek Şifrelemeyi Kapat",
-            "Bundan sonraki tam yedekler şifresiz .zip olarak kaydedilecek. Mevcut .notumbak yedeklerini geri yüklemek için eski parolanız gerekecek."))
+            L.T("Yedek Şifrelemeyi Kapat"),
+            L.T("Bundan sonraki tam yedekler şifresiz .zip olarak kaydedilecek. Mevcut .notumbak yedeklerini geri yüklemek için eski parolanız gerekecek.")))
         {
             return;
         }
 
         await _backupService.DisableEncryptionAsync();
         IsBackupEncryptionEnabled = false;
-        SetSuccess("Yedek şifreleme kapatıldı.");
+        SetSuccess(L.T("Yedek şifreleme kapatıldı."));
     }
 
     // --- Tab 6: Security (Dashboard Lock) ---
@@ -858,13 +882,13 @@ public partial class SettingsViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < PasswordSecurityPolicy.MinNewPasswordLength)
         {
-            SetError($"Parola en az {PasswordSecurityPolicy.MinNewPasswordLength} karakter olmalıdır.");
+            SetError(L.F($"Parola en az {PasswordSecurityPolicy.MinNewPasswordLength} karakter olmalıdır."));
             return false;
         }
 
         if (!string.Equals(newPassword, confirmPassword, StringComparison.Ordinal))
         {
-            SetError("Girilen parolalar birbiriyle eşleşmiyor.");
+            SetError(L.T("Girilen parolalar birbiriyle eşleşmiyor."));
             return false;
         }
 
@@ -888,7 +912,7 @@ public partial class SettingsViewModel : ObservableObject
 
         await _onAppDataChanged();
 
-        SetSuccess("Dashboard kilidi başarıyla etkinleştirildi.");
+        SetSuccess(L.T("Dashboard kilidi başarıyla etkinleştirildi."));
         return true;
     }
 
@@ -896,25 +920,25 @@ public partial class SettingsViewModel : ObservableObject
     {
         if (!IsDashboardLockEnabled)
         {
-            SetError("Dashboard kilidi henüz etkin değil.");
+            SetError(L.T("Dashboard kilidi henüz etkin değil."));
             return false;
         }
 
         if (!NoteEncryptionService.VerifyPassword(_dashboardLockSalt, _dashboardLockHash, currentPassword))
         {
-            SetError("Mevcut parola hatalı.");
+            SetError(L.T("Mevcut parola hatalı."));
             return false;
         }
 
         if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < PasswordSecurityPolicy.MinNewPasswordLength)
         {
-            SetError($"Yeni parola en az {PasswordSecurityPolicy.MinNewPasswordLength} karakter olmalıdır.");
+            SetError(L.F($"Yeni parola en az {PasswordSecurityPolicy.MinNewPasswordLength} karakter olmalıdır."));
             return false;
         }
 
         if (!string.Equals(newPassword, confirmPassword, StringComparison.Ordinal))
         {
-            SetError("Yeni parolalar birbiriyle eşleşmiyor.");
+            SetError(L.T("Yeni parolalar birbiriyle eşleşmiyor."));
             return false;
         }
 
@@ -934,7 +958,7 @@ public partial class SettingsViewModel : ObservableObject
 
         await _onAppDataChanged();
 
-        SetSuccess("Dashboard kilidi parolası güncellendi.");
+        SetSuccess(L.T("Dashboard kilidi parolası güncellendi."));
         return true;
     }
 
@@ -947,7 +971,7 @@ public partial class SettingsViewModel : ObservableObject
 
         if (!NoteEncryptionService.VerifyPassword(_dashboardLockSalt, _dashboardLockHash, currentPassword))
         {
-            SetError("Mevcut parola doğrulanamadı.");
+            SetError(L.T("Mevcut parola doğrulanamadı."));
             return false;
         }
 
@@ -966,7 +990,7 @@ public partial class SettingsViewModel : ObservableObject
 
         await _onAppDataChanged();
 
-        SetSuccess("Dashboard kilidi kaldırıldı.");
+        SetSuccess(L.T("Dashboard kilidi kaldırıldı."));
         return true;
     }
 
@@ -984,7 +1008,7 @@ public partial class SettingsViewModel : ObservableObject
             ["DashboardLockHint"] = cleanHint
         });
         await _onAppDataChanged();
-        SetSuccess("Güvenlik tercihleri kaydedildi.");
+        SetSuccess(L.T("Güvenlik tercihleri kaydedildi."));
     }
 
     [RelayCommand]
@@ -992,7 +1016,7 @@ public partial class SettingsViewModel : ObservableObject
     {
         if (!IsDashboardLockEnabled)
         {
-            SetError("Önce Dashboard kilidi için bir parola belirleyin.");
+            SetError(L.T("Önce Dashboard kilidi için bir parola belirleyin."));
             return;
         }
 
@@ -1007,7 +1031,7 @@ public partial class SettingsViewModel : ObservableObject
         SelectedTheme = null;
         EditingThemeId = 0;
         IsEditingBuiltInTheme = false;
-        ThemeName = "Yeni Özel Tema";
+        ThemeName = L.T("Yeni Özel Tema");
         BgPrimaryHex = "#0B101D";
         BgPanelHex = "#0E1525";
         BgSurfaceHex = "#131A2A";
@@ -1016,7 +1040,7 @@ public partial class SettingsViewModel : ObservableObject
         TextPrimaryHex = "#F8FAFC";
         TextSecondaryHex = "#A8B7CC";
         IsLightTheme = false;
-        SetSuccess("Yeni özel tema taslağı hazır.");
+        SetSuccess(L.T("Yeni özel tema taslağı hazır."));
     }
 
     [RelayCommand]
@@ -1027,7 +1051,7 @@ public partial class SettingsViewModel : ObservableObject
         SelectedTheme = null;
         EditingThemeId = 0;
         IsEditingBuiltInTheme = false;
-        ThemeName = $"{source.Name} (Özel)";
+        ThemeName = L.F($"{source.Name} (Özel)");
         BgPrimaryHex = source.BgPrimaryHex;
         BgPanelHex = source.BgPanelHex;
         BgSurfaceHex = source.BgSurfaceHex;
@@ -1036,7 +1060,7 @@ public partial class SettingsViewModel : ObservableObject
         TextPrimaryHex = source.TextPrimaryHex;
         TextSecondaryHex = source.TextSecondaryHex;
         IsLightTheme = source.IsLightTheme;
-        SetSuccess($"\"{source.Name}\" kopyalandı. Düzenleyip kaydedebilirsiniz.");
+        SetSuccess(L.F($"\"{source.Name}\" kopyalandı. Düzenleyip kaydedebilirsiniz."));
     }
 
     [RelayCommand]
@@ -1044,13 +1068,13 @@ public partial class SettingsViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(ThemeName))
         {
-            SetError("Lütfen bir tema adı girin.");
+            SetError(L.T("Lütfen bir tema adı girin."));
             return;
         }
 
         if (EditingThemeId > 0 && IsEditingBuiltInTheme)
         {
-            SetError("Yerleşik temalar doğrudan değiştirilemez. Özelleştirmek için 'Kopyala' butonunu kullanın.");
+            SetError(L.T("Yerleşik temalar doğrudan değiştirilemez. Özelleştirmek için 'Kopyala' butonunu kullanın."));
             return;
         }
 
@@ -1062,7 +1086,7 @@ public partial class SettingsViewModel : ObservableObject
             || !ThemeService.TryNormalizeHexColor(TextPrimaryHex, out var normText1)
             || !ThemeService.TryNormalizeHexColor(TextSecondaryHex, out var normText2))
         {
-            SetError("Tüm renk alanları geçerli hex formatında (#RRGGBB veya #AARRGGBB) olmalıdır.");
+            SetError(L.T("Tüm renk alanları geçerli hex formatında (#RRGGBB veya #AARRGGBB) olmalıdır."));
             return;
         }
 
@@ -1103,14 +1127,14 @@ public partial class SettingsViewModel : ObservableObject
                 ThemeService.ApplyTheme(created);
                 await RefreshThemesAsync();
                 SelectedTheme = Themes.FirstOrDefault(t => t.Id == created.Id);
-                SetSuccess($"\"{created.Name}\" teması oluşturuldu ve uygulandı.");
+                SetSuccess(L.F($"\"{created.Name}\" teması oluşturuldu ve uygulandı."));
             }
             else
             {
                 var updated = await _themeRepo.UpdateAsync(draft);
                 if (!updated)
                 {
-                    SetError("Yerleşik temalar doğrudan değiştirilemez.");
+                    SetError(L.T("Yerleşik temalar doğrudan değiştirilemez."));
                     return;
                 }
                 if (ActiveThemeId == draft.Id)
@@ -1119,7 +1143,7 @@ public partial class SettingsViewModel : ObservableObject
                 }
                 await RefreshThemesAsync();
                 SelectedTheme = Themes.FirstOrDefault(t => t.Id == draft.Id);
-                SetSuccess($"\"{draft.Name}\" teması güncellendi.");
+                SetSuccess(L.F($"\"{draft.Name}\" teması güncellendi."));
             }
         }
         catch (LimitReachedException ex)
@@ -1128,7 +1152,7 @@ public partial class SettingsViewModel : ObservableObject
         }
         catch (SqliteException)
         {
-            SetError("Bu isimde bir tema zaten mevcut.");
+            SetError(L.T("Bu isimde bir tema zaten mevcut."));
         }
     }
 
@@ -1139,7 +1163,7 @@ public partial class SettingsViewModel : ObservableObject
         ActiveThemeId = SelectedTheme.Id;
         await _settingsRepo.SetAsync("ActiveThemeId", SelectedTheme.Id.ToString(CultureInfo.InvariantCulture));
         ThemeService.ApplyTheme(SelectedTheme);
-        SetSuccess($"\"{SelectedTheme.Name}\" teması etkinleştirildi.");
+        SetSuccess(L.F($"\"{SelectedTheme.Name}\" teması etkinleştirildi."));
     }
 
     [RelayCommand]
@@ -1147,13 +1171,13 @@ public partial class SettingsViewModel : ObservableObject
     {
         if (EditingThemeId <= 0 || IsEditingBuiltInTheme)
         {
-            SetError("Yerleşik temalar silinemez.");
+            SetError(L.T("Yerleşik temalar silinemez."));
             return;
         }
 
         if (ConfirmAction is not null && !ConfirmAction(
-            "Özel Temayı Sil",
-            $"\"{ThemeName}\" teması kalıcı olarak silinecek. Onaylıyor musunuz?"))
+            L.T("Özel Temayı Sil"),
+            L.F($"\"{ThemeName}\" teması kalıcı olarak silinecek. Onaylıyor musunuz?")))
         {
             return;
         }
@@ -1173,7 +1197,7 @@ public partial class SettingsViewModel : ObservableObject
         }
 
         await RefreshThemesAsync();
-        SetSuccess("Özel tema silindi.");
+        SetSuccess(L.T("Özel tema silindi."));
     }
 
     // --- Tab 3: Folder (Klasör) CRUD ---
@@ -1197,13 +1221,13 @@ public partial class SettingsViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(FolderName))
         {
-            SetError("Lütfen bir klasör adı girin.");
+            SetError(L.T("Lütfen bir klasör adı girin."));
             return;
         }
 
         if (!ThemeService.TryNormalizeHexColor(FolderColorHex, out var normColor))
         {
-            SetError("Klasör rengi geçerli bir hex kodu (#RRGGBB) olmalıdır.");
+            SetError(L.T("Klasör rengi geçerli bir hex kodu (#RRGGBB) olmalıdır."));
             return;
         }
         FolderColorHex = normColor;
@@ -1215,7 +1239,7 @@ public partial class SettingsViewModel : ObservableObject
                 var created = await _notebookRepo.CreateAsync(FolderName, normColor);
                 await RefreshFoldersAsync();
                 SelectedFolder = Folders.FirstOrDefault(f => f.Id == created.Id);
-                SetSuccess($"\"{created.Name}\" klasörü oluşturuldu.");
+                SetSuccess(L.F($"\"{created.Name}\" klasörü oluşturuldu."));
             }
             else
             {
@@ -1223,7 +1247,7 @@ public partial class SettingsViewModel : ObservableObject
                 var updatedId = EditingFolderId;
                 await RefreshFoldersAsync();
                 SelectedFolder = Folders.FirstOrDefault(f => f.Id == updatedId);
-                SetSuccess($"\"{FolderName.Trim()}\" klasörü güncellendi.");
+                SetSuccess(L.F($"\"{FolderName.Trim()}\" klasörü güncellendi."));
             }
             await _onAppDataChanged();
         }
@@ -1233,7 +1257,7 @@ public partial class SettingsViewModel : ObservableObject
         }
         catch (SqliteException)
         {
-            SetError("Bu isimde bir klasör zaten mevcut.");
+            SetError(L.T("Bu isimde bir klasör zaten mevcut."));
         }
     }
 
@@ -1242,8 +1266,8 @@ public partial class SettingsViewModel : ObservableObject
     {
         if (EditingFolderId <= 0) return;
         if (ConfirmAction is not null && !ConfirmAction(
-            "Klasörü Sil",
-            $"\"{FolderName.Trim()}\" klasörü silinecek. İçindeki notlar silinmez, 'Klasör Yok' olarak korunur."))
+            L.T("Klasörü Sil"),
+            L.F($"\"{FolderName.Trim()}\" klasörü silinecek. İçindeki notlar silinmez, 'Klasör Yok' olarak korunur.")))
         {
             return;
         }
@@ -1251,7 +1275,7 @@ public partial class SettingsViewModel : ObservableObject
         NewFolder();
         await RefreshFoldersAsync();
         await _onAppDataChanged();
-        SetSuccess("Klasör silindi (içindeki notlar Klasör Yok olarak korundu).");
+        SetSuccess(L.T("Klasör silindi (içindeki notlar Klasör Yok olarak korundu)."));
     }
 
     // --- Tab 4: Tag (Etiket) CRUD ---
@@ -1276,13 +1300,13 @@ public partial class SettingsViewModel : ObservableObject
         var clean = TagName.Trim().TrimStart('#');
         if (string.IsNullOrWhiteSpace(clean))
         {
-            SetError("Lütfen bir etiket adı girin.");
+            SetError(L.T("Lütfen bir etiket adı girin."));
             return;
         }
 
         if (!ThemeService.TryNormalizeHexColor(TagColorHex, out var normColor))
         {
-            SetError("Etiket rengi geçerli bir hex kodu (#RRGGBB) olmalıdır.");
+            SetError(L.T("Etiket rengi geçerli bir hex kodu (#RRGGBB) olmalıdır."));
             return;
         }
         TagColorHex = normColor;
@@ -1294,7 +1318,7 @@ public partial class SettingsViewModel : ObservableObject
                 var created = await _tagRepo.CreateAsync(clean, normColor);
                 await RefreshTagsAsync();
                 SelectedTag = Tags.FirstOrDefault(t => t.Id == created.Id);
-                SetSuccess($"#{created.Name} etiketi oluşturuldu.");
+                SetSuccess(L.F($"#{created.Name} etiketi oluşturuldu."));
             }
             else
             {
@@ -1302,7 +1326,7 @@ public partial class SettingsViewModel : ObservableObject
                 var updatedId = EditingTagId;
                 await RefreshTagsAsync();
                 SelectedTag = Tags.FirstOrDefault(t => t.Id == updatedId);
-                SetSuccess($"#{TagRepository.NormalizeTagName(clean)} etiketi güncellendi.");
+                SetSuccess(L.F($"#{TagRepository.NormalizeTagName(clean)} etiketi güncellendi."));
             }
             await _onAppDataChanged();
         }
@@ -1312,7 +1336,7 @@ public partial class SettingsViewModel : ObservableObject
         }
         catch (SqliteException)
         {
-            SetError("Bu isimde bir etiket zaten mevcut.");
+            SetError(L.T("Bu isimde bir etiket zaten mevcut."));
         }
     }
 
@@ -1321,8 +1345,8 @@ public partial class SettingsViewModel : ObservableObject
     {
         if (EditingTagId <= 0) return;
         if (ConfirmAction is not null && !ConfirmAction(
-            "Etiketi Sil",
-            $"#{TagName.Trim().TrimStart('#')} etiketi tüm notlardan kaldırılacak ve silinecek. Onaylıyor musunuz?"))
+            L.T("Etiketi Sil"),
+            L.F($"#{TagName.Trim().TrimStart('#')} etiketi tüm notlardan kaldırılacak ve silinecek. Onaylıyor musunuz?")))
         {
             return;
         }
@@ -1330,6 +1354,6 @@ public partial class SettingsViewModel : ObservableObject
         NewTag();
         await RefreshTagsAsync();
         await _onAppDataChanged();
-        SetSuccess("Etiket silindi.");
+        SetSuccess(L.T("Etiket silindi."));
     }
 }

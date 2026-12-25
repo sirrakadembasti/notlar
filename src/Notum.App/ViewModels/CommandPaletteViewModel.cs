@@ -37,13 +37,13 @@ public partial class CommandPaletteViewModel : ObservableObject, IDisposable
 
     private static readonly IReadOnlyList<PaletteActionItem> AllQuickCommands =
     [
-        new("new-note", "Yeni Not Oluştur", "Boş bir not aç ve yazmaya başla", "new-note"),
-        new("from-template", "Şablondan Yeni Not", "Hazır veya özel bir not şablonu seç", "from-template"),
-        new("open-calendar", "Takvim & Ajanda", "Aylık takvim ve hatırlatıcı görünümünü aç", "nav-calendar"),
-        new("open-export", "Dışa Aktar & Yedekle", "Markdown, PDF, JSON veya ZIP yedeği oluştur"),
-        new("backup-zip", "Tam Yedek (.zip) Al", "Otomatik/bulut yedek klasörüne hemen yedekle"),
-        new("open-settings", "Ayarlar & Temalar", "Editör, tema, yedekleme ve tepsi ayarlarını aç", "open-settings"),
-        new("toggle-theme", "Sonraki Temaya Geç", "Kayıtlı bir sonraki canlı temayı uygula", "next-theme")
+        new("new-note", L.T("Yeni Not Oluştur"), L.T("Boş bir not aç ve yazmaya başla"), "new-note"),
+        new("from-template", L.T("Şablondan Yeni Not"), L.T("Hazır veya özel bir not şablonu seç"), "from-template"),
+        new("open-calendar", L.T("Takvim & Ajanda"), L.T("Aylık takvim ve hatırlatıcı görünümünü aç"), "nav-calendar"),
+        new("open-export", L.T("Dışa Aktar & Yedekle"), L.T("Markdown, PDF, JSON veya ZIP yedeği oluştur")),
+        new("backup-zip", L.T("Tam Yedek (.zip) Al"), L.T("Otomatik/bulut yedek klasörüne hemen yedekle")),
+        new("open-settings", L.T("Ayarlar & Temalar"), L.T("Editör, tema, yedekleme ve tepsi ayarlarını aç"), "open-settings"),
+        new("toggle-theme", L.T("Sonraki Temaya Geç"), L.T("Kayıtlı bir sonraki canlı temayı uygula"), "next-theme")
     ];
 
     public bool HasResults => !IsCommandMode && Results.Count > 0;

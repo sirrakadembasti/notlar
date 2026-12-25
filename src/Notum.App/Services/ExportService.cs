@@ -131,7 +131,7 @@ public class ExportService : IExportService
             sb.AppendLine();
             sb.AppendLine($"# {note.Title}");
             sb.AppendLine();
-            sb.AppendLine(note.IsLocked ? "[🔒 Şifreli not — içerik dışa aktarımda gizlendi]" : note.Content);
+            sb.AppendLine(note.IsLocked ? L.T("[🔒 Şifreli not — içerik dışa aktarımda gizlendi]") : note.Content);
         }
 
         await File.WriteAllTextAsync(filePath, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
@@ -228,12 +228,12 @@ public class ExportService : IExportService
     {
         if (!File.Exists(filePath))
         {
-            throw new FileNotFoundException("Yedek dosyası bulunamadı.", filePath);
+            throw new FileNotFoundException(L.T("Yedek dosyası bulunamadı."), filePath);
         }
 
         if (new FileInfo(filePath).Length > maxJsonBytes)
         {
-            throw new InvalidDataException($"JSON yedek dosyası izin verilen maksimum boyutu ({maxJsonBytes / (1024 * 1024)} MB) aşıyor.");
+            throw new InvalidDataException(L.F($"JSON yedek dosyası izin verilen maksimum boyutu ({maxJsonBytes / (1024 * 1024)} MB) aşıyor."));
         }
 
         NotumBackupDto? backup;
@@ -273,7 +273,7 @@ public class ExportService : IExportService
                 mappedNbId = newId;
             }
 
-            var cleanTitle = string.IsNullOrWhiteSpace(note.Title) ? "Adsız Not" : note.Title.Trim();
+            var cleanTitle = string.IsNullOrWhiteSpace(note.Title) ? L.T("Adsız Not") : note.Title.Trim();
             var noteContent = note.Content ?? string.Empty;
             var duplicate = existingNotes.FirstOrDefault(x =>
                 string.Equals(x.Title, cleanTitle, StringComparison.Ordinal)

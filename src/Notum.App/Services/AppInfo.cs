@@ -12,7 +12,7 @@ public static class AppInfo
     public static string Version { get; } =
         typeof(AppInfo).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "?";
 
-    public static string VersionLabel { get; } = $"Sürüm {Version}";
+    public static string VersionLabel { get; } = L.F($"Sürüm {Version}");
 
     /// <summary>The same files as in the repository, embedded so that they cannot be missing.</summary>
     public static string License => Read("LICENSE");

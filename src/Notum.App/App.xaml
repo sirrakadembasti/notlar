@@ -9,11 +9,11 @@
                 <ResourceDictionary Source="Styles/Typography.xaml"/>
                 <ResourceDictionary Source="Styles/Icons.xaml"/>
                 <ResourceDictionary Source="Styles/Controls.xaml"/>
-                <ResourceDictionary Source="Styles/Strings.tr-TR.xaml"/>
             </ResourceDictionary.MergedDictionaries>
 
             <conv:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
             <conv:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibilityConverter"/>
+            <conv:NoteCountConverter x:Key="NoteCountConverter"/>
             <conv:NullOrEmptyToVisibilityConverter x:Key="NullOrEmptyToVisibilityConverter"/>
             <conv:HexToBrushConverter x:Key="HexToBrushConverter"/>
             <conv:HexToReadableBrushConverter x:Key="HexToReadableBrushConverter"/>

@@ -57,7 +57,7 @@ internal sealed class PdfWriter
         var images = string.Join(' ', _images.Values.Where(i => i.Id > 0).Select(i => $"/{i.Name} {i.Id} 0 R"));
         Set(resources, $"<< /Font << {fonts} >> /XObject << {images} >> >>");
         Set(tree, $"<< /Type /Pages /Count {pageIds.Count} /Kids [{string.Join(' ', pageIds.Select(p => $"{p} 0 R"))}] >>");
-        Set(catalog, $"<< /Type /Catalog /Pages {tree} 0 R /Lang (tr-TR) >>");
+        Set(catalog, $"<< /Type /Catalog /Pages {tree} 0 R /Lang ({L.Culture.IetfLanguageTag}) >>");
         Set(info, $"<< /Title {HexText(title)} /Producer (Notum) /CreationDate (D:{DateTime.Now:yyyyMMddHHmmss}) >>");
         return Serialize(catalog, info);
     }

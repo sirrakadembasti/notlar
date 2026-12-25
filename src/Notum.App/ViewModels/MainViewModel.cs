@@ -159,7 +159,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private void RunEventAsync(Func<Task> action, string context)
     {
         _ = AppLogger.RunSafeAsync(action, context, msg =>
-            _dispatcher.Post(() => ShowWarningMessage?.Invoke($"İşlem sırasında bir hata oluştu: {msg}")));
+            _dispatcher.Post(() => ShowWarningMessage?.Invoke(L.F($"İşlem sırasında bir hata oluştu: {msg}"))));
     }
 
     private void WireEvents()
@@ -292,8 +292,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         Workspace.EmptyTrashRequested += (_, _) => RunEventAsync(async () =>
         {
             if (ConfirmAction is not null && !ConfirmAction(
-                "Çöp Kutusunu Boşalt",
-                "Çöp kutusundaki tüm notlar ve ek dosyaları kalıcı olarak silinecek. Bu işlem geri alınamaz."))
+                L.T("Çöp Kutusunu Boşalt"),
+                L.T("Çöp kutusundaki tüm notlar ve ek dosyaları kalıcı olarak silinecek. Bu işlem geri alınamaz.")))
             {
                 return;
             }
@@ -748,7 +748,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         var created = await _noteRepo.CreateAsync(NoteEditorViewModel.DefaultNewNoteTitle, "");
         await _reminderRepo.CreateAsync(
             created.Id,
-            $"Planlı Hatırlatıcı ({targetDate:dd.MM.yyyy})",
+            L.F($"Planlı Hatırlatıcı ({targetDate:dd.MM.yyyy})"),
             targetDate.Date.AddHours(9));
 
         Sidebar.SelectedNotebook = null;
@@ -914,7 +914,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
         catch (SqliteException)
         {
-            ShowWarningMessage?.Invoke($"\"{name}\" adında bir klasör zaten mevcut.");
+            ShowWarningMessage?.Invoke(L.F($"\"{name}\" adında bir klasör zaten mevcut."));
         }
     }
 
@@ -937,15 +937,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
         catch (SqliteException)
         {
-            ShowWarningMessage?.Invoke($"\"{name}\" adında bir klasör zaten mevcut.");
+            ShowWarningMessage?.Invoke(L.F($"\"{name}\" adında bir klasör zaten mevcut."));
         }
     }
 
     private async Task HandleDeleteNotebookAsync(Notebook nb)
     {
         if (ConfirmAction is not null && !ConfirmAction(
-            "Klasörü Sil",
-            $"\"{nb.Name}\" klasörü silinecek. İçindeki notlar silinmez, 'Klasör Yok' olarak korunur."))
+            L.T("Klasörü Sil"),
+            L.F($"\"{nb.Name}\" klasörü silinecek. İçindeki notlar silinmez, 'Klasör Yok' olarak korunur.")))
         {
             return;
         }
@@ -1088,7 +1088,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             StatsHeader.UpdateHeader(NavigationFilter.AllNotes, null);
         }
 
-        var todayStr = DateTime.Now.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+        var todayStr = DateTime.Now.ToString(L.T("dd.MM.yyyy"), L.Culture);
         var renderedContent = (template.Content ?? string.Empty).Replace("{{DATE}}", todayStr, StringComparison.Ordinal);
 
         var created = await _noteRepo.CreateAsync(template.Name, renderedContent, nbId);
@@ -1115,13 +1115,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (_templateRepo is null) return;
         // Room for the suffixes below keeps the name within the limit.
         var cleanTitle = NoteEditorViewModel.IsDefaultPlaceholderTitle(note.Title)
-            ? "Yeni Şablon"
-            : CollectionLimits.Shorten(note.Title, CollectionLimits.MaxNameLength - " Şablonu (HHmmss)".Length);
+            ? L.T("Yeni Şablon")
+            : CollectionLimits.Shorten(note.Title, CollectionLimits.MaxNameLength - L.T(" Şablonu (HHmmss)").Length);
         var content = Workspace.Editor.Content;
         try
         {
-            await _templateRepo.CreateAsync($"{cleanTitle} Şablonu", "Özel", content);
-            ShowWarningMessage?.Invoke($"\"{cleanTitle} Şablonu\" kaydedildi.");
+            await _templateRepo.CreateAsync(L.F($"{cleanTitle} Şablonu"), L.T("Özel"), content);
+            ShowWarningMessage?.Invoke(L.F($"\"{cleanTitle} Şablonu\" kaydedildi."));
         }
         catch (LimitReachedException ex)
         {
@@ -1129,8 +1129,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
         catch (SqliteException)
         {
-            await _templateRepo.CreateAsync($"{cleanTitle} Şablonu ({DateTime.Now:HHmmss})", "Özel", content);
-            ShowWarningMessage?.Invoke("Şablon kaydedildi.");
+            await _templateRepo.CreateAsync(L.F($"{cleanTitle} Şablonu ({DateTime.Now:HHmmss})"), L.T("Özel"), content);
+            ShowWarningMessage?.Invoke(L.T("Şablon kaydedildi."));
         }
     }
 
@@ -1149,7 +1149,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         if (clean.Length > CollectionLimits.MaxNoteTitleLength)
         {
-            ShowWarningMessage?.Invoke($"Not başlığı en fazla {CollectionLimits.MaxNoteTitleLength} karakter olabilir. Bağlantıdaki adı kısaltın.");
+            ShowWarningMessage?.Invoke(L.F($"Not başlığı en fazla {CollectionLimits.MaxNoteTitleLength} karakter olabilir. Bağlantıdaki adı kısaltın."));
             return;
         }
 
@@ -1208,8 +1208,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         if (IsDashboardLocked || noteIds.Count == 0) return;
         if (ConfirmAction is not null && !ConfirmAction(
-            "Seçili Notları Çöpe Taşı",
-            $"{noteIds.Count} not çöp kutusuna taşınacak. Devam etmek istiyor musunuz?"))
+            L.T("Seçili Notları Çöpe Taşı"),
+            L.F($"{noteIds.Count} not çöp kutusuna taşınacak. Devam etmek istiyor musunuz?")))
         {
             return;
         }
@@ -1245,7 +1245,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     var path = await _backupService.RunScheduledBackupIfDueAsync(force: true);
                     if (!string.IsNullOrWhiteSpace(path))
                     {
-                        ShowWarningMessage?.Invoke($"Tam ZIP yedeği oluşturuldu:\n{path}");
+                        ShowWarningMessage?.Invoke(L.F($"Tam ZIP yedeği oluşturuldu:\n{path}"));
                     }
                 }
                 break;
@@ -1281,8 +1281,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         await _settingsRepo.SetAsync(AttachmentReminderKey, "true");
         if (count == 0) return;
         ShowWarningMessage?.Invoke(
-            $"Notum artık kilitli notların eklerini de şifreliyor.\n\nDaha önce kilitlediğiniz {count} notun ekleri henüz şifresiz. " +
-            "Bu notların her birini parolasıyla bir kez açın; ekleri o anda şifrelenir. Hangileri olduğunu kilit ekranındaki yazıdan görebilirsiniz.");
+            L.F($"Notum artık kilitli notların eklerini de şifreliyor.\n\nDaha önce kilitlediğiniz {count} notun ekleri henüz şifresiz. ") +
+            L.T("Bu notların her birini parolasıyla bir kez açın; ekleri o anda şifrelenir. Hangileri olduğunu kilit ekranındaki yazıdan görebilirsiniz."));
     }
 
     public async Task OnClosingAsync()

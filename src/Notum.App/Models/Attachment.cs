@@ -14,7 +14,7 @@ public class Attachment
     public string FormattedSize => FileSizeBytes switch
     {
         < 1024 => $"{FileSizeBytes} B",
-        < 1024 * 1024 => $"{FileSizeBytes / 1024.0:F1} KB",
-        _ => $"{FileSizeBytes / (1024.0 * 1024.0):F1} MB"
+        < 1024 * 1024 => string.Create(L.Culture, $"{FileSizeBytes / 1024.0:F1} KB"),
+        _ => string.Create(L.Culture, $"{FileSizeBytes / (1024.0 * 1024.0):F1} MB")
     };
 }

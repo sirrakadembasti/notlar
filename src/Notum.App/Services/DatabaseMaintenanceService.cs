@@ -37,7 +37,7 @@ public sealed class DatabaseMaintenanceService : IDatabaseMaintenanceService
         }
 
         bool isHealthy = messages.Count == 1 && string.Equals(messages[0], "ok", StringComparison.OrdinalIgnoreCase);
-        var details = messages.Count > 0 ? string.Join("; ", messages) : "Bilinmeyen sonuç";
+        var details = messages.Count > 0 ? string.Join("; ", messages) : L.T("Bilinmeyen sonuç");
         return (isHealthy, details);
     }
 

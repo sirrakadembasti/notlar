@@ -10,7 +10,6 @@ namespace Notum.App.Views.Dialogs;
 
 public partial class ReminderDialog : Window
 {
-    private static readonly CultureInfo TrCulture = new("tr-TR");
     private DateTime _displayMonth;
     private DateTime _selectedDate;
     private int _selectedHour;
@@ -56,7 +55,7 @@ public partial class ReminderDialog : Window
 
     private void RenderCalendar()
     {
-        MonthTitleText.Text = TrCulture.TextInfo.ToTitleCase(_displayMonth.ToString("MMMM yyyy", TrCulture));
+        MonthTitleText.Text = L.Culture.TextInfo.ToTitleCase(_displayMonth.ToString("MMMM yyyy", L.Culture));
         CalendarGrid.Children.Clear();
 
         int offset = ((int)_displayMonth.DayOfWeek + 6) % 7;
@@ -140,10 +139,10 @@ public partial class ReminderDialog : Window
     private void UpdateSummary()
     {
         RemindAt = _selectedDate.Date.AddHours(_selectedHour).AddMinutes(_selectedMinute);
-        var formatted = TrCulture.TextInfo.ToTitleCase(RemindAt.ToString("d MMMM yyyy dddd • HH:mm", TrCulture));
+        var formatted = L.Culture.TextInfo.ToTitleCase(RemindAt.ToString(L.T("d MMMM yyyy dddd • HH:mm"), L.Culture));
         if (RemindAt <= DateTime.Now)
         {
-            SummaryText.Text = $"{formatted} (Geçmiş bir zaman seçildi)";
+            SummaryText.Text = L.F($"{formatted} (Geçmiş bir zaman seçildi)");
         }
         else
         {
@@ -225,14 +224,14 @@ public partial class ReminderDialog : Window
     {
         if (string.IsNullOrWhiteSpace(TitleBox.Text))
         {
-            errorMessage = "Lütfen hatırlatıcı başlığı girin.";
+            errorMessage = L.T("Lütfen hatırlatıcı başlığı girin.");
             return false;
         }
 
         RemindAt = _selectedDate.Date.AddHours(_selectedHour).AddMinutes(_selectedMinute);
         if (RemindAt <= now)
         {
-            errorMessage = "Geçmiş bir tarih veya saat için hatırlatıcı oluşturulamaz. Lütfen ileri bir zaman seçin.";
+            errorMessage = L.T("Geçmiş bir tarih veya saat için hatırlatıcı oluşturulamaz. Lütfen ileri bir zaman seçin.");
             return false;
         }
 

@@ -1,7 +1,8 @@
 <Window x:Class="Notum.App.Views.Dialogs.PrintDialogWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Yazdır"
+        xmlns:l="clr-namespace:Notum.App"
+        Title="{l:T 'Yazdır'}"
         Width="940" Height="640"
         MinWidth="780" MinHeight="560"
         WindowStyle="None"
@@ -36,25 +37,25 @@
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
-            <TextBlock Text="Yazdır" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+            <TextBlock Text="{l:T 'Yazdır'}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
 
             <!-- Preview navigation -->
             <DockPanel Grid.Column="2" LastChildFill="False">
-                <Button x:Name="PreviousButton" Content="‹" FontSize="17" Style="{StaticResource GlassPillButtonStyle}" Padding="11,1,11,4" Click="Previous_OnClick" ToolTip="Önceki sayfa" AutomationProperties.Name="Önceki sayfa"/>
+                <Button x:Name="PreviousButton" Content="‹" FontSize="17" Style="{StaticResource GlassPillButtonStyle}" Padding="11,1,11,4" Click="Previous_OnClick" ToolTip="{l:T 'Önceki sayfa'}" AutomationProperties.Name="{l:T 'Önceki sayfa'}"/>
                 <TextBlock x:Name="PageText" MinWidth="90" TextAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
-                <Button x:Name="NextButton" Content="›" FontSize="17" Style="{StaticResource GlassPillButtonStyle}" Padding="11,1,11,4" Click="Next_OnClick" ToolTip="Sonraki sayfa" AutomationProperties.Name="Sonraki sayfa"/>
-                <Button DockPanel.Dock="Right" Content="×" FontSize="18" Style="{StaticResource GlassIconButtonStyle}" Padding="9,1,9,4" Margin="10,0,0,0" Click="Cancel_OnClick" ToolTip="Kapat (Esc)" AutomationProperties.Name="Kapat"/>
-                <Button DockPanel.Dock="Right" Content="Sığdır" Style="{StaticResource GlassPillButtonStyle}" Padding="10,4" Margin="6,0,0,0" Click="Fit_OnClick" ToolTip="Sayfanın tamamını göster"/>
-                <Button DockPanel.Dock="Right" Content="+" Style="{StaticResource GlassPillButtonStyle}" Padding="10,4" Click="ZoomIn_OnClick" ToolTip="Yakınlaştır" AutomationProperties.Name="Yakınlaştır"/>
+                <Button x:Name="NextButton" Content="›" FontSize="17" Style="{StaticResource GlassPillButtonStyle}" Padding="11,1,11,4" Click="Next_OnClick" ToolTip="{l:T 'Sonraki sayfa'}" AutomationProperties.Name="{l:T 'Sonraki sayfa'}"/>
+                <Button DockPanel.Dock="Right" Content="×" FontSize="18" Style="{StaticResource GlassIconButtonStyle}" Padding="9,1,9,4" Margin="10,0,0,0" Click="Cancel_OnClick" ToolTip="{l:T 'Kapat (Esc)'}" AutomationProperties.Name="{l:T 'Kapat'}"/>
+                <Button DockPanel.Dock="Right" Content="{l:T 'Sığdır'}" Style="{StaticResource GlassPillButtonStyle}" Padding="10,4" Margin="6,0,0,0" Click="Fit_OnClick" ToolTip="{l:T 'Sayfanın tamamını göster'}"/>
+                <Button DockPanel.Dock="Right" Content="+" Style="{StaticResource GlassPillButtonStyle}" Padding="10,4" Click="ZoomIn_OnClick" ToolTip="{l:T 'Yakınlaştır'}" AutomationProperties.Name="{l:T 'Yakınlaştır'}"/>
                 <TextBlock x:Name="ZoomText" DockPanel.Dock="Right" MinWidth="48" TextAlignment="Center" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
-                <Button DockPanel.Dock="Right" Content="−" Style="{StaticResource GlassPillButtonStyle}" Padding="10,4" Click="ZoomOut_OnClick" ToolTip="Uzaklaştır" AutomationProperties.Name="Uzaklaştır"/>
+                <Button DockPanel.Dock="Right" Content="−" Style="{StaticResource GlassPillButtonStyle}" Padding="10,4" Click="ZoomOut_OnClick" ToolTip="{l:T 'Uzaklaştır'}" AutomationProperties.Name="{l:T 'Uzaklaştır'}"/>
             </DockPanel>
 
             <!-- Settings -->
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,4,0,0">
                 <StackPanel Margin="0,0,4,0">
-                    <TextBlock Text="Yazıcı" Style="{StaticResource LabelStyle}"/>
-                    <ComboBox x:Name="PrinterCombo" Style="{StaticResource GlassComboBoxStyle}" SelectionChanged="PrinterCombo_OnSelectionChanged" AutomationProperties.Name="Yazıcı"/>
+                    <TextBlock Text="{l:T 'Yazıcı'}" Style="{StaticResource LabelStyle}"/>
+                    <ComboBox x:Name="PrinterCombo" Style="{StaticResource GlassComboBoxStyle}" SelectionChanged="PrinterCombo_OnSelectionChanged" AutomationProperties.Name="{l:T 'Yazıcı'}"/>
                     <TextBlock x:Name="PrinterStatus" FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource TextMutedBrush}" Margin="2,5,0,0">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
@@ -67,44 +68,44 @@
                         </TextBlock.Style>
                     </TextBlock>
 
-                    <TextBlock Text="Yön" Style="{StaticResource LabelStyle}"/>
-                    <ComboBox x:Name="OrientationCombo" Style="{StaticResource GlassComboBoxStyle}" SelectedIndex="0" SelectionChanged="Layout_OnChanged" AutomationProperties.Name="Yön">
-                        <ComboBoxItem Content="Dikey"/>
-                        <ComboBoxItem Content="Yatay"/>
+                    <TextBlock Text="{l:T 'Yön'}" Style="{StaticResource LabelStyle}"/>
+                    <ComboBox x:Name="OrientationCombo" Style="{StaticResource GlassComboBoxStyle}" SelectedIndex="0" SelectionChanged="Layout_OnChanged" AutomationProperties.Name="{l:T 'Yön'}">
+                        <ComboBoxItem Content="{l:T 'Dikey'}"/>
+                        <ComboBoxItem Content="{l:T 'Yatay'}"/>
                     </ComboBox>
 
-                    <TextBlock Text="Renk" Style="{StaticResource LabelStyle}"/>
-                    <ComboBox x:Name="ColorCombo" Style="{StaticResource GlassComboBoxStyle}" SelectedIndex="0" SelectionChanged="Layout_OnChanged" AutomationProperties.Name="Renk">
-                        <ComboBoxItem Content="Siyah beyaz"/>
-                        <ComboBoxItem Content="Renkli"/>
+                    <TextBlock Text="{l:T 'Renk'}" Style="{StaticResource LabelStyle}"/>
+                    <ComboBox x:Name="ColorCombo" Style="{StaticResource GlassComboBoxStyle}" SelectedIndex="0" SelectionChanged="Layout_OnChanged" AutomationProperties.Name="{l:T 'Renk'}">
+                        <ComboBoxItem Content="{l:T 'Siyah beyaz'}"/>
+                        <ComboBoxItem Content="{l:T 'Renkli'}"/>
                     </ComboBox>
 
-                    <TextBlock Text="Sayfalar" Style="{StaticResource LabelStyle}"/>
-                    <ComboBox x:Name="PagesCombo" Style="{StaticResource GlassComboBoxStyle}" SelectedIndex="0" SelectionChanged="PagesCombo_OnSelectionChanged" AutomationProperties.Name="Sayfalar">
-                        <ComboBoxItem Content="Tüm sayfalar"/>
-                        <ComboBoxItem Content="Seçili sayfalar"/>
+                    <TextBlock Text="{l:T 'Sayfalar'}" Style="{StaticResource LabelStyle}"/>
+                    <ComboBox x:Name="PagesCombo" Style="{StaticResource GlassComboBoxStyle}" SelectedIndex="0" SelectionChanged="PagesCombo_OnSelectionChanged" AutomationProperties.Name="{l:T 'Sayfalar'}">
+                        <ComboBoxItem Content="{l:T 'Tüm sayfalar'}"/>
+                        <ComboBoxItem Content="{l:T 'Seçili sayfalar'}"/>
                     </ComboBox>
                     <TextBox x:Name="PagesBox" Style="{StaticResource GlassTextBoxStyle}" FontSize="12.5" Padding="9,6" Margin="0,6,0,0" MaxLength="60" Visibility="Collapsed"
-                             TextChanged="PagesBox_OnTextChanged" ToolTip="Örneğin 1-2, 5" AutomationProperties.Name="Sayfa aralığı"/>
-                    <TextBlock x:Name="PagesHint" Text="Örneğin: 1-2, 5" FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource TextMutedBrush}" Margin="2,4,0,0" Visibility="Collapsed"/>
+                             TextChanged="PagesBox_OnTextChanged" ToolTip="{l:T 'Örneğin 1-2, 5'}" AutomationProperties.Name="{l:T 'Sayfa aralığı'}"/>
+                    <TextBlock x:Name="PagesHint" Text="{l:T 'Örneğin: 1-2, 5'}" FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource TextMutedBrush}" Margin="2,4,0,0" Visibility="Collapsed"/>
 
-                    <TextBlock Text="Kopya sayısı" Style="{StaticResource LabelStyle}"/>
+                    <TextBlock Text="{l:T 'Kopya sayısı'}" Style="{StaticResource LabelStyle}"/>
                     <StackPanel Orientation="Horizontal">
-                        <Button Content="−" Style="{StaticResource GlassPillButtonStyle}" Padding="11,5" Click="CopiesDown_OnClick" AutomationProperties.Name="Kopya sayısını azalt"/>
+                        <Button Content="−" Style="{StaticResource GlassPillButtonStyle}" Padding="11,5" Click="CopiesDown_OnClick" AutomationProperties.Name="{l:T 'Kopya sayısını azalt'}"/>
                         <TextBox x:Name="CopiesBox" Text="1" Width="52" TextAlignment="Center" Style="{StaticResource GlassTextBoxStyle}" FontSize="12.5" Padding="6,5" Margin="6,0" MaxLength="2"
-                                 TextChanged="CopiesBox_OnTextChanged" AutomationProperties.Name="Kopya sayısı"/>
-                        <Button Content="+" Style="{StaticResource GlassPillButtonStyle}" Padding="11,5" Click="CopiesUp_OnClick" AutomationProperties.Name="Kopya sayısını artır"/>
+                                 TextChanged="CopiesBox_OnTextChanged" AutomationProperties.Name="{l:T 'Kopya sayısı'}"/>
+                        <Button Content="+" Style="{StaticResource GlassPillButtonStyle}" Padding="11,5" Click="CopiesUp_OnClick" AutomationProperties.Name="{l:T 'Kopya sayısını artır'}"/>
                     </StackPanel>
 
-                    <Button x:Name="PropertiesButton" Content="Yazıcı ayarları…" Style="{StaticResource GlassPillButtonStyle}" HorizontalAlignment="Left" Padding="12,6" Margin="0,16,0,0" Click="Properties_OnClick"
-                            ToolTip="Kâğıt boyutu, çift taraflı baskı ve yazıcının diğer seçenekleri"/>
+                    <Button x:Name="PropertiesButton" Content="{l:T 'Yazıcı ayarları…'}" Style="{StaticResource GlassPillButtonStyle}" HorizontalAlignment="Left" Padding="12,6" Margin="0,16,0,0" Click="Properties_OnClick"
+                            ToolTip="{l:T 'Kâğıt boyutu, çift taraflı baskı ve yazıcının diğer seçenekleri'}"/>
                 </StackPanel>
             </ScrollViewer>
 
             <!-- Preview -->
             <Border Grid.Row="1" Grid.Column="2" Background="{DynamicResource BgSurfaceBrush}" BorderBrush="{DynamicResource BorderCardBrush}" BorderThickness="1" CornerRadius="10" Margin="0,12,0,0">
                 <ScrollViewer x:Name="PreviewScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" SizeChanged="PreviewScroll_OnSizeChanged"
-                              PreviewMouseWheel="PreviewScroll_OnPreviewMouseWheel" AutomationProperties.Name="Yazdırma önizlemesi">
+                              PreviewMouseWheel="PreviewScroll_OnPreviewMouseWheel" AutomationProperties.Name="{l:T 'Yazdırma önizlemesi'}">
                     <Border x:Name="Paper" Background="White" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="14">
                         <DocumentPageView x:Name="PageView" Stretch="Uniform" StretchDirection="Both"/>
                     </Border>
@@ -112,9 +113,9 @@
             </Border>
 
             <DockPanel Grid.Row="2" Grid.ColumnSpan="3" Margin="0,16,0,0" LastChildFill="True">
-                <Button x:Name="PrintButton" DockPanel.Dock="Right" Content="Yazdır" Style="{StaticResource GradientPrimaryButtonStyle}" Padding="26,8" Margin="8,0,0,0" IsDefault="True" Click="Print_OnClick"/>
-                <Button DockPanel.Dock="Right" Content="İptal" Style="{StaticResource GlassPillButtonStyle}" Padding="16,8" Margin="8,0,0,0" Click="Cancel_OnClick"/>
-                <Button x:Name="PdfButton" DockPanel.Dock="Right" Content="PDF olarak kaydet…" Style="{StaticResource GlassPillButtonStyle}" Padding="14,8" Click="Pdf_OnClick"/>
+                <Button x:Name="PrintButton" DockPanel.Dock="Right" Content="{l:T 'Yazdır'}" Style="{StaticResource GradientPrimaryButtonStyle}" Padding="26,8" Margin="8,0,0,0" IsDefault="True" Click="Print_OnClick"/>
+                <Button DockPanel.Dock="Right" Content="{l:T 'İptal'}" Style="{StaticResource GlassPillButtonStyle}" Padding="16,8" Margin="8,0,0,0" Click="Cancel_OnClick"/>
+                <Button x:Name="PdfButton" DockPanel.Dock="Right" Content="{l:T 'PDF olarak kaydet…'}" Style="{StaticResource GlassPillButtonStyle}" Padding="14,8" Click="Pdf_OnClick"/>
                 <TextBlock x:Name="StatusText" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0" Foreground="{DynamicResource AccentRedLightBrush}"/>
             </DockPanel>
         </Grid>

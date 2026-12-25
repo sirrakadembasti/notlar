@@ -6,6 +6,15 @@ Sürüm numarası üç bölümdür: **büyük.küçük.düzeltme**.
 - **Küçük** (1.1.0): yeni özellikler
 - **Düzeltme** (1.0.1): yalnızca hata düzeltmeleri
 
+## 1.8.0 - 25.12.2026
+
+- **Notum artık İngilizce de kullanılabilir.** Ayarlar > **Genel & Editör** sekmesinin başındaki **Dil / Language** kutusundan seçin; Notum notunuzu kaydedip yeni dilde yeniden açılır.
+- Menüler, mesajlar, bildirimler, kısayol adları, hazır tema ve şablonlar, tarihler, yazdırma ve PDF seçilen dile geçer. Notlarınız, klasörleriniz, etiketleriniz ve kendi şablonlarınız çevrilmez.
+- Yazım denetimi de seçilen dilde yapılır. Notlarınızı başka bir dilde yazıyorsanız araç çubuğundan kapatabilirsiniz.
+- Şu an Notum kullananlar Türkçe devam eder. Yeni kurulumda Windows Türkçeyse Türkçe, değilse İngilizce açılır; kurulum sihirbazı da aynı dili kullanır.
+
+**English:** Notum is now available in English. Choose it in Ayarlar (Settings) > Genel & Editör > **Dil / Language**; Notum saves your note and reopens in English. Your notes, folders and tags are not translated.
+
 ## 1.7.1 - 25.12.2026
 
 - Düzeltme: bilgisayar Notum'un internete çıkmasını engellediğinde güncelleme denetimi artık "internet bağlantınızı denetleyin" demiyor; güvenlik yazılımının engelliyor olabileceğini söyleyip indirme sayfasına yönlendiriyor. Engelin kendisini Notum kaldıramaz; bunun için bilgi işlem biriminizden izin isteyin.

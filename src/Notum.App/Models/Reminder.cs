@@ -4,8 +4,6 @@ namespace Notum.App.Models;
 
 public class Reminder
 {
-    private static readonly CultureInfo TrCulture = new("tr-TR");
-
     public long Id { get; set; }
     public long NoteId { get; set; }
     public string NoteTitle { get; set; } = string.Empty;
@@ -18,9 +16,9 @@ public class Reminder
 
     public string RecurrenceBadgeText => Recurrence switch
     {
-        "Daily" => "Günlük",
-        "Weekly" => "Haftalık",
-        "Monthly" => "Aylık",
+        "Daily" => L.T("Günlük"),
+        "Weekly" => L.T("Haftalık"),
+        "Monthly" => L.T("Aylık"),
         _ => string.Empty
     };
 
@@ -35,13 +33,13 @@ public class Reminder
             var today = DateTime.Today;
             if (local.Date == today)
             {
-                return local.ToString("HH:mm", TrCulture);
+                return local.ToString("HH:mm", L.Culture);
             }
             if (local.Date == today.AddDays(1))
             {
-                return $"Yarın {local:HH:mm}";
+                return L.F($"Yarın {local:HH:mm}");
             }
-            return local.ToString("dd MMM HH:mm", TrCulture);
+            return local.ToString("dd MMM HH:mm", L.Culture);
         }
     }
 }

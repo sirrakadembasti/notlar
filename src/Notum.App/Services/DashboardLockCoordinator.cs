@@ -119,7 +119,7 @@ public sealed class DashboardLockCoordinator : IDashboardLockCoordinator
 
         if (_throttle.IsLockedOut(out var waitSeconds))
         {
-            errorMessage = $"Çok fazla hatalı deneme. Lütfen {waitSeconds} saniye bekleyin.";
+            errorMessage = L.F($"Çok fazla hatalı deneme. Lütfen {waitSeconds} saniye bekleyin.");
             return false;
         }
 
@@ -132,8 +132,8 @@ public sealed class DashboardLockCoordinator : IDashboardLockCoordinator
 
         int cooldown = _throttle.RegisterFailure();
         errorMessage = cooldown > 0
-            ? $"Girilen parola hatalı. {cooldown} saniye bekleyin."
-            : "Girilen parola hatalı.";
+            ? L.F($"Girilen parola hatalı. {cooldown} saniye bekleyin.")
+            : L.T("Girilen parola hatalı.");
         return false;
     }
 }

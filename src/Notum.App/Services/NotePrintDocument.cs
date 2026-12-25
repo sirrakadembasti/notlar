@@ -38,7 +38,7 @@ public static class NotePrintDocument
     {
         var parts = new List<string>();
         if (!string.IsNullOrWhiteSpace(note.NotebookName)) parts.Add(note.NotebookName);
-        parts.Add(note.UpdatedAt.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture));
+        parts.Add(note.UpdatedAt.ToString(L.T("dd.MM.yyyy HH:mm"), L.Culture));
         if (note.Tags.Count > 0) parts.Add(string.Join(" ", note.Tags.Select(t => t.DisplayName)));
         return string.Join("   •   ", parts);
     }
@@ -64,7 +64,7 @@ public static class NotePrintDocument
             });
             if (note.IsLocked)
             {
-                document.Blocks.Add(new Paragraph(new Run("[Şifreli not: içeriği dışa aktarılmadı]")) { FontStyle = FontStyles.Italic, Foreground = Muted });
+                document.Blocks.Add(new Paragraph(new Run(L.T("[Şifreli not: içeriği dışa aktarılmadı]"))) { FontStyle = FontStyles.Italic, Foreground = Muted });
             }
             else
             {
@@ -108,7 +108,7 @@ public static class NotePrintDocument
         IsOptimalParagraphEnabled = false,
         IsHyphenationEnabled = false,
         MaxPageWidth = Math.Max(width, 100) + 2 * Margin,
-        Language = System.Windows.Markup.XmlLanguage.GetLanguage("tr-TR")
+        Language = System.Windows.Markup.XmlLanguage.GetLanguage(L.Culture.IetfLanguageTag)
     };
 
     private static void AddLines(BlockCollection target, IReadOnlyList<NoteLine> lines, Func<string, Stream?>? openImage, double width)
@@ -265,7 +265,7 @@ public sealed class NumberedPaginator : DocumentPaginator
 {
     private readonly DocumentPaginator _inner;
     private readonly FontFamily _font;
-    private readonly string _stamp = "Notum  •  " + DateTime.Now.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture);
+    private readonly string _stamp = "Notum  •  " + DateTime.Now.ToString(L.T("dd.MM.yyyy HH:mm"), L.Culture);
 
     public NumberedPaginator(FlowDocument document)
     {
@@ -292,7 +292,7 @@ public sealed class NumberedPaginator : DocumentPaginator
         {
             double y = page.Size.Height - 44;
             dc.DrawText(Text(_stamp), new Point(56, y));
-            var number = Text($"Sayfa {pageNumber + 1} / {PageCount}");
+            var number = Text(L.F($"Sayfa {pageNumber + 1} / {PageCount}"));
             dc.DrawText(number, new Point(page.Size.Width - 56 - number.Width, y));
         }
         var visual = new ContainerVisual();
@@ -311,7 +311,7 @@ public static class NotePrinter
     public static DocumentPaginator CreatePages(IReadOnlyList<PrintableNote> notes, string fontFamily, PrintSettings settings, Size paper, int repeat = 1)
     {
         var all = new NumberedPaginator(NotePrintDocument.Create(notes, fontFamily, settings.PageSize(paper), settings.Color));
-        var pages = PrintSettings.ParsePages(settings.Pages, all.PageCount) ?? throw new InvalidOperationException("Sayfa aralığı anlaşılamadı.");
+        var pages = PrintSettings.ParsePages(settings.Pages, all.PageCount) ?? throw new InvalidOperationException(L.T("Sayfa aralığı anlaşılamadı."));
         if (repeat > 1) pages = Enumerable.Repeat(pages, repeat).SelectMany(p => p).ToArray();
         return pages.Length == all.PageCount && repeat == 1 ? all : new SelectedPagesPaginator(all, pages);
     }

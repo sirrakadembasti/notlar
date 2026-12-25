@@ -26,15 +26,15 @@ public sealed class TrayNotificationService : ITrayNotificationService
         if (_notifyIcon is not null || _disposed) return;
 
         _contextMenu = new WinForms.ContextMenuStrip();
-        _contextMenu.Items.Add("Notum'u Aç", null, (_, _) => OpenRequested?.Invoke(this, EventArgs.Empty));
-        _contextMenu.Items.Add("Yeni Not", null, (_, _) => NewNoteRequested?.Invoke(this, EventArgs.Empty));
+        _contextMenu.Items.Add(L.T("Notum'u Aç"), null, (_, _) => OpenRequested?.Invoke(this, EventArgs.Empty));
+        _contextMenu.Items.Add(L.T("Yeni Not"), null, (_, _) => NewNoteRequested?.Invoke(this, EventArgs.Empty));
         _contextMenu.Items.Add(new WinForms.ToolStripSeparator());
-        _contextMenu.Items.Add("Çıkış", null, (_, _) => ExitRequested?.Invoke(this, EventArgs.Empty));
+        _contextMenu.Items.Add(L.T("Çıkış"), null, (_, _) => ExitRequested?.Invoke(this, EventArgs.Empty));
 
         _trayIcon = CreateAppTrayIcon();
         _notifyIcon = new WinForms.NotifyIcon
         {
-            Text = "Notum — Yaz. Düzenle. Hatırla.",
+            Text = L.T("Notum — Yaz. Düzenle. Hatırla."),
             Icon = _trayIcon,
             ContextMenuStrip = _contextMenu,
             Visible = true
@@ -61,8 +61,8 @@ public sealed class TrayNotificationService : ITrayNotificationService
         if (_notifyIcon is null) return;
         _notifyIcon.ShowBalloonTip(
             5000,
-            string.IsNullOrWhiteSpace(title) ? "Notum Hatırlatıcısı" : title,
-            string.IsNullOrWhiteSpace(body) ? "Zamanı gelen bir hatırlatıcınız var." : body,
+            string.IsNullOrWhiteSpace(title) ? L.T("Notum Hatırlatıcısı") : title,
+            string.IsNullOrWhiteSpace(body) ? L.T("Zamanı gelen bir hatırlatıcınız var.") : body,
             WinForms.ToolTipIcon.Info);
     }
 

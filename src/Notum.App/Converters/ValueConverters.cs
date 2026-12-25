@@ -31,6 +31,13 @@ public class InverseBoolToVisibilityConverter : IValueConverter
         value is Visibility v && v != Visibility.Visible;
 }
 
+/// <summary>"3 not": sayıya göre tekil/çoğul seçen dillerde StringFormat yetmez.</summary>
+public class NoteCountConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => L.F($"{value} not");
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
 public class NullOrEmptyToVisibilityConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)

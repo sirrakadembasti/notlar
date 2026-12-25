@@ -24,7 +24,7 @@ dotnet test
 | `.github/workflows/` | `ci.yml` builds and tests, `release.yml` publishes |
 | `Directory.Build.props` | The only source of the version number |
 | `Directory.Packages.props` | NuGet package versions |
-| `docs/` | Documentation by language; for translating, see [CEVIRI.md](../CEVIRI.md) (Turkish) |
+| `docs/` | Documentation by language; for translating the docs or the app, see [CEVIRI.md](../CEVIRI.md) (Turkish) |
 
 ## Data and encryption
 
@@ -41,7 +41,7 @@ powershell -ExecutionPolicy Bypass -File kurulum\kurulum-olustur.ps1
 
 This needs the .NET 9 SDK and Inno Setup 6; the file is written to the `dagitim` folder.
 
-- **Standart kurulum** (Standard) installs to `C:\Program Files\Notum`, **Yalnızca benim için** (Only for me) to `%LocalAppData%\Programs\Notum`. Updates keep the same type.
+- **Standard installation** installs to `C:\Program Files\Notum`, **Only for me** to `%LocalAppData%\Programs\Notum`. Updates keep the same type.
 - Silent installation: `/VERYSILENT` together with `/ALLUSERS` or `/CURRENTUSER`.
 
 ## Publishing a new version

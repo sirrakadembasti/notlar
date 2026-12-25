@@ -65,7 +65,7 @@ public class NoteTextEditor : RichTextBox
         var paragraphStyle = new Style(typeof(Paragraph));
         paragraphStyle.Setters.Add(new Setter(Block.MarginProperty, new Thickness(0)));
         Resources.Add(typeof(Paragraph), paragraphStyle);
-        Language = System.Windows.Markup.XmlLanguage.GetLanguage(NoteLanguageSource.Turkish.IetfLanguageTag);
+        Language = System.Windows.Markup.XmlLanguage.GetLanguage(L.Culture.IetfLanguageTag);
         NoteLanguageSource.Register();
         Document.PagePadding = new Thickness(4, 0, 4, 0);
         AutoWordSelection = false;
@@ -1054,19 +1054,19 @@ public class NoteTextEditor : RichTextBox
             {
                 Add(suggestion, () => Edit(() => error.Correct(suggestion)), bold: true);
             }
-            Add("Bu yazımı yoksay", error.IgnoreAll);
+            Add(L.T("Bu yazımı yoksay"), error.IgnoreAll);
             menu.Items.Add(new Separator());
         }
-        if (TargetAt(CaretPosition) is { } target) Add("Bağlantıyı aç (Ctrl + tıklama)", () => LinkActivated?.Invoke(this, target));
-        if (!IsReadOnly) Add("Kes", Cut, enabled: !Selection.IsEmpty);
-        Add("Kopyala", Copy, enabled: !Selection.IsEmpty);
+        if (TargetAt(CaretPosition) is { } target) Add(L.T("Bağlantıyı aç (Ctrl + tıklama)"), () => LinkActivated?.Invoke(this, target));
+        if (!IsReadOnly) Add(L.T("Kes"), Cut, enabled: !Selection.IsEmpty);
+        Add(L.T("Kopyala"), Copy, enabled: !Selection.IsEmpty);
         if (!IsReadOnly)
         {
             var clipboard = ClipboardState();
-            Add("Yapıştır", PasteFromClipboard, enabled: clipboard.Any);
-            Add("Düz metin olarak yapıştır", PastePlainText, enabled: clipboard.Text);
+            Add(L.T("Yapıştır"), PasteFromClipboard, enabled: clipboard.Any);
+            Add(L.T("Düz metin olarak yapıştır"), PastePlainText, enabled: clipboard.Text);
         }
-        Add("Tümünü seç", SelectAll);
+        Add(L.T("Tümünü seç"), SelectAll);
 
         void Add(string text, Action action, bool enabled = true, bool bold = false)
         {
@@ -1178,11 +1178,10 @@ public class NoteTextEditor : RichTextBox
 
 /// <summary>
 /// WPF yazılan metni klavye düzeninin diliyle işaretler; bu dil belgeninkinden farklıysa imleçte seçilen kalın, renk gibi
-/// biçimleri düşürür ve yazımı o dilde denetler. Notlar Türkçe olduğundan klavye ne olursa olsun Türkçe bildirilir.
+/// biçimleri düşürür ve yazımı o dilde denetler. Bu yüzden klavye ne olursa olsun arayüz dili bildirilir; yazım denetimi de o dilde yapılır.
 /// </summary>
 internal sealed class NoteLanguageSource : IInputLanguageSource
 {
-    public static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
     private static readonly CultureInfo NoLanguage = CultureInfo.GetCultureInfo("zxx");
 
     [ThreadStatic] private static NoteLanguageSource? t_registered;
@@ -1197,11 +1196,11 @@ internal sealed class NoteLanguageSource : IInputLanguageSource
     /// <summary>Kod satırında dil yoktur, böylece kod yazım hatası sayılmaz.</summary>
     public CultureInfo CurrentInputLanguage
     {
-        get => Keyboard.FocusedElement is NoteTextEditor { CaretPosition.Paragraph: { } p } && NoteParagraphs.GetKind(p) == LineKind.Code ? NoLanguage : Turkish;
+        get => Keyboard.FocusedElement is NoteTextEditor { CaretPosition.Paragraph: { } p } && NoteParagraphs.GetKind(p) == LineKind.Code ? NoLanguage : L.Culture;
         set { }
     }
 
-    public System.Collections.IEnumerable InputLanguageList => new[] { Turkish };
+    public System.Collections.IEnumerable InputLanguageList => new[] { L.Culture };
     public void Initialize() { }
     public void Uninitialize() { }
 }
@@ -1224,8 +1223,8 @@ public sealed record NoteCaretFormat
     public bool IsQuote => Kind == LineKind.Quote;
     public bool IsCode => Kind == LineKind.Code || Style.Code;
     public bool IsLink => Style.Link is not null;
-    public string BlockName => Kind == LineKind.Heading ? $"Başlık {Level}" : "Metin";
-    public string SizeName => Style.Size > 0 ? Style.Size.ToString(CultureInfo.InvariantCulture) : "Boyut";
+    public string BlockName => Kind == LineKind.Heading ? L.F($"Başlık {Level}") : L.T("Metin");
+    public string SizeName => Style.Size > 0 ? Style.Size.ToString(CultureInfo.InvariantCulture) : L.T("Boyut");
 }
 
 /// <summary>Madde imlerini, numaraları, görev kutularını ve ayırıcı çizgileri metnin üstüne çizer.</summary>

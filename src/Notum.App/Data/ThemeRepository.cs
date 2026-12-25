@@ -128,7 +128,7 @@ public class ThemeRepository : IThemeRepository
     private static AppTheme ReadTheme(Microsoft.Data.Sqlite.SqliteDataReader reader) => new()
     {
         Id = reader.GetInt64(0),
-        Name = reader.GetString(1),
+        Name = reader.GetInt32(2) == 1 ? L.T(reader.GetString(1)) : reader.GetString(1), // Yerleşik temalar Türkçe adla kayıtlıdır.
         IsBuiltIn = reader.GetInt32(2) == 1,
         BgPrimaryHex = reader.GetString(3),
         BgPanelHex = reader.GetString(4),

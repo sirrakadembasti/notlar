@@ -28,14 +28,14 @@ public static class AppLogger
 
     public static string FormatUserFriendlyError(Exception ex) => ex switch
     {
-        UnauthorizedAccessException => "Erişim izni yetersiz. Lütfen dosya veya klasör izinlerini kontrol edin.",
-        FileNotFoundException => "İstenen dosya bulunamadı.",
-        DirectoryNotFoundException => "Belirtilen klasör bulunamadı.",
-        SqliteException => "Veritabanı işlemi sırasında bir hata oluştu. Lütfen tekrar deneyin.",
-        IOException => "Dosya okuma/yazma işlemi tamamlanamadı. Dosya başka bir uygulama tarafından kullanılıyor olabilir.",
+        UnauthorizedAccessException => L.T("Erişim izni yetersiz. Lütfen dosya veya klasör izinlerini kontrol edin."),
+        FileNotFoundException => L.T("İstenen dosya bulunamadı."),
+        DirectoryNotFoundException => L.T("Belirtilen klasör bulunamadı."),
+        SqliteException => L.T("Veritabanı işlemi sırasında bir hata oluştu. Lütfen tekrar deneyin."),
+        IOException => L.T("Dosya okuma/yazma işlemi tamamlanamadı. Dosya başka bir uygulama tarafından kullanılıyor olabilir."),
         InvalidDataException ide when !string.IsNullOrWhiteSpace(ide.Message) => ide.Message,
         InvalidOperationException ioe when !string.IsNullOrWhiteSpace(ioe.Message) => ioe.Message,
-        _ => "Beklenmeyen bir hata oluştu. Ayrıntılar uygulama günlüğüne kaydedildi."
+        _ => L.T("Beklenmeyen bir hata oluştu. Ayrıntılar uygulama günlüğüne kaydedildi.")
     };
 
     public static async Task RunSafeAsync(Func<Task> action, string context, Action<string>? onUserError = null)

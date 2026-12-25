@@ -22,7 +22,7 @@ public partial class NotebookDialog : Window
         if (existing is not null)
         {
             _originalName = existing.Name;
-            DialogHeading.Text = "Klasörü Düzenle";
+            DialogHeading.Text = L.T("Klasörü Düzenle");
             NameBox.Text = existing.Name;
             SelectedColorHex = existing.ColorHex;
         }
@@ -72,7 +72,7 @@ public partial class NotebookDialog : Window
         var name = NameBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(name))
         {
-            ShowError("Lütfen bir klasör adı girin.");
+            ShowError(L.T("Lütfen bir klasör adı girin."));
             NameBox.Focus();
             return;
         }
@@ -80,7 +80,7 @@ public partial class NotebookDialog : Window
         if (!string.Equals(name, _originalName, StringComparison.OrdinalIgnoreCase)
             && _existingNames.Contains(name))
         {
-            ShowError("Bu isimde bir klasör zaten mevcut.");
+            ShowError(L.T("Bu isimde bir klasör zaten mevcut."));
             NameBox.Focus();
             NameBox.SelectAll();
             return;

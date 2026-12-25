@@ -10,17 +10,17 @@ namespace Notum.App.ViewModels;
 
 public partial class NoteEditorViewModel : ObservableObject, IDisposable
 {
-    public const string DefaultNewNoteTitle = "Yeni Not Başlığı";
+    public static string DefaultNewNoteTitle => L.T("Yeni Not Başlığı");
 
     public static bool IsDefaultPlaceholderTitle(string? title) =>
         string.IsNullOrWhiteSpace(title)
-        || string.Equals(title.Trim(), DefaultNewNoteTitle, StringComparison.OrdinalIgnoreCase)
-        || string.Equals(title.Trim(), "Yeni Not", StringComparison.OrdinalIgnoreCase);
+        || L.IsAnyLanguage(title.Trim(), "Yeni Not Başlığı")
+        || L.IsAnyLanguage(title.Trim(), "Yeni Not");
 
     public static readonly Notebook NoneNotebook = new()
     {
         Id = 0,
-        Name = "Klasör Yok",
+        Name = L.T("Klasör Yok"),
         ColorHex = "#64748B"
     };
 
@@ -64,7 +64,7 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
     [ObservableProperty] private int _checklistCompleted;
     [ObservableProperty] private string _createdAtDisplay = "-";
     [ObservableProperty] private string _updatedAtDisplay = "-";
-    [ObservableProperty] private string _liveStatsText = "0 kelime • 1 dk okuma";
+    [ObservableProperty] private string _liveStatsText = L.T("0 kelime • 1 dk okuma");
     /// <summary>Seçili metnin kelime ve karakter sayısı; seçim yoksa boş.</summary>
     [ObservableProperty] private string _selectionStatsText = string.Empty;
 
@@ -128,7 +128,7 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
     public bool HasOutgoingWikiLinks => OutgoingWikiLinks.Count > 0;
     public bool HasBacklinks => Backlinks.Count > 0;
     public bool HasLinkInsights => HasOutgoingWikiLinks || HasBacklinks;
-    public string LockToggleTooltip => IsNoteLocked ? "Not Kilidini Kaldır" : "Notu Parola ile Kilitle";
+    public string LockToggleTooltip => IsNoteLocked ? L.T("Not Kilidini Kaldır") : L.T("Notu Parola ile Kilitle");
 
     public Func<string, string, bool>? ConfirmAction { get; set; }
     public Action<string>? ShowWarningMessage { get; set; }
@@ -341,7 +341,7 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
                 ChecklistCompleted = 0;
                 CreatedAtDisplay = "-";
                 UpdatedAtDisplay = "-";
-                LiveStatsText = "0 kelime • 1 dk okuma";
+                LiveStatsText = L.T("0 kelime • 1 dk okuma");
                 NotifyCollectionFlags();
                 OnPropertyChanged(nameof(HasNote));
                 NotifyEditorStateFlags();
@@ -532,11 +532,11 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
         ChecklistCompleted = metrics.ChecklistCompleted;
 
         LiveStatsText = ChecklistTotal > 0
-            ? $"{WordCount} kelime • {CharCount} krk • {ReadingMinutes} dk • Liste {ChecklistCompleted}/{ChecklistTotal}"
-            : $"{WordCount} kelime • {CharCount} karakter • ~{ReadingMinutes} dk okuma";
+            ? L.F($"{WordCount} kelime • {CharCount} krk • {ReadingMinutes} dk • Liste {ChecklistCompleted}/{ChecklistTotal}")
+            : L.F($"{WordCount} kelime • {CharCount} karakter • ~{ReadingMinutes} dk okuma");
         if (markdown.Length >= CollectionLimits.MaxNoteContentLength * 9 / 10)
         {
-            LiveStatsText = $"{markdown.Length} / {CollectionLimits.MaxNoteContentLength} karakter • {WordCount} kelime";
+            LiveStatsText = L.F($"{markdown.Length} / {CollectionLimits.MaxNoteContentLength} karakter • {WordCount} kelime");
         }
 
 
@@ -703,7 +703,7 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             AppLogger.LogError("NoteEditorViewModel.OpenAttachment", ex);
-            ShowWarningMessage?.Invoke($"Dosya açılamadı: {ex.Message}");
+            ShowWarningMessage?.Invoke(L.F($"Dosya açılamadı: {ex.Message}"));
         }
     }
 
@@ -797,8 +797,8 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
     {
         if (CurrentNote is null) return;
         if (ConfirmAction is not null && !ConfirmAction(
-            "Notu Kalıcı Olarak Sil",
-            $"\"{CurrentNote.Title}\" notu ve bağlı ek dosyaları kalıcı olarak silinecek. Bu işlem geri alınamaz."))
+            L.T("Notu Kalıcı Olarak Sil"),
+            L.F($"\"{CurrentNote.Title}\" notu ve bağlı ek dosyaları kalıcı olarak silinecek. Bu işlem geri alınamaz.")))
         {
             return;
         }
@@ -909,8 +909,8 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
     {
         if (CurrentNote is null || !IsNoteLocked) return;
         string? pwd = RequestPasswordWithHintInput is not null
-            ? RequestPasswordWithHintInput.Invoke($"\"{CurrentNote.Title}\" Kilidini Aç", false, CurrentNote.LockHint)?.Password
-            : RequestPasswordInput?.Invoke($"\"{CurrentNote.Title}\" Kilidini Aç", false);
+            ? RequestPasswordWithHintInput.Invoke(L.F($"\"{CurrentNote.Title}\" Kilidini Aç"), false, CurrentNote.LockHint)?.Password
+            : RequestPasswordInput?.Invoke(L.F($"\"{CurrentNote.Title}\" Kilidini Aç"), false);
         if (string.IsNullOrEmpty(pwd)) return;
 
         await UnlockWithPasswordAsync(pwd);
@@ -922,7 +922,7 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
         var throttle = GetNoteThrottle(CurrentNote.Id);
         if (throttle.IsLockedOut(out var waitSeconds))
         {
-            ShowWarningMessage?.Invoke($"Çok fazla hatalı deneme. Lütfen {waitSeconds} saniye bekleyin.");
+            ShowWarningMessage?.Invoke(L.F($"Çok fazla hatalı deneme. Lütfen {waitSeconds} saniye bekleyin."));
             return false;
         }
 
@@ -933,8 +933,8 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
             _ = AppLogger.RunSafeAsync(async () => (await openingVault).Dispose(), "NoteEditorViewModel.DiscardVault");
             int cooldown = throttle.RegisterFailure();
             ShowWarningMessage?.Invoke(cooldown > 0
-                ? $"Girilen parola hatalı. {cooldown} saniye bekleyin."
-                : "Girilen parola hatalı.");
+                ? L.F($"Girilen parola hatalı. {cooldown} saniye bekleyin.")
+                : L.T("Girilen parola hatalı."));
             return false;
         }
 
@@ -984,7 +984,7 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
         catch (AttachmentProtectionException ex)
         {
             AppLogger.LogError("NoteEditorViewModel.ProtectOlderAttachments", ex);
-            ShowWarningMessage?.Invoke($"{ex.Message}\n\nBu notun ekleri henüz şifresiz. Notu bir sonraki açışınızda yeniden denenecek.");
+            ShowWarningMessage?.Invoke(L.F($"{ex.Message}\n\nBu notun ekleri henüz şifresiz. Notu bir sonraki açışınızda yeniden denenecek."));
         }
     }
 
@@ -1007,13 +1007,13 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
         {
             if (RequestPasswordWithHintInput is not null)
             {
-                var input = RequestPasswordWithHintInput.Invoke($"\"{CurrentNote.Title}\" Notunu Şifrele", true, null);
+                var input = RequestPasswordWithHintInput.Invoke(L.F($"\"{CurrentNote.Title}\" Notunu Şifrele"), true, null);
                 if (input is null || string.IsNullOrWhiteSpace(input.Value.Password)) return;
                 await LockWithPasswordAsync(input.Value.Password, input.Value.Hint);
             }
             else
             {
-                var pwd = RequestPasswordInput?.Invoke($"\"{CurrentNote.Title}\" Notunu Şifrele", true);
+                var pwd = RequestPasswordInput?.Invoke(L.F($"\"{CurrentNote.Title}\" Notunu Şifrele"), true);
                 if (string.IsNullOrWhiteSpace(pwd)) return;
                 await LockWithPasswordAsync(pwd);
             }
@@ -1021,15 +1021,15 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
         else
         {
             if (ConfirmAction is not null && !ConfirmAction(
-                "Not Kilidini Kalıcı Olarak Kaldır",
-                $"\"{CurrentNote.Title}\" notunun AES-256 şifrelemesi kalıcı olarak kaldırılacak; içerik ve ekler şifresiz saklanacak. Devam etmek istiyor musunuz?"))
+                L.T("Not Kilidini Kalıcı Olarak Kaldır"),
+                L.F($"\"{CurrentNote.Title}\" notunun AES-256 şifrelemesi kalıcı olarak kaldırılacak; içerik ve ekler şifresiz saklanacak. Devam etmek istiyor musunuz?")))
             {
                 return;
             }
 
             var pwd = RequestPasswordWithHintInput is not null
-                ? RequestPasswordWithHintInput.Invoke($"\"{CurrentNote.Title}\" Kalıcı Kilidi Kaldır", false, CurrentNote.LockHint)?.Password
-                : RequestPasswordInput?.Invoke($"\"{CurrentNote.Title}\" Kalıcı Kilidi Kaldır", false);
+                ? RequestPasswordWithHintInput.Invoke(L.F($"\"{CurrentNote.Title}\" Kalıcı Kilidi Kaldır"), false, CurrentNote.LockHint)?.Password
+                : RequestPasswordInput?.Invoke(L.F($"\"{CurrentNote.Title}\" Kalıcı Kilidi Kaldır"), false);
             if (string.IsNullOrWhiteSpace(pwd)) return;
             await RemoveLockWithPasswordAsync(pwd);
         }
@@ -1058,7 +1058,7 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
             catch (AttachmentProtectionException ex)
             {
                 AppLogger.LogError("NoteEditorViewModel.Lock", ex);
-                ShowWarningMessage?.Invoke($"Not kilitlenmedi. {ex.Message}");
+                ShowWarningMessage?.Invoke(L.F($"Not kilitlenmedi. {ex.Message}"));
                 return;
             }
         }
@@ -1097,11 +1097,11 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
     {
         await _autoSaveService.FlushAsync();
         if (CurrentNote?.Id == noteId && !IsLockedAndSealed) return Content;
-        var stored = await _noteRepo.GetByIdAsync(noteId) ?? throw new InvalidOperationException("Not artık bulunamıyor.");
+        var stored = await _noteRepo.GetByIdAsync(noteId) ?? throw new InvalidOperationException(L.T("Not artık bulunamıyor."));
         if (!stored.IsLocked) return stored.Content;
         return NoteEncryptionService.TryDecrypt(stored.Content, stored.LockSalt, stored.LockHash, password, out var text)
             ? text
-            : throw new InvalidOperationException("Notun metni çözülemedi; hiçbir şey değiştirilmedi.");
+            : throw new InvalidOperationException(L.T("Notun metni çözülemedi; hiçbir şey değiştirilmedi."));
     }
 
     public async Task<bool> RemoveLockWithPasswordAsync(string password)
@@ -1110,7 +1110,7 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
         var throttle = GetNoteThrottle(CurrentNote.Id);
         if (throttle.IsLockedOut(out var waitSeconds))
         {
-            ShowWarningMessage?.Invoke($"Çok fazla hatalı deneme. Lütfen {waitSeconds} saniye bekleyin.");
+            ShowWarningMessage?.Invoke(L.F($"Çok fazla hatalı deneme. Lütfen {waitSeconds} saniye bekleyin."));
             return false;
         }
 
@@ -1121,8 +1121,8 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
             {
                 int cooldown = throttle.RegisterFailure();
                 ShowWarningMessage?.Invoke(cooldown > 0
-                    ? $"Girilen parola hatalı. {cooldown} saniye bekleyin."
-                    : "Girilen parola hatalı.");
+                    ? L.F($"Girilen parola hatalı. {cooldown} saniye bekleyin.")
+                    : L.T("Girilen parola hatalı."));
                 return false;
             }
             plaintext = Content;
@@ -1131,8 +1131,8 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
         {
             int cooldown = throttle.RegisterFailure();
             ShowWarningMessage?.Invoke(cooldown > 0
-                ? $"Girilen parola hatalı. {cooldown} saniye bekleyin."
-                : "Girilen parola hatalı.");
+                ? L.F($"Girilen parola hatalı. {cooldown} saniye bekleyin.")
+                : L.T("Girilen parola hatalı."));
             return false;
         }
 
@@ -1155,7 +1155,7 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
             catch (AttachmentProtectionException ex)
             {
                 AppLogger.LogError("NoteEditorViewModel.RemoveLock", ex);
-                ShowWarningMessage?.Invoke($"Kilit kaldırılmadı. {ex.Message}");
+                ShowWarningMessage?.Invoke(L.F($"Kilit kaldırılmadı. {ex.Message}"));
                 return false;
             }
         }
@@ -1210,7 +1210,7 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
         NotifyCollectionFlags();
         RawSnippetInsertRequested?.Invoke(this, ImageMarkdown(att.FileName));
         NoteSaved?.Invoke(this, EventArgs.Empty);
-        if (shrunk) ShowWarningMessage?.Invoke($"Görsel {_attachmentService.MaxFileSizeMb:0.##} MB sınırını aştığı için küçültülerek eklendi.");
+        if (shrunk) ShowWarningMessage?.Invoke(L.F($"Görsel {_attachmentService.MaxFileSizeMb:0.##} MB sınırını aştığı için küçültülerek eklendi."));
     }
 
     /// <summary>
@@ -1233,21 +1233,21 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
             {
                 if (System.IO.Directory.Exists(path))
                 {
-                    failed.Add((name, "klasörler eklenemez; içindeki dosyaları seçip ekleyin"));
+                    failed.Add((name, L.T("klasörler eklenemez; içindeki dosyaları seçip ekleyin")));
                     continue;
                 }
                 var info = new System.IO.FileInfo(path);
                 if (!info.Exists)
                 {
-                    failed.Add((name, "dosya bulunamadı"));
+                    failed.Add((name, L.T("dosya bulunamadı")));
                     continue;
                 }
 
                 var image = NoteImages.IsImageFile(path) ? await Task.Run(() => NoteImages.Prepare(path, limit)) : null;
                 if (image?.Data is null && info.Length > limit)
                 {
-                    failed.Add(($"{name} ({info.Length / (1024.0 * 1024.0):0.#} MB)", image?.Problem
-                        ?? $"{_attachmentService.MaxFileSizeMb:0.##} MB dosya sınırını aşıyor (sınır Ayarlar > Genel & Editör bölümünden değiştirilebilir)"));
+                    failed.Add((string.Create(L.Culture, $"{name} ({info.Length / (1024.0 * 1024.0):0.#} MB)"), image?.Problem
+                        ?? L.F($"{_attachmentService.MaxFileSizeMb:0.##} MB dosya sınırını aşıyor (sınır Ayarlar > Genel & Editör bölümünden değiştirilebilir)")));
                     continue;
                 }
 
@@ -1257,8 +1257,8 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
                 if (version != _loadVersion || CurrentNote?.Id != noteId || !CanEditActiveContent) return;
                 Attachments.Insert(0, att);
                 markdown.Append(image is { Problem: null } ? ImageMarkdown(att.FileName) : FileMarkdown(att.FileName));
-                if (image?.Problem is { } problem) notes.Add((name, $"notta gösterilemiyor, dosya olarak eklendi: {problem}"));
-                else if (image?.Data is not null) notes.Add((name, $"{_attachmentService.MaxFileSizeMb:0.##} MB sınırını aştığı için küçültülerek eklendi; asıl dosyanız değişmedi"));
+                if (image?.Problem is { } problem) notes.Add((name, L.F($"notta gösterilemiyor, dosya olarak eklendi: {problem}")));
+                else if (image?.Data is not null) notes.Add((name, L.F($"{_attachmentService.MaxFileSizeMb:0.##} MB sınırını aştığı için küçültülerek eklendi; asıl dosyanız değişmedi")));
             }
             catch (Exception ex)
             {
@@ -1266,8 +1266,8 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
                 failed.Add((name, ex switch
                 {
                     LimitReachedException => ex.Message,
-                    UnauthorizedAccessException => "dosyayı okuma izniniz yok",
-                    System.IO.IOException => "dosya okunamadı; başka bir program kullanıyor olabilir",
+                    UnauthorizedAccessException => L.T("dosyayı okuma izniniz yok"),
+                    System.IO.IOException => L.T("dosya okunamadı; başka bir program kullanıyor olabilir"),
                     _ => ex.Message
                 }));
             }
@@ -1280,12 +1280,12 @@ public partial class NoteEditorViewModel : ObservableObject, IDisposable
             RawSnippetInsertRequested?.Invoke(this, markdown.ToString());
             NoteSaved?.Invoke(this, EventArgs.Empty);
         }
-        var message = string.Join("\n\n", new[] { Describe("Eklenemeyen dosyalar:", failed), Describe("Eklenen dosyalarla ilgili bilgi:", notes) }.Where(t => t.Length > 0));
+        var message = string.Join("\n\n", new[] { Describe(L.T("Eklenemeyen dosyalar:"), failed), Describe(L.T("Eklenen dosyalarla ilgili bilgi:"), notes) }.Where(t => t.Length > 0));
         if (message.Length > 0) ShowWarningMessage?.Invoke(message);
 
         static string Describe(string heading, List<(string Name, string Reason)> items) => items.Count == 0 ? string.Empty
             : heading + string.Concat(items.GroupBy(i => i.Reason).Select(g =>
-                $"\n• {string.Join(", ", g.Take(5).Select(i => i.Name))}{(g.Count() > 5 ? $" ve {g.Count() - 5} dosya daha" : string.Empty)}: {g.Key}"));
+                $"\n• {string.Join(", ", g.Take(5).Select(i => i.Name))}{(g.Count() > 5 ? L.F($" ve {g.Count() - 5} dosya daha") : string.Empty)}: {g.Key}"));
     }
 
     /// <summary>Metinde tıklanınca eki açan dosya adı.</summary>

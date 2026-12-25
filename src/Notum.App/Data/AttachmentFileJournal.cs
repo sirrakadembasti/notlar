@@ -34,7 +34,7 @@ internal static class AttachmentFileJournal
             cmd.Parameters.AddWithValue("$old", change.OldPath);
             cmd.Parameters.AddWithValue("$new", change.NewPath);
             cmd.Parameters.AddWithValue("$encrypted", change.IsEncrypted ? 1 : 0);
-            if (await cmd.ExecuteNonQueryAsync() != 1) throw new InvalidOperationException("Notun ekleri bu sırada değişti; lütfen yeniden deneyin.");
+            if (await cmd.ExecuteNonQueryAsync() != 1) throw new InvalidOperationException(L.T("Notun ekleri bu sırada değişti; lütfen yeniden deneyin."));
             if (change.OldPath == change.NewPath) continue;
             cmd.CommandText = """
                 DELETE FROM AttachmentLeftovers WHERE StoredPath = $new;

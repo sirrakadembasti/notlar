@@ -15,7 +15,7 @@
 - **Hatırlayın:** Takvim ile tek seferlik ya da tekrarlanan hatırlatıcılar.
 - **Koruyun:** Özel notlarınızı ve eklerini parolayla şifreleyin.
 - **Saklayın ve paylaşın:** Yedek alın, yazdırın, PDF veya Markdown olarak kaydedin.
-- **Kendinize göre ayarlayın:** Hazır temalar ve değiştirilebilir kısayollar.
+- **Kendinize göre ayarlayın:** Türkçe veya İngilizce arayüz, hazır temalar ve değiştirilebilir kısayollar.
 
 ![Açık temada kart görünümü](docs/gorseller/kartlar.png)
 

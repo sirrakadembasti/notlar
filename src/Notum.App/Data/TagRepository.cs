@@ -201,7 +201,7 @@ public class TagRepository : ITagRepository
         var clean = NormalizeTagName(rawName);
         if (string.IsNullOrWhiteSpace(clean))
         {
-            throw new ArgumentException("Etiket adı boş olamaz.", nameof(rawName));
+            throw new ArgumentException(L.T("Etiket adı boş olamaz."), nameof(rawName));
         }
 
         await using var conn = _factory.CreateConnection();
@@ -235,7 +235,7 @@ public class TagRepository : ITagRepository
         var clean = NormalizeTagName(rawName);
         if (string.IsNullOrWhiteSpace(clean))
         {
-            throw new ArgumentException("Etiket adı boş olamaz.", nameof(rawName));
+            throw new ArgumentException(L.T("Etiket adı boş olamaz."), nameof(rawName));
         }
 
         await using var conn = _factory.CreateConnection();

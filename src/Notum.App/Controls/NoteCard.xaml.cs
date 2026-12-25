@@ -195,7 +195,7 @@ public partial class NoteCard : UserControl
     {
         // The list recycles cards, so remember the note the menu was opened for.
         _menuNote = DataContext as Note;
-        PinMenuItem.Header = _menuNote?.IsPinned == true ? "Sabitlemeyi Kaldır" : "Sabitle";
+        PinMenuItem.Header = _menuNote?.IsPinned == true ? L.T("Sabitlemeyi Kaldır") : L.T("Sabitle");
         PinMenuItem.Visibility = _menuNote?.IsArchived == true ? Visibility.Collapsed : Visibility.Visible;
     }
 

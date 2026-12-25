@@ -35,7 +35,7 @@ public partial class NoteEditorView : UserControl
         EditorTextBox.OpenImage = url => _vm?.OpenImage(url);
         EditorTextBox.PasteFilesOrImage = TryPasteFilesOrImage;
         EditorTextBox.LimitReached += (_, _) => _vm?.ShowWarningMessage?.Invoke(
-            $"Bir not en fazla {CollectionLimits.MaxNoteContentLength} karakter olabilir (renk ve boyut gibi biçimler de yer kaplar). Bu işlem sığmadığı için yapılmadı.");
+            L.F($"Bir not en fazla {CollectionLimits.MaxNoteContentLength} karakter olabilir (renk ve boyut gibi biçimler de yer kaplar). Bu işlem sığmadığı için yapılmadı."));
         EditorTextBox.LinkActivated += (_, target) => OpenLink(target);
         SizeChanged += (_, e) =>
         {
@@ -126,7 +126,7 @@ public partial class NoteEditorView : UserControl
     {
         int words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Count(w => w.Any(char.IsLetterOrDigit));
         int characters = text.Count(c => c is not ('\r' or '\n'));
-        return characters == 0 ? string.Empty : $"Seçili: {words} kelime, {characters} karakter";
+        return characters == 0 ? string.Empty : L.F($"Seçili: {words} kelime, {characters} karakter");
     }
 
     private void EditorTextBox_OnLostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
@@ -364,7 +364,7 @@ public partial class NoteEditorView : UserControl
                     continue;
                 }
                 AppLogger.LogError("NoteEditorView.Paste", ex);
-                _vm?.ShowWarningMessage?.Invoke("Panoya ulaşılamadı; başka bir program kullanıyor olabilir. Biraz sonra yeniden deneyin.");
+                _vm?.ShowWarningMessage?.Invoke(L.T("Panoya ulaşılamadı; başka bir program kullanıyor olabilir. Biraz sonra yeniden deneyin."));
                 return true;
             }
         }
@@ -383,7 +383,7 @@ public partial class NoteEditorView : UserControl
         // Word and Excel put a picture of the text beside it; the text is what is wanted.
         if (data.GetDataPresent(DataFormats.UnicodeText) || data.GetDataPresent(DataFormats.Text)) return false;
 
-        var fileName = $"ekran_goruntusu_{DateTime.Now:yyyyMMdd_HHmmss}.png";
+        var fileName = L.F($"ekran_goruntusu_{DateTime.Now:yyyyMMdd_HHmmss}.png");
         if (data.GetDataPresent("PNG") && data.GetData("PNG") is Stream png) // Keeps transparency, which the bitmap format loses.
         {
             using var copy = new MemoryStream();
@@ -395,7 +395,7 @@ public partial class NoteEditorView : UserControl
         {
             if ((long)image.PixelWidth * image.PixelHeight > MaxClipboardPixels)
             {
-                _vm.ShowWarningMessage?.Invoke($"Panodaki görsel çok büyük ({image.PixelWidth}x{image.PixelHeight}). En fazla {MaxClipboardPixels / 1_000_000} megapiksel yapıştırılabilir.");
+                _vm.ShowWarningMessage?.Invoke(L.F($"Panodaki görsel çok büyük ({image.PixelWidth}x{image.PixelHeight}). En fazla {MaxClipboardPixels / 1_000_000} megapiksel yapıştırılabilir."));
                 return true;
             }
             // Many programs leave the transparency of a copied bitmap empty, which would make it invisible.
@@ -406,7 +406,7 @@ public partial class NoteEditorView : UserControl
         }
         if (data.GetDataPresent("FileGroupDescriptorW"))
         {
-            _vm.ShowWarningMessage?.Invoke("Bu programdan kopyalanan dosya doğrudan alınamıyor. Dosyayı önce bilgisayarınıza kaydedin, sonra oradan kopyalayın.");
+            _vm.ShowWarningMessage?.Invoke(L.T("Bu programdan kopyalanan dosya doğrudan alınamıyor. Dosyayı önce bilgisayarınıza kaydedin, sonra oradan kopyalayın."));
             return true;
         }
         return false;
@@ -418,7 +418,7 @@ public partial class NoteEditorView : UserControl
                 await _vm.AttachBytesAndInsertImageAsync(fileName, bytes);
             },
             "NoteEditorView.PasteImage",
-            msg => _vm.ShowWarningMessage?.Invoke($"Görsel yapıştırılamadı: {msg}"));
+            msg => _vm.ShowWarningMessage?.Invoke(L.F($"Görsel yapıştırılamadı: {msg}")));
     }
 
     private const long MaxClipboardPixels = 64_000_000;
@@ -426,7 +426,7 @@ public partial class NoteEditorView : UserControl
     private void AddFiles(string[] files)
     {
         if (_vm is null) return;
-        _ = AppLogger.RunSafeAsync(() => _vm.AddFilesAsync(files), "NoteEditorView.AddFiles", msg => _vm.ShowWarningMessage?.Invoke($"Dosya eklenemedi: {msg}"));
+        _ = AppLogger.RunSafeAsync(() => _vm.AddFilesAsync(files), "NoteEditorView.AddFiles", msg => _vm.ShowWarningMessage?.Invoke(L.F($"Dosya eklenemedi: {msg}")));
     }
 
     private void EditorTextBox_OnPreviewDragOver(object sender, DragEventArgs e)
@@ -464,7 +464,7 @@ public partial class NoteEditorView : UserControl
     {
         if (_vm is null) return;
         var query = _vm.FindQuery;
-        _vm.FindMatchStatus = string.IsNullOrEmpty(query) ? string.Empty : $"{FindTurkishMatches(EditorTextBox.PlainText, query).Count} eşleşme";
+        _vm.FindMatchStatus = string.IsNullOrEmpty(query) ? string.Empty : L.F($"{FindTurkishMatches(EditorTextBox.PlainText, query).Count} eşleşme");
     }
 
     internal static List<int> FindTurkishMatches(string text, string query)
@@ -539,13 +539,13 @@ public partial class NoteEditorView : UserControl
 
     private static readonly (string Name, string Hex)[] TextColors =
     [
-        ("Kırmızı", "#dc2626"), ("Turuncu", "#ea580c"), ("Altın", "#ca8a04"), ("Yeşil", "#16a34a"),
-        ("Mavi", "#2563eb"), ("Mor", "#9333ea"), ("Pembe", "#db2777"), ("Gri", "#64748b")
+        (L.T("Kırmızı"), "#dc2626"), (L.T("Turuncu"), "#ea580c"), (L.T("Altın"), "#ca8a04"), (L.T("Yeşil"), "#16a34a"),
+        (L.T("Mavi"), "#2563eb"), (L.T("Mor"), "#9333ea"), (L.T("Pembe"), "#db2777"), (L.T("Gri"), "#64748b")
     ];
 
     private static readonly (string Name, string Hex)[] HighlightColors =
     [
-        ("Sarı", "#fde047"), ("Yeşil", "#86efac"), ("Mavi", "#93c5fd"), ("Pembe", "#f9a8d4"), ("Turuncu", "#fdba74"), ("Mor", "#d8b4fe")
+        (L.T("Sarı"), "#fde047"), (L.T("Yeşil"), "#86efac"), (L.T("Mavi"), "#93c5fd"), (L.T("Pembe"), "#f9a8d4"), (L.T("Turuncu"), "#fdba74"), (L.T("Mor"), "#d8b4fe")
     ];
 
     private static readonly int[] TextSizes = [10, 12, 14, 16, 18, 20, 24, 28, 36];
@@ -558,13 +558,13 @@ public partial class NoteEditorView : UserControl
         bool heading = format.Kind == LineKind.Heading;
         OpenMenu(StyleButton,
         [
-            new("Normal metin", () => Run("Normal"), IsChecked: format.Kind == LineKind.Text),
+            new(L.T("Normal metin"), () => Run("Normal"), IsChecked: format.Kind == LineKind.Text),
             Heading(1, 17), Heading(2, 15), Heading(3, 13.5)
         ]);
 
-        MenuEntry Heading(int level, double size) => new($"Başlık {level}", () => { if (!heading || format.Level != level) Run("H" + level); },
+        MenuEntry Heading(int level, double size) => new(L.F($"Başlık {level}"), () => { if (!heading || format.Level != level) Run("H" + level); },
             _vm?.Shortcuts.GetLabel("heading-" + level) ?? string.Empty, heading && format.Level == level,
-            Sample: new TextBlock { Text = $"Başlık {level}", FontSize = size, FontWeight = FontWeights.SemiBold });
+            Sample: new TextBlock { Text = L.F($"Başlık {level}"), FontSize = size, FontWeight = FontWeights.SemiBold });
     }
 
     private void SizeButton_OnClick(object sender, RoutedEventArgs e)
@@ -572,16 +572,16 @@ public partial class NoteEditorView : UserControl
         int current = EditorTextBox.CaretFormat.Style.Size;
         OpenMenu(SizeButton,
         [
-            new("Varsayılan", () => Run("Size:"), IsChecked: current == 0),
+            new(L.T("Varsayılan"), () => Run("Size:"), IsChecked: current == 0),
             .. TextSizes.Select(size => new MenuEntry($"{size}", () => Run($"Size:{size}"), IsChecked: current == size))
         ]);
     }
 
     private void ColorButton_OnClick(object sender, RoutedEventArgs e) =>
-        OpenColorMenu(ColorButton, "Color", "Varsayılan renk", TextColors, EditorTextBox.CaretFormat.Style.Color, ColorSample);
+        OpenColorMenu(ColorButton, "Color", L.T("Varsayılan renk"), TextColors, EditorTextBox.CaretFormat.Style.Color, ColorSample);
 
     private void HighlightButton_OnClick(object sender, RoutedEventArgs e) =>
-        OpenColorMenu(HighlightButton, "Highlight", "Vurgu yok", HighlightColors, EditorTextBox.CaretFormat.Style.Highlight, HighlightSample);
+        OpenColorMenu(HighlightButton, "Highlight", L.T("Vurgu yok"), HighlightColors, EditorTextBox.CaretFormat.Style.Highlight, HighlightSample);
 
     private void OpenColorMenu(Button target, string command, string none, (string Name, string Hex)[] colors, string? current, Border sample) =>
         OpenMenu(target,
@@ -609,26 +609,26 @@ public partial class NoteEditorView : UserControl
         var align = EditorTextBox.CaretFormat.Align;
         OpenMenu(AlignButton,
         [
-            Entry("Sola hizala", LineAlign.Left, "Ctrl + L"), Entry("Ortala", LineAlign.Center, "Ctrl + E"),
-            Entry("Sağa hizala", LineAlign.Right, "Ctrl + R"), Entry("İki yana yasla", LineAlign.Justify, "Ctrl + J")
+            Entry(L.T("Sola hizala"), LineAlign.Left, "Ctrl + L"), Entry(L.T("Ortala"), LineAlign.Center, "Ctrl + E"),
+            Entry(L.T("Sağa hizala"), LineAlign.Right, "Ctrl + R"), Entry(L.T("İki yana yasla"), LineAlign.Justify, "Ctrl + J")
         ]);
         MenuEntry Entry(string text, LineAlign value, string gesture) => new(text, () => Run("Align:" + value), gesture, align == value);
     }
 
     private void PrintButton_OnClick(object sender, RoutedEventArgs e) => OpenMenu(PrintNoteButton,
     [
-        new("Yazıcıdan yazdır…", () => _vm?.PrintCommand.Execute(false), _vm?.Shortcuts.GetLabel("note-print") ?? string.Empty),
-        new("PDF olarak kaydet…", () => _vm?.PrintCommand.Execute(true))
+        new(L.T("Yazıcıdan yazdır…"), () => _vm?.PrintCommand.Execute(false), _vm?.Shortcuts.GetLabel("note-print") ?? string.Empty),
+        new(L.T("PDF olarak kaydet…"), () => _vm?.PrintCommand.Execute(true))
     ]);
 
     private void MoreButton_OnClick(object sender, RoutedEventArgs e)
     {
         if (_vm is not { } vm) return;
         var entries = new List<MenuEntry?>();
-        if (vm.ShowFormattingToolbar) entries.Add(new("Şablon olarak kaydet…", () => vm.RequestSaveAsTemplateCommand.Execute(null)));
-        entries.Add(new("Notu çoğalt", () => vm.DuplicateNoteCommand.Execute(null), Gesture("note-duplicate"), IsEnabled: vm.IsEditable));
-        entries.Add(new(vm.IsNoteLocked ? "Kilidi kaldır…" : "Notu kilitle…", () => vm.ToggleLockCommand.Execute(null), Gesture("note-lock"), IsEnabled: vm.IsEditable));
-        entries.Add(new(vm.IsArchived ? "Arşivden çıkar" : "Arşivle", () => vm.ToggleArchiveCommand.Execute(null), Gesture("note-archive"), IsEnabled: vm.CanEditActiveContent));
+        if (vm.ShowFormattingToolbar) entries.Add(new(L.T("Şablon olarak kaydet…"), () => vm.RequestSaveAsTemplateCommand.Execute(null)));
+        entries.Add(new(L.T("Notu çoğalt"), () => vm.DuplicateNoteCommand.Execute(null), Gesture("note-duplicate"), IsEnabled: vm.IsEditable));
+        entries.Add(new(vm.IsNoteLocked ? L.T("Kilidi kaldır…") : L.T("Notu kilitle…"), () => vm.ToggleLockCommand.Execute(null), Gesture("note-lock"), IsEnabled: vm.IsEditable));
+        entries.Add(new(vm.IsArchived ? L.T("Arşivden çıkar") : L.T("Arşivle"), () => vm.ToggleArchiveCommand.Execute(null), Gesture("note-archive"), IsEnabled: vm.CanEditActiveContent));
         OpenMenu(MoreButton, entries);
 
         string Gesture(string id) => vm.Shortcuts.GetLabel(id);
@@ -755,13 +755,13 @@ public partial class NoteEditorView : UserControl
         if (target.StartsWith("attachment:", StringComparison.OrdinalIgnoreCase))
         {
             if (_vm?.FindAttachment(target) is { } attachment) _vm.OpenAttachmentCommand.Execute(attachment);
-            else _vm?.ShowWarningMessage?.Invoke("Bu dosya artık notun ekleri arasında değil.");
+            else _vm?.ShowWarningMessage?.Invoke(L.T("Bu dosya artık notun ekleri arasında değil."));
             return;
         }
         // A note can come from an imported file, so nothing but web and mail addresses may be started.
         if (!IsOpenable(target))
         {
-            _vm?.ShowWarningMessage?.Invoke("Bu bağlantı açılamıyor. Yalnızca web ve e-posta adresleri açılır.");
+            _vm?.ShowWarningMessage?.Invoke(L.T("Bu bağlantı açılamıyor. Yalnızca web ve e-posta adresleri açılır."));
             return;
         }
         try
@@ -771,7 +771,7 @@ public partial class NoteEditorView : UserControl
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
         {
             AppLogger.LogError("NoteEditorView.OpenLink", ex);
-            _vm?.ShowWarningMessage?.Invoke($"Bağlantı açılamadı: {ex.Message}");
+            _vm?.ShowWarningMessage?.Invoke(L.F($"Bağlantı açılamadı: {ex.Message}"));
         }
     }
 
@@ -799,7 +799,7 @@ public partial class NoteEditorView : UserControl
         catch (Exception ex)
         {
             AppLogger.LogError("NoteEditorView.Print", ex);
-            _vm?.ShowWarningMessage?.Invoke(asPdf ? $"PDF kaydedilemedi: {ex.Message}" : $"Not yazdırılamadı: {ex.Message}");
+            _vm?.ShowWarningMessage?.Invoke(asPdf ? L.F($"PDF kaydedilemedi: {ex.Message}") : L.F($"Not yazdırılamadı: {ex.Message}"));
         }
         finally
         {
@@ -815,14 +815,14 @@ public partial class NoteEditorView : UserControl
     {
         var dialog = new SaveFileDialog
         {
-            Title = "PDF Olarak Kaydet",
-            Filter = "PDF dosyası (*.pdf)|*.pdf",
+            Title = L.T("PDF Olarak Kaydet"),
+            Filter = L.T("PDF dosyası (*.pdf)|*.pdf"),
             DefaultExt = ".pdf",
             FileName = SafeFileName(note.Title)
         };
         if (dialog.ShowDialog() != true) return;
         await NotePrinter.SavePdfAsync(dialog.FileName, [note], font, note.Title, settings, paper);
-        if (MessageBox.Show("PDF kaydedildi. Şimdi açılsın mı?", "Notum", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+        if (MessageBox.Show(L.T("PDF kaydedildi. Şimdi açılsın mı?"), "Notum", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
         {
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dialog.FileName) { UseShellExecute = true });
         }
@@ -831,13 +831,13 @@ public partial class NoteEditorView : UserControl
     internal static string SafeFileName(string title)
     {
         var name = string.Concat(title.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c)).Trim(' ', '.');
-        return name.Length == 0 ? "Not" : name.Length > 80 ? name[..80].TrimEnd() : name;
+        return name.Length == 0 ? L.T("Not") : name.Length > 80 ? name[..80].TrimEnd() : name;
     }
 
     private void AttachFileButton_OnClick(object sender, RoutedEventArgs e)
     {
         if (_vm is null || !_vm.HasNote || !_vm.CanEditActiveContent) return;
-        var dialog = new OpenFileDialog { Title = "Nota Dosya veya Görsel Ekle", Multiselect = true };
+        var dialog = new OpenFileDialog { Title = L.T("Nota Dosya veya Görsel Ekle"), Multiselect = true };
         if (dialog.ShowDialog() == true) AddFiles(dialog.FileNames);
     }
 

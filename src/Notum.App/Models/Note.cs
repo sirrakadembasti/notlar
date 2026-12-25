@@ -4,8 +4,6 @@ namespace Notum.App.Models;
 
 public class Note
 {
-    private static readonly CultureInfo TrCulture = new("tr-TR");
-
     public long Id { get; set; }
     public long? NotebookId { get; set; }
     public string? NotebookName { get; set; }
@@ -60,13 +58,13 @@ public class Note
             var today = DateTime.Today;
             if (local.Date == today)
             {
-                return $"Bugün {local:HH:mm}";
+                return L.F($"Bugün {local:HH:mm}");
             }
             if (local.Date == today.AddDays(-1))
             {
-                return $"Dün {local:HH:mm}";
+                return L.F($"Dün {local:HH:mm}");
             }
-            return local.ToString("dd MMM yyyy", TrCulture);
+            return local.ToString("dd MMM yyyy", L.Culture);
         }
     }
 
@@ -75,11 +73,11 @@ public class Note
         get
         {
             var local = CreatedAt.Kind == DateTimeKind.Utc ? CreatedAt.ToLocalTime() : CreatedAt;
-            return local.ToString("dd MMM yyyy HH:mm", TrCulture);
+            return local.ToString("dd MMM yyyy HH:mm", L.Culture);
         }
     }
 
-    public string ReadingTimeLabel => $"{Math.Max(1, ReadingMinutes)} dk";
+    public string ReadingTimeLabel => L.F($"{Math.Max(1, ReadingMinutes)} dk");
 
-    public string AttachmentLabel => AttachmentCount == 1 ? "1 dosya" : $"{AttachmentCount} dosya";
+    public string AttachmentLabel => L.F($"{AttachmentCount} dosya");
 }

@@ -124,18 +124,18 @@ public static class BackupEncryptionService
             if (await src.ReadAtLeastAsync(header, HeaderSize, throwOnEndOfStream: false) != HeaderSize
                 || !header.AsSpan(0, 8).SequenceEqual(Magic))
             {
-                throw new InvalidDataException("Dosya geçerli bir Notum şifreli yedeği değil.");
+                throw new InvalidDataException(L.T("Dosya geçerli bir Notum şifreli yedeği değil."));
             }
             if (header[8] != FormatVersion)
             {
-                throw new InvalidDataException($"Desteklenmeyen şifreli yedek sürümü: {header[8]}.");
+                throw new InvalidDataException(L.F($"Desteklenmeyen şifreli yedek sürümü: {header[8]}."));
             }
 
             var salt = header.AsSpan(9, SaltSize).ToArray();
             int chunkSize = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(9 + SaltSize, 4));
             if (chunkSize <= 0 || chunkSize > MaxChunkSize)
             {
-                throw new InvalidDataException("Şifreli yedek başlığı bozuk.");
+                throw new InvalidDataException(L.T("Şifreli yedek başlığı bozuk."));
             }
 
             key = DeriveKey(password, salt);
@@ -150,16 +150,16 @@ public static class BackupEncryptionService
 
             while (await src.ReadAtLeastAsync(lenBytes, 4, throwOnEndOfStream: false) is int read && read > 0)
             {
-                if (read != 4) throw new CryptographicException("Şifreli yedek eksik veya bozuk.");
+                if (read != 4) throw new CryptographicException(L.T("Şifreli yedek eksik veya bozuk."));
                 int len = BinaryPrimitives.ReadInt32LittleEndian(lenBytes);
-                if (len < 0 || len > chunkSize) throw new CryptographicException("Şifreli yedek parça boyutu geçersiz.");
+                if (len < 0 || len > chunkSize) throw new CryptographicException(L.T("Şifreli yedek parça boyutu geçersiz."));
 
                 var cipher = new byte[len];
                 if (await src.ReadAtLeastAsync(nonce, NonceSize, throwOnEndOfStream: false) != NonceSize
                     || await src.ReadAtLeastAsync(tag, TagSize, throwOnEndOfStream: false) != TagSize
                     || await src.ReadAtLeastAsync(cipher, len, throwOnEndOfStream: false) != len)
                 {
-                    throw new CryptographicException("Şifreli yedek eksik veya bozuk.");
+                    throw new CryptographicException(L.T("Şifreli yedek eksik veya bozuk."));
                 }
 
                 bool isFinal = src.Position == src.Length;
@@ -184,7 +184,7 @@ public static class BackupEncryptionService
 
             if (!sawFinal)
             {
-                throw new CryptographicException("Şifreli yedek eksik veya bozuk.");
+                throw new CryptographicException(L.T("Şifreli yedek eksik veya bozuk."));
             }
         }
         catch

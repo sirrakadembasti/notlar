@@ -49,7 +49,7 @@ public class BackupService : IBackupService
     {
         if (string.IsNullOrWhiteSpace(password) || password.Length < PasswordSecurityPolicy.MinNewPasswordLength)
         {
-            throw new ArgumentException($"Yedek parolası en az {PasswordSecurityPolicy.MinNewPasswordLength} karakter olmalıdır.", nameof(password));
+            throw new ArgumentException(L.F($"Yedek parolası en az {PasswordSecurityPolicy.MinNewPasswordLength} karakter olmalıdır."), nameof(password));
         }
 
         await _secretStore.SetSecretAsync(EncryptionSecretKey, password);
@@ -72,7 +72,7 @@ public class BackupService : IBackupService
         if (string.IsNullOrEmpty(password))
         {
             throw new InvalidOperationException(
-                "Yedek şifreleme etkin ancak kayıtlı yedek parolası okunamadı. Ayarlar > Yedekle / Dışa Aktar bölümünden parolayı yeniden belirleyin.");
+                L.T("Yedek şifreleme etkin ancak kayıtlı yedek parolası okunamadı. Ayarlar > Yedekle / Dışa Aktar bölümünden parolayı yeniden belirleyin."));
         }
         return password;
     }
@@ -162,7 +162,7 @@ public class BackupService : IBackupService
                 || files.Count > MaxArchiveEntries
                 || files.Sum(f => new FileInfo(f.Path).Length) > MaxArchiveBytes)
             {
-                throw new InvalidDataException("Yedek, geri yüklenebilir boyut veya dosya sayısı sınırını aşıyor; yedek oluşturulmadı.");
+                throw new InvalidDataException(L.T("Yedek, geri yüklenebilir boyut veya dosya sayısı sınırını aşıyor; yedek oluşturulmadı."));
             }
             await Task.Run(() => PackArchive(stagingZipPath, files));
             _factory.AttachmentGate.Release();
@@ -248,7 +248,7 @@ public class BackupService : IBackupService
 
         if (requiredBytes > available)
         {
-            throw new InvalidDataException("Yedeği açmak için diskte yeterli boş alan yok.");
+            throw new InvalidDataException(L.T("Yedeği açmak için diskte yeterli boş alan yok."));
         }
     }
 
@@ -265,7 +265,7 @@ public class BackupService : IBackupService
         using var archive = ZipFile.OpenRead(zipPath);
         if (archive.Entries.Count > maxEntryCount)
         {
-            throw new InvalidDataException($"ZIP arşivi izin verilen maksimum dosya sayısını ({maxEntryCount}) aşıyor.");
+            throw new InvalidDataException(L.F($"ZIP arşivi izin verilen maksimum dosya sayısını ({maxEntryCount}) aşıyor."));
         }
 
         EnsureEnoughDiskSpace(destRoot, archive.Entries.Sum(e => e.Length));
@@ -278,7 +278,7 @@ public class BackupService : IBackupService
             var rawName = entry.FullName;
             if (string.IsNullOrEmpty(rawName) || rawName.Contains('\0'))
             {
-                throw new InvalidDataException("ZIP arşivinde geçersiz dosya adı tespit edildi.");
+                throw new InvalidDataException(L.T("ZIP arşivinde geçersiz dosya adı tespit edildi."));
             }
 
             if (string.IsNullOrEmpty(entry.Name)
@@ -290,19 +290,19 @@ public class BackupService : IBackupService
             var normalized = rawName.Replace('\\', '/');
             if (normalized.StartsWith('/') || Path.IsPathRooted(rawName))
             {
-                throw new InvalidDataException($"ZIP arşivinde mutlak yol engellendi: {rawName}");
+                throw new InvalidDataException(L.F($"ZIP arşivinde mutlak yol engellendi: {rawName}"));
             }
 
             var segments = normalized.Split('/');
             if (segments.Any(s => s == ".."))
             {
-                throw new InvalidDataException($"ZIP arşivinde dizin kaçışı (Zip Slip) engellendi: {rawName}");
+                throw new InvalidDataException(L.F($"ZIP arşivinde dizin kaçışı (Zip Slip) engellendi: {rawName}"));
             }
 
             var targetPath = Path.GetFullPath(Path.Combine(destRoot, rawName.Replace('/', Path.DirectorySeparatorChar)));
             if (!targetPath.StartsWith(destRootWithSep, StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidDataException($"ZIP arşivinde güvensiz hedef yol (Zip Slip) engellendi: {rawName}");
+                throw new InvalidDataException(L.F($"ZIP arşivinde güvensiz hedef yol (Zip Slip) engellendi: {rawName}"));
             }
 
             var targetDir = Path.GetDirectoryName(targetPath);
@@ -322,14 +322,14 @@ public class BackupService : IBackupService
                     totalBytes += read;
                     if (totalBytes > maxTotalUncompressedBytes)
                     {
-                        throw new InvalidDataException("ZIP arşivi izin verilen maksimum açılmış boyut limitini aşıyor (Zip Bomb koruması).");
+                        throw new InvalidDataException(L.T("ZIP arşivi izin verilen maksimum açılmış boyut limitini aşıyor (Zip Bomb koruması)."));
                     }
 
                     if (entryActualBytes > RatioCheckThresholdBytes
                         && entry.CompressedLength > 0
                         && (double)entryActualBytes / entry.CompressedLength > maxCompressionRatio)
                     {
-                        throw new InvalidDataException($"ZIP arşivinde aşırı sıkıştırma oranı tespit edildi (Zip Bomb koruması): {rawName}");
+                        throw new InvalidDataException(L.F($"ZIP arşivinde aşırı sıkıştırma oranı tespit edildi (Zip Bomb koruması): {rawName}"));
                     }
 
                     dstStream.Write(buffer, 0, read);
@@ -342,7 +342,7 @@ public class BackupService : IBackupService
     {
         if (!File.Exists(zipPath))
         {
-            throw new FileNotFoundException("Yedek arşivi bulunamadı.", zipPath);
+            throw new FileNotFoundException(L.T("Yedek arşivi bulunamadı."), zipPath);
         }
 
         var staging = Path.Combine(Path.GetTempPath(), $"NotumZipRestore_{Guid.NewGuid():N}");
@@ -379,7 +379,7 @@ public class BackupService : IBackupService
             var jsonPath = Path.Combine(staging, "backup.json");
             if (!File.Exists(jsonPath))
             {
-                throw new InvalidOperationException("ZIP yedeği içinde backup.json bulunamadı.");
+                throw new InvalidOperationException(L.T("ZIP yedeği içinde backup.json bulunamadı."));
             }
 
             var attSource = Path.Combine(staging, "Attachments");
@@ -463,7 +463,7 @@ public class BackupService : IBackupService
         if (!health.IsHealthy)
         {
             throw new InvalidOperationException(
-                "Veritabanında bozulma tespit edildiği için otomatik yedek alınmadı; mevcut yedekler korunuyor. Son sağlam yedeğinizi geri yükleyin.");
+                L.T("Veritabanında bozulma tespit edildiği için otomatik yedek alınmadı; mevcut yedekler korunuyor. Son sağlam yedeğinizi geri yükleyin."));
         }
 
         var folder = all.GetValueOrDefault("AutoBackupFolder", string.Empty).Trim();

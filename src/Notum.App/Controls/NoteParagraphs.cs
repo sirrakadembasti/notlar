@@ -143,7 +143,7 @@ internal static class NoteParagraphs
                 MaxWidth = maxWidth,
                 ToolTip = span.Text
             }
-            : new TextBlock { Text = $"[Görsel gösterilemiyor: {span.Text}]", FontStyle = FontStyles.Italic, Opacity = 0.7 };
+            : new TextBlock { Text = L.F($"[Görsel gösterilemiyor: {span.Text}]"), FontStyle = FontStyles.Italic, Opacity = 0.7 };
         return new InlineUIContainer(child) { Tag = span };
     }
 

@@ -5,12 +5,12 @@ namespace Notum.App.Views.Dialogs;
 
 public partial class ConfirmDialog : Window
 {
-    public ConfirmDialog(string title, string message, string confirmButtonText = "Sil")
+    public ConfirmDialog(string title, string message, string? confirmButtonText = null)
     {
         InitializeComponent();
         TitleText.Text = title;
         MessageText.Text = message;
-        ConfirmButton.Content = confirmButtonText;
+        ConfirmButton.Content = confirmButtonText ?? L.T("Sil");
     }
 
     private void Confirm_OnClick(object sender, RoutedEventArgs e) => DialogResult = true;

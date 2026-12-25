@@ -83,10 +83,10 @@ public sealed class PrinterService : IPrinterService
         var ticket = queue.UserPrintTicket ?? queue.DefaultPrintTicket ?? new PrintTicket();
         var capabilities = queue.GetPrintCapabilities(ticket);
         bool color = capabilities.OutputColorCapability.Contains(OutputColor.Color);
-        string? warning = queue.IsOffline ? "Yazıcı çevrimdışı görünüyor."
-            : queue.IsPaused ? "Yazıcı duraklatılmış."
-            : queue.IsOutOfPaper ? "Yazıcıda kâğıt yok."
-            : queue.IsPaperJammed ? "Yazıcıda kâğıt sıkışmış." : null;
+        string? warning = queue.IsOffline ? L.T("Yazıcı çevrimdışı görünüyor.")
+            : queue.IsPaused ? L.T("Yazıcı duraklatılmış.")
+            : queue.IsOutOfPaper ? L.T("Yazıcıda kâğıt yok.")
+            : queue.IsPaperJammed ? L.T("Yazıcıda kâğıt sıkışmış.") : null;
         return new PrinterSetup(name, Save(ticket), PaperOf(ticket), color, warning);
     });
 
@@ -159,7 +159,7 @@ public sealed class PrinterService : IPrinterService
     /// <summary>Ağ yazıcısının adı <c>\\sunucu\yazıcı</c> biçimindedir ve yerel sunucudan adıyla istenemez.</summary>
     private static PrintQueue Find(LocalPrintServer server, string name) =>
         server.GetPrintQueues(AllQueues).FirstOrDefault(q => string.Equals(q.FullName, name, StringComparison.OrdinalIgnoreCase))
-        ?? throw new InvalidOperationException("Yazıcı bulunamadı; kaldırılmış olabilir.");
+        ?? throw new InvalidOperationException(L.T("Yazıcı bulunamadı; kaldırılmış olabilir."));
 
     private static Size PaperOf(PrintTicket ticket) =>
         ticket.PageMediaSize is { Width: > 200 and { } width, Height: > 200 and { } height } ? new Size(width, height) : NotePrintDocument.A4;
@@ -193,7 +193,7 @@ public sealed class PrinterService : IPrinterService
             {
                 Dispatcher.CurrentDispatcher.InvokeShutdown();
             }
-        }) { IsBackground = true, Name = "Notum Yazdırma" };
+        }) { IsBackground = true, Name = L.T("Notum Yazdırma") };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         return completion.Task;

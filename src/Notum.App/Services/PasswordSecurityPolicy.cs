@@ -10,7 +10,7 @@ public static class PasswordSecurityPolicy
     {
         if (string.IsNullOrEmpty(password))
         {
-            return new PasswordStrengthInfo(0, "Çok Zayıf", "#F87171");
+            return new PasswordStrengthInfo(0, L.T("Çok Zayıf"), "#F87171");
         }
 
         int points = 0;
@@ -23,11 +23,11 @@ public static class PasswordSecurityPolicy
         int score = Math.Clamp(points, 0, 4);
         return score switch
         {
-            4 => new PasswordStrengthInfo(4, "Çok Güçlü", "#34D399"),
-            3 => new PasswordStrengthInfo(3, "Güçlü", "#60A5FA"),
-            2 => new PasswordStrengthInfo(2, "Orta", "#FBBF24"),
-            1 => new PasswordStrengthInfo(1, "Zayıf", "#FB923C"),
-            _ => new PasswordStrengthInfo(0, "Çok Zayıf", "#F87171")
+            4 => new PasswordStrengthInfo(4, L.T("Çok Güçlü"), "#34D399"),
+            3 => new PasswordStrengthInfo(3, L.T("Güçlü"), "#60A5FA"),
+            2 => new PasswordStrengthInfo(2, L.T("Orta"), "#FBBF24"),
+            1 => new PasswordStrengthInfo(1, L.T("Zayıf"), "#FB923C"),
+            _ => new PasswordStrengthInfo(0, L.T("Çok Zayıf"), "#F87171")
         };
     }
 }

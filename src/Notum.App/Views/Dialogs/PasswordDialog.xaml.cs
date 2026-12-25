@@ -16,12 +16,12 @@ public partial class PasswordDialog : Window
     {
         InitializeComponent();
         _requireConfirmation = requireConfirmation;
-        HeadingText.Text = string.IsNullOrWhiteSpace(title) ? "Parola Girin" : title;
+        HeadingText.Text = string.IsNullOrWhiteSpace(title) ? L.T("Parola Girin") : title;
         SubtitleText.Text = !string.IsNullOrWhiteSpace(subtitle)
             ? subtitle
             : requireConfirmation
-            ? $"Not içeriği AES-256 ile yerel olarak şifrelenecektir (en az {PasswordSecurityPolicy.MinNewPasswordLength} karakter). Parolanızı unutmayın."
-            : "Şifreli not içeriğini açmak için parolanızı girin.";
+            ? L.F($"Not içeriği AES-256 ile yerel olarak şifrelenecektir (en az {PasswordSecurityPolicy.MinNewPasswordLength} karakter). Parolanızı unutmayın.")
+            : L.T("Şifreli not içeriğini açmak için parolanızı girin.");
         ConfirmPanel.Visibility = requireConfirmation ? Visibility.Visible : Visibility.Collapsed;
         HintInputPanel.Visibility = requireConfirmation ? Visibility.Visible : Visibility.Collapsed;
         StrengthPanel.Visibility = requireConfirmation ? Visibility.Visible : Visibility.Collapsed;
@@ -33,7 +33,7 @@ public partial class PasswordDialog : Window
         }
         else if (!string.IsNullOrWhiteSpace(existingHint))
         {
-            ExistingHintText.Text = $"Hatırlatma Notu: {existingHint.Trim()}";
+            ExistingHintText.Text = L.F($"Hatırlatma Notu: {existingHint.Trim()}");
             ExistingHintBanner.Visibility = Visibility.Visible;
         }
 
@@ -64,21 +64,21 @@ public partial class PasswordDialog : Window
         var pwd = PasswordInput.Password;
         if (string.IsNullOrWhiteSpace(pwd))
         {
-            ShowError("Parola boş olamaz.");
+            ShowError(L.T("Parola boş olamaz."));
             PasswordInput.Focus();
             return;
         }
 
         if (_requireConfirmation && pwd.Length < PasswordSecurityPolicy.MinNewPasswordLength)
         {
-            ShowError($"Parola en az {PasswordSecurityPolicy.MinNewPasswordLength} karakter olmalıdır.");
+            ShowError(L.F($"Parola en az {PasswordSecurityPolicy.MinNewPasswordLength} karakter olmalıdır."));
             PasswordInput.Focus();
             return;
         }
 
         if (_requireConfirmation && !string.Equals(pwd, ConfirmInput.Password, StringComparison.Ordinal))
         {
-            ShowError("Parolalar eşleşmiyor.");
+            ShowError(L.T("Parolalar eşleşmiyor."));
             ConfirmInput.Focus();
             return;
         }

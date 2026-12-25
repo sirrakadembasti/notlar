@@ -415,7 +415,7 @@ public class NoteRepository : INoteRepository
     public async Task<Note> CreateAsync(string title, string content = "", long? notebookId = null, bool isPinned = false, bool isFavorite = false)
     {
         var now = DateTime.Now;
-        var cleanTitle = string.IsNullOrWhiteSpace(title) ? "Adsız Not" : title.Trim();
+        var cleanTitle = string.IsNullOrWhiteSpace(title) ? L.T("Adsız Not") : title.Trim();
         var metrics = MarkdownMetricsService.Analyze(content);
 
         await using var conn = _factory.CreateConnection();
@@ -474,7 +474,7 @@ public class NoteRepository : INoteRepository
         var createdAt = source.CreatedAt == default ? DateTime.Now : source.CreatedAt;
         var updatedAt = source.UpdatedAt == default ? createdAt : source.UpdatedAt;
         var lastOpenedAt = source.LastOpenedAt;
-        var cleanTitle = string.IsNullOrWhiteSpace(source.Title) ? "Adsız Not" : source.Title.Trim();
+        var cleanTitle = string.IsNullOrWhiteSpace(source.Title) ? L.T("Adsız Not") : source.Title.Trim();
         var content = source.Content ?? string.Empty;
         bool isLocked = source.IsLocked
                         && !string.IsNullOrWhiteSpace(source.LockSalt)
@@ -537,7 +537,7 @@ public class NoteRepository : INoteRepository
     public async Task<Note?> UpdateContentAsync(long id, string title, string content, long? notebookId)
     {
         var now = DateTime.Now;
-        var cleanTitle = string.IsNullOrWhiteSpace(title) ? "Adsız Not" : title.Trim();
+        var cleanTitle = string.IsNullOrWhiteSpace(title) ? L.T("Adsız Not") : title.Trim();
         var metrics = MarkdownMetricsService.Analyze(content);
 
         await using var conn = _factory.CreateConnection();
@@ -643,9 +643,9 @@ public class NoteRepository : INoteRepository
     public async Task<Note> DuplicateAsync(long noteId)
     {
         var source = await GetByIdAsync(noteId)
-            ?? throw new InvalidOperationException("Çoğaltılacak not bulunamadı.");
+            ?? throw new InvalidOperationException(L.T("Çoğaltılacak not bulunamadı."));
 
-        const string copySuffix = " (Kopya)";
+        var copySuffix = L.T(" (Kopya)");
         var copyTitle = CollectionLimits.Shorten(source.Title, CollectionLimits.MaxNoteTitleLength - copySuffix.Length) + copySuffix;
         if (source.IsLocked)
         {
@@ -745,7 +745,7 @@ public class NoteRepository : INoteRepository
             {
                 AppLogger.LogError(
                     "NoteRepository.PurgePlaintextResidue",
-                    new InvalidOperationException("WAL dosyası başka bir bağlantı nedeniyle kısaltılamadı."));
+                    new InvalidOperationException(L.T("WAL dosyası başka bir bağlantı nedeniyle kısaltılamadı.")));
             }
         }
         catch (SqliteException ex)
@@ -799,7 +799,7 @@ public class NoteRepository : INoteRepository
 
     public async Task<Note?> UpdateLockedContentAsync(long id, string title, string encryptedPayload, string salt, string hash, long? notebookId)
     {
-        var cleanTitle = string.IsNullOrWhiteSpace(title) ? "Adsız Not" : title.Trim();
+        var cleanTitle = string.IsNullOrWhiteSpace(title) ? L.T("Adsız Not") : title.Trim();
         await using var conn = _factory.CreateConnection();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
@@ -1154,7 +1154,7 @@ public class NoteRepository : INoteRepository
             dbMap[reader.GetString(0)] = (reader.GetInt32(1), reader.GetInt32(2));
         }
 
-        string[] trDays = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
+        string[] trDays = [L.T("Pzt"), L.T("Sal"), L.T("Çar"), L.T("Per"), L.T("Cum"), L.T("Cmt"), L.T("Paz")];
         var result = new List<WritingActivity>(7);
         for (int i = 0; i < 7; i++)
         {
@@ -1485,7 +1485,7 @@ public class NoteRepository : INoteRepository
                 NotebookColorHex = reader.IsDBNull(3) ? null : reader.GetString(3),
                 Title = reader.GetString(4),
                 Content = reader.GetString(5),
-                Excerpt = reader.GetString(6),
+                Excerpt = L.T(reader.GetString(6)),
                 NoteType = reader.GetString(7),
                 IsPinned = reader.GetInt32(8) == 1,
                 IsFavorite = reader.GetInt32(9) == 1,

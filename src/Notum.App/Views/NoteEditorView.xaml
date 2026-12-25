@@ -1,6 +1,7 @@
 <UserControl x:Class="Notum.App.Views.NoteEditorView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="clr-namespace:Notum.App"
              xmlns:data="clr-namespace:Notum.App.Data"
              xmlns:views="clr-namespace:Notum.App.Views"
              xmlns:services="clr-namespace:Notum.App.Services"
@@ -82,7 +83,7 @@
                       Width="36" Height="36" Stretch="Uniform"
                       HorizontalAlignment="Center"
                       Margin="0,0,0,10"/>
-                <TextBlock Text="Düzenlemek için bir not seçin veya yeni not oluşturun"
+                <TextBlock Text="{l:T 'Düzenlemek için bir not seçin veya yeni not oluşturun'}"
                            FontSize="13.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
             </StackPanel>
 
@@ -102,8 +103,8 @@
                     <Button Grid.Column="0"
                             Style="{StaticResource GlassIconButtonStyle}"
                             Command="{Binding CloseEditorCommand}"
-                            ToolTip="Listeye Dön"
-                            AutomationProperties.Name="Not Listesine Dön"
+                            ToolTip="{l:T 'Listeye Dön'}"
+                            AutomationProperties.Name="{l:T 'Not Listesine Dön'}"
                             Padding="6,5"
                             Margin="0,0,6,0">
                         <StackPanel Orientation="Horizontal">
@@ -112,7 +113,7 @@
                                   StrokeThickness="1.8"
                                   Width="13" Height="13" Stretch="Uniform"
                                   Margin="0,0,5,0"/>
-                            <TextBlock Text="Notlar" FontSize="12"/>
+                            <TextBlock Text="{l:T 'Notlar'}" FontSize="12"/>
                         </StackPanel>
                     </Button>
 
@@ -126,8 +127,8 @@
                               MinWidth="86"
                               MaxWidth="156"
                               HorizontalAlignment="Left"
-                              ToolTip="Klasör Seç"
-                              AutomationProperties.Name="Not Klasörü Seç"/>
+                              ToolTip="{l:T 'Klasör Seç'}"
+                              AutomationProperties.Name="{l:T 'Not Klasörü Seç'}"/>
                 </Grid>
 
                 <!-- Right Action Buttons (Always single horizontal row) -->
@@ -137,7 +138,7 @@
                             Command="{Binding TogglePinCommand}"
                             IsEnabled="{Binding CanEditActiveContent}"
                             ToolTip="{Binding Shortcuts.Tooltips[note-pin]}"
-                            AutomationProperties.Name="Notu Sabitle"
+                            AutomationProperties.Name="{l:T 'Notu Sabitle'}"
                             Padding="6"
                             Margin="1,2">
                         <Path Data="{StaticResource IconPin}" Width="14" Height="14" Stretch="Uniform">
@@ -159,7 +160,7 @@
                             Command="{Binding ToggleFavoriteCommand}"
                             IsEnabled="{Binding CanEditActiveContent}"
                             ToolTip="{Binding Shortcuts.Tooltips[note-favorite]}"
-                            AutomationProperties.Name="Favorilere Ekle"
+                            AutomationProperties.Name="{l:T 'Favorilere Ekle'}"
                             Padding="6"
                             Margin="1,2">
                         <Path Data="{StaticResource IconStar}" Width="14" Height="14" Stretch="Uniform" StrokeThickness="1.6">
@@ -183,7 +184,7 @@
                             Command="{Binding RequestAddReminderCommand}"
                             IsEnabled="{Binding CanEditActiveContent}"
                             ToolTip="{Binding Shortcuts.Tooltips[note-reminder]}"
-                            AutomationProperties.Name="Hatırlatıcı Ekle"
+                            AutomationProperties.Name="{l:T 'Hatırlatıcı Ekle'}"
                             Padding="6"
                             Margin="1,2">
                         <Path Data="{StaticResource IconBell}"
@@ -196,8 +197,8 @@
                     <Button Style="{StaticResource GlassIconButtonStyle}"
                             Click="AttachFileButton_OnClick"
                             IsEnabled="{Binding CanEditActiveContent}"
-                            ToolTip="Dosya Ekle"
-                            AutomationProperties.Name="Dosya Ekle"
+                            ToolTip="{l:T 'Dosya Ekle'}"
+                            AutomationProperties.Name="{l:T 'Dosya Ekle'}"
                             Padding="6"
                             Margin="1,2">
                         <Path Data="{StaticResource IconPaperclip}"
@@ -209,8 +210,8 @@
                     <!-- Trash or Restore/PermanentDelete -->
                     <Button Style="{StaticResource GlassIconButtonStyle}"
                             Command="{Binding MoveToTrashCommand}"
-                            ToolTip="Çöp Kutusuna Taşı"
-                            AutomationProperties.Name="Çöp Kutusuna Taşı"
+                            ToolTip="{l:T 'Çöp Kutusuna Taşı'}"
+                            AutomationProperties.Name="{l:T 'Çöp Kutusuna Taşı'}"
                             Visibility="{Binding IsDeleted, Converter={StaticResource InverseBoolToVisibilityConverter}}"
                             Padding="6"
                             Margin="1,2,4,2">
@@ -224,13 +225,13 @@
                             Command="{Binding RestoreNoteCommand}"
                             Visibility="{Binding IsDeleted, Converter={StaticResource BoolToVisibilityConverter}}"
                             Margin="2,2">
-                        <TextBlock Text="Geri Yükle" FontSize="11.5"/>
+                        <TextBlock Text="{l:T 'Geri Yükle'}" FontSize="11.5"/>
                     </Button>
 
                     <Button Style="{StaticResource GlassIconButtonStyle}"
                             Command="{Binding PermanentDeleteCommand}"
-                            ToolTip="Kalıcı Olarak Sil"
-                            AutomationProperties.Name="Kalıcı Olarak Sil"
+                            ToolTip="{l:T 'Kalıcı Olarak Sil'}"
+                            AutomationProperties.Name="{l:T 'Kalıcı Olarak Sil'}"
                             Visibility="{Binding IsDeleted, Converter={StaticResource BoolToVisibilityConverter}}"
                             Margin="2,2,6,2">
                         <Path Data="{StaticResource IconClose}"
@@ -245,7 +246,7 @@
                             Click="PrintButton_OnClick"
                             IsEnabled="{Binding CanPrint}"
                             ToolTip="{Binding Shortcuts.Tooltips[note-print]}"
-                            AutomationProperties.Name="Yazdır veya PDF Olarak Kaydet"
+                            AutomationProperties.Name="{l:T 'Yazdır veya PDF Olarak Kaydet'}"
                             Padding="8,5"
                             Margin="0,2,5,2">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -253,7 +254,7 @@
                                   Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                   StrokeThickness="1.6"
                                   Width="13" Height="13" Stretch="Uniform"/>
-                            <TextBlock Text="Yazdır" FontSize="11.5" FontWeight="SemiBold" Margin="6,0,0,0">
+                            <TextBlock Text="{l:T 'Yazdır'}" FontSize="11.5" FontWeight="SemiBold" Margin="6,0,0,0">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Style.Triggers>
@@ -291,7 +292,7 @@
                                   StrokeThickness="1.6"
                                   Width="13" Height="13" Stretch="Uniform"
                                   Margin="0,0,6,0"/>
-                            <TextBlock Text="Kaydet" FontSize="11.5" FontWeight="SemiBold"/>
+                            <TextBlock Text="{l:T 'Kaydet'}" FontSize="11.5" FontWeight="SemiBold"/>
                         </StackPanel>
                     </Button>
                 </StackPanel>
@@ -306,7 +307,7 @@
                     Padding="10,6"
                     Margin="0,0,0,8"
                     Visibility="{Binding IsDeleted, Converter={StaticResource BoolToVisibilityConverter}}">
-                <TextBlock Text="Bu not çöp kutusunda salt-okunur durumdadır. Düzenlemek için Geri Yükle'ye tıklayın."
+                <TextBlock Text="{l:T 'Bu not çöp kutusunda salt-okunur durumdadır. Düzenlemek için Geri Yükle\'ye tıklayın.'}"
                            FontSize="12"
                            Foreground="{DynamicResource AccentRedLightBrush}"/>
             </Border>
@@ -318,7 +319,7 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="Yeni Not Başlığı"
+                <TextBlock Text="{l:T 'Yeni Not Başlığı'}"
                            FontSize="17" FontWeight="Bold" VerticalAlignment="Center"
                            Foreground="{DynamicResource TextMutedBrush}"
                            IsHitTestVisible="False"
@@ -392,7 +393,7 @@
                 <Border Background="{DynamicResource GlassFillBrush}" CornerRadius="7" Padding="6,2" Margin="0,1"
                         Visibility="{Binding CanEditActiveContent, Converter={StaticResource BoolToVisibilityConverter}}">
                     <Grid>
-                        <TextBlock Text="+ etiket"
+                        <TextBlock Text="{l:T '+ etiket'}"
                                    FontSize="11.5"
                                    Foreground="{DynamicResource TextMutedBrush}"
                                    IsHitTestVisible="False"
@@ -410,7 +411,7 @@
                                  MaxWidth="130"
                                  VerticalAlignment="Center"
                                  KeyDown="NewTagTextBox_OnKeyDown"
-                                 ToolTip="Etiket yazıp Enter'a basın"/>
+                                 ToolTip="{l:T 'Etiket yazıp Enter\'a basın'}"/>
                     </Grid>
                 </Border>
             </WrapPanel>
@@ -429,100 +430,100 @@
                 <StackPanel>
                 <DockPanel>
                     <Button x:Name="MoreButton" DockPanel.Dock="Right" Style="{StaticResource ToolButtonStyle}"
-                            Click="MoreButton_OnClick" ToolTip="Diğer İşlemler" AutomationProperties.Name="Diğer İşlemler">
+                            Click="MoreButton_OnClick" ToolTip="{l:T 'Diğer İşlemler'}" AutomationProperties.Name="{l:T 'Diğer İşlemler'}">
                         <TextBlock Text="&#xE712;" Style="{StaticResource ToolGlyphStyle}"/>
                     </Button>
                     <Button DockPanel.Dock="Right" Style="{StaticResource ToolButtonStyle}"
                             Command="{Binding ToggleLockCommand}"
                             IsEnabled="{Binding IsEditable}"
                             Visibility="{Binding IsNoteLocked, Converter={StaticResource BoolToVisibilityConverter}}"
-                            ToolTip="{Binding LockToggleTooltip}" AutomationProperties.Name="Kilidi Kaldır">
+                            ToolTip="{Binding LockToggleTooltip}" AutomationProperties.Name="{l:T 'Kilidi Kaldır'}">
                         <Path Data="{StaticResource IconLock}" Stroke="{DynamicResource AccentOrangeLightBrush}" StrokeThickness="1.6" Width="12" Height="13" Stretch="Uniform"/>
                     </Button>
                     <StackPanel x:Name="FormattingPanel" Orientation="Horizontal"
                                 Visibility="{Binding ShowFormattingToolbar, Converter={StaticResource BoolToVisibilityConverter}}">
-                        <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Undo" ToolTip="Geri Al (Ctrl + Z)" AutomationProperties.Name="Geri Al">
+                        <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Undo" ToolTip="{l:T 'Geri Al (Ctrl + Z)'}" AutomationProperties.Name="{l:T 'Geri Al'}">
                             <TextBlock Text="&#xE7A7;" Style="{StaticResource ToolGlyphStyle}"/>
                         </Button>
-                        <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Redo" ToolTip="Yinele (Ctrl + Y)" AutomationProperties.Name="Yinele">
+                        <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Redo" ToolTip="{l:T 'Yinele (Ctrl + Y)'}" AutomationProperties.Name="{l:T 'Yinele'}">
                             <TextBlock Text="&#xE7A6;" Style="{StaticResource ToolGlyphStyle}"/>
                         </Button>
                         <Border Style="{StaticResource ToolSeparatorStyle}"/>
-                        <Button x:Name="StyleButton" Style="{StaticResource ToolButtonStyle}" Width="72" Click="StyleButton_OnClick" ToolTip="Başlık veya normal metin" AutomationProperties.Name="Başlık Düzeyi">
+                        <Button x:Name="StyleButton" Style="{StaticResource ToolButtonStyle}" Width="72" Click="StyleButton_OnClick" ToolTip="{l:T 'Başlık veya normal metin'}" AutomationProperties.Name="{l:T 'Başlık Düzeyi'}">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="{Binding CaretFormat.BlockName, ElementName=EditorTextBox}" FontSize="11.5" VerticalAlignment="Center"/>
                                 <TextBlock Text="&#xE70D;" Style="{StaticResource ToolGlyphStyle}" FontSize="8" Margin="4,1,0,0" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
-                        <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Bold" Tag="{Binding CaretFormat.Bold, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[bold]}" AutomationProperties.Name="Kalın">
-                            <TextBlock Text="K" FontWeight="Bold"/>
+                        <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Bold" Tag="{Binding CaretFormat.Bold, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[bold]}" AutomationProperties.Name="{l:T 'Kalın'}">
+                            <TextBlock Text="{l:T 'K'}" FontWeight="Bold"/>
                         </Button>
-                        <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Italic" Tag="{Binding CaretFormat.Italic, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[italic]}" AutomationProperties.Name="İtalik">
-                            <TextBlock Text="T" FontStyle="Italic" FontFamily="Georgia" FontSize="13.5"/>
+                        <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Italic" Tag="{Binding CaretFormat.Italic, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[italic]}" AutomationProperties.Name="{l:T 'İtalik'}">
+                            <TextBlock Text="{l:T 'T'}" FontStyle="Italic" FontFamily="Georgia" FontSize="13.5"/>
                         </Button>
-                        <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Underline" Tag="{Binding CaretFormat.Underline, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[underline]}" AutomationProperties.Name="Altı Çizili">
-                            <TextBlock Text="A" TextDecorations="Underline"/>
+                        <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Underline" Tag="{Binding CaretFormat.Underline, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[underline]}" AutomationProperties.Name="{l:T 'Altı Çizili'}">
+                            <TextBlock Text="{l:T 'A'}" TextDecorations="Underline"/>
                         </Button>
-                        <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Strike" Tag="{Binding CaretFormat.Strike, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[strike]}" AutomationProperties.Name="Üstü Çizili">
+                        <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Strike" Tag="{Binding CaretFormat.Strike, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[strike]}" AutomationProperties.Name="{l:T 'Üstü Çizili'}">
                             <TextBlock Text="S" TextDecorations="Strikethrough"/>
                         </Button>
-                        <Button x:Name="SizeButton" Style="{StaticResource ToolButtonStyle}" Width="58" Click="SizeButton_OnClick" ToolTip="Yazı boyutu" AutomationProperties.Name="Yazı Boyutu">
+                        <Button x:Name="SizeButton" Style="{StaticResource ToolButtonStyle}" Width="58" Click="SizeButton_OnClick" ToolTip="{l:T 'Yazı boyutu'}" AutomationProperties.Name="{l:T 'Yazı Boyutu'}">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="{Binding CaretFormat.SizeName, ElementName=EditorTextBox}" FontSize="11.5" VerticalAlignment="Center"/>
                                 <TextBlock Text="&#xE70D;" Style="{StaticResource ToolGlyphStyle}" FontSize="8" Margin="4,1,0,0" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
-                        <Button x:Name="ColorButton" Style="{StaticResource ToolButtonStyle}" Click="ColorButton_OnClick" ToolTip="Yazı Rengi" AutomationProperties.Name="Yazı Rengi">
+                        <Button x:Name="ColorButton" Style="{StaticResource ToolButtonStyle}" Click="ColorButton_OnClick" ToolTip="{l:T 'Yazı Rengi'}" AutomationProperties.Name="{l:T 'Yazı Rengi'}">
                             <StackPanel><TextBlock Text="A" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Center" Margin="0,-3,0,-1"/><Border x:Name="ColorSample" Height="3" Width="14" CornerRadius="1"/></StackPanel>
                         </Button>
-                        <Button x:Name="HighlightButton" Style="{StaticResource ToolButtonStyle}" Click="HighlightButton_OnClick" ToolTip="Vurgu Rengi" AutomationProperties.Name="Vurgu Rengi">
+                        <Button x:Name="HighlightButton" Style="{StaticResource ToolButtonStyle}" Click="HighlightButton_OnClick" ToolTip="{l:T 'Vurgu Rengi'}" AutomationProperties.Name="{l:T 'Vurgu Rengi'}">
                             <StackPanel><TextBlock Text="&#xE7E6;" Style="{StaticResource ToolGlyphStyle}" FontSize="11.5" HorizontalAlignment="Center" Margin="0,-1,0,1"/><Border x:Name="HighlightSample" Height="3" Width="14" CornerRadius="1"/></StackPanel>
                         </Button>
                     </StackPanel>
                 </DockPanel>
                 <StackPanel x:Name="ParagraphPanel" Orientation="Horizontal" Margin="0,2,0,0"
                             Visibility="{Binding ShowFormattingToolbar, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="List" Tag="{Binding CaretFormat.IsBullet, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[list]}" AutomationProperties.Name="Madde Listesi">
+                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="List" Tag="{Binding CaretFormat.IsBullet, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[list]}" AutomationProperties.Name="{l:T 'Madde Listesi'}">
                         <TextBlock Text="&#xE8FD;" Style="{StaticResource ToolGlyphStyle}"/>
                     </Button>
-                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Numbered" Tag="{Binding CaretFormat.IsNumber, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[numbered-list]}" AutomationProperties.Name="Numaralı Liste">
+                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Numbered" Tag="{Binding CaretFormat.IsNumber, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[numbered-list]}" AutomationProperties.Name="{l:T 'Numaralı Liste'}">
                         <TextBlock Text="1." FontWeight="SemiBold"/>
                     </Button>
-                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Checklist" Tag="{Binding CaretFormat.IsTask, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[checklist]}" AutomationProperties.Name="Görev Listesi">
+                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Checklist" Tag="{Binding CaretFormat.IsTask, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[checklist]}" AutomationProperties.Name="{l:T 'Görev Listesi'}">
                         <TextBlock Text="&#xE73A;" Style="{StaticResource ToolGlyphStyle}"/>
                     </Button>
                     <Border Style="{StaticResource ToolSeparatorStyle}"/>
-                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Outdent" ToolTip="Girintiyi Azalt (Shift + Tab)" AutomationProperties.Name="Girintiyi Azalt">
+                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Outdent" ToolTip="{l:T 'Girintiyi Azalt (Shift + Tab)'}" AutomationProperties.Name="{l:T 'Girintiyi Azalt'}">
                         <TextBlock Text="&#xE291;" Style="{StaticResource ToolGlyphStyle}"/>
                     </Button>
-                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Indent" ToolTip="Girintiyi Artır (Tab)" AutomationProperties.Name="Girintiyi Artır">
+                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Indent" ToolTip="{l:T 'Girintiyi Artır (Tab)'}" AutomationProperties.Name="{l:T 'Girintiyi Artır'}">
                         <TextBlock Text="&#xE290;" Style="{StaticResource ToolGlyphStyle}"/>
                     </Button>
-                    <Button x:Name="AlignButton" Style="{StaticResource ToolButtonStyle}" Click="AlignButton_OnClick" ToolTip="Hizalama" AutomationProperties.Name="Hizalama">
+                    <Button x:Name="AlignButton" Style="{StaticResource ToolButtonStyle}" Click="AlignButton_OnClick" ToolTip="{l:T 'Hizalama'}" AutomationProperties.Name="{l:T 'Hizalama'}">
                         <TextBlock Text="&#xE8E4;" Style="{StaticResource ToolGlyphStyle}"/>
                     </Button>
                     <Border Style="{StaticResource ToolSeparatorStyle}"/>
-                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Quote" Tag="{Binding CaretFormat.IsQuote, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[quote]}" AutomationProperties.Name="Alıntı">
+                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Quote" Tag="{Binding CaretFormat.IsQuote, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[quote]}" AutomationProperties.Name="{l:T 'Alıntı'}">
                         <TextBlock Text="❝" FontSize="12"/>
                     </Button>
-                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Code" Tag="{Binding CaretFormat.IsCode, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[code]}" AutomationProperties.Name="Kod">
+                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Code" Tag="{Binding CaretFormat.IsCode, ElementName=EditorTextBox}" ToolTip="{Binding Shortcuts.Tooltips[code]}" AutomationProperties.Name="{l:T 'Kod'}">
                         <TextBlock Text="&lt;/&gt;" FontSize="11" FontFamily="{StaticResource MonoFont}"/>
                     </Button>
-                    <Button x:Name="LinkButton" Style="{StaticResource ToolButtonStyle}" Click="LinkButton_OnClick" ToolTip="{Binding Shortcuts.Tooltips[insert-link]}" AutomationProperties.Name="Bağlantı">
+                    <Button x:Name="LinkButton" Style="{StaticResource ToolButtonStyle}" Click="LinkButton_OnClick" ToolTip="{Binding Shortcuts.Tooltips[insert-link]}" AutomationProperties.Name="{l:T 'Bağlantı'}">
                         <TextBlock Text="&#xE71B;" Style="{StaticResource ToolGlyphStyle}"/>
                     </Button>
-                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Rule" ToolTip="Ayırıcı Çizgi" AutomationProperties.Name="Ayırıcı Çizgi">
+                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="Rule" ToolTip="{l:T 'Ayırıcı Çizgi'}" AutomationProperties.Name="{l:T 'Ayırıcı Çizgi'}">
                         <Border Height="1.5" Width="14" Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
                     </Button>
                     <Border Style="{StaticResource ToolSeparatorStyle}"/>
-                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="ClearFormat" ToolTip="{Binding Shortcuts.Tooltips[clear-format]}" AutomationProperties.Name="Biçimi Temizle">
+                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding InsertSnippetCommand}" CommandParameter="ClearFormat" ToolTip="{Binding Shortcuts.Tooltips[clear-format]}" AutomationProperties.Name="{l:T 'Biçimi Temizle'}">
                         <TextBlock Text="&#xE75C;" Style="{StaticResource ToolGlyphStyle}"/>
                     </Button>
-                    <Button Style="{StaticResource ToolButtonStyle}" Click="FindButton_OnClick" ToolTip="{Binding Shortcuts.Tooltips[find]}" AutomationProperties.Name="Bul">
+                    <Button Style="{StaticResource ToolButtonStyle}" Click="FindButton_OnClick" ToolTip="{Binding Shortcuts.Tooltips[find]}" AutomationProperties.Name="{l:T 'Bul'}">
                         <TextBlock Text="&#xE721;" Style="{StaticResource ToolGlyphStyle}"/>
                     </Button>
-                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding ToggleSpellCheckCommand}" Tag="{Binding IsSpellCheckEnabled}" ToolTip="Yazım Denetimi" AutomationProperties.Name="Yazım Denetimi">
-                        <TextBlock Text="abç" FontSize="10.5" TextDecorations="Underline"/>
+                    <Button Style="{StaticResource ToolButtonStyle}" Command="{Binding ToggleSpellCheckCommand}" Tag="{Binding IsSpellCheckEnabled}" ToolTip="{l:T 'Yazım Denetimi'}" AutomationProperties.Name="{l:T 'Yazım Denetimi'}">
+                        <TextBlock Text="{l:T 'abç'}" FontSize="10.5" TextDecorations="Underline"/>
                     </Button>
                 </StackPanel>
                 </StackPanel>
@@ -560,16 +561,16 @@
                                      FontSize="12"
                                      Padding="8,4"
                                      KeyDown="FindQueryBox_OnKeyDown"
-                                     ToolTip="Aranacak metin"/>
+                                     ToolTip="{l:T 'Aranacak metin'}"/>
                             <TextBlock Grid.Column="1"
                                        Text="{Binding FindMatchStatus}"
                                        FontSize="11"
                                        Foreground="{DynamicResource TextMutedBrush}"
                                        VerticalAlignment="Center"
                                        Margin="8,0"/>
-                            <Button Grid.Column="2" Content="‹" Style="{StaticResource GlassPillButtonStyle}" Command="{Binding FindPreviousCommand}" Padding="9,4" Margin="0,0,4,0" ToolTip="Önceki Eşleşme"/>
-                            <Button Grid.Column="3" Content="›" Style="{StaticResource GlassPillButtonStyle}" Command="{Binding FindNextCommand}" Padding="9,4" Margin="0,0,4,0" ToolTip="Sonraki Eşleşme"/>
-                            <Button Grid.Column="4" Content="×" Style="{StaticResource GlassIconButtonStyle}" Command="{Binding CloseFindReplaceCommand}" Padding="7,4" ToolTip="Kapat (Esc)"/>
+                            <Button Grid.Column="2" Content="‹" Style="{StaticResource GlassPillButtonStyle}" Command="{Binding FindPreviousCommand}" Padding="9,4" Margin="0,0,4,0" ToolTip="{l:T 'Önceki Eşleşme'}"/>
+                            <Button Grid.Column="3" Content="›" Style="{StaticResource GlassPillButtonStyle}" Command="{Binding FindNextCommand}" Padding="9,4" Margin="0,0,4,0" ToolTip="{l:T 'Sonraki Eşleşme'}"/>
+                            <Button Grid.Column="4" Content="×" Style="{StaticResource GlassIconButtonStyle}" Command="{Binding CloseFindReplaceCommand}" Padding="7,4" ToolTip="{l:T 'Kapat (Esc)'}"/>
                         </Grid>
 
                         <Grid Margin="0,6,0,0" Visibility="{Binding IsReplaceVisible, Converter={StaticResource BoolToVisibilityConverter}}">
@@ -583,16 +584,16 @@
                                      Style="{StaticResource GlassTextBoxStyle}"
                                      FontSize="12"
                                      Padding="8,4"
-                                     ToolTip="Yeni metin"/>
-                            <Button Grid.Column="1" Content="Değiştir" Style="{StaticResource GlassPillButtonStyle}" Command="{Binding ReplaceNextCommand}" Padding="10,4" Margin="6,0,4,0"/>
-                            <Button Grid.Column="2" Content="Tümü" Style="{StaticResource GlassPillButtonStyle}" Command="{Binding ReplaceAllCommand}" Padding="10,4"/>
+                                     ToolTip="{l:T 'Yeni metin'}"/>
+                            <Button Grid.Column="1" Content="{l:T 'Değiştir'}" Style="{StaticResource GlassPillButtonStyle}" Command="{Binding ReplaceNextCommand}" Padding="10,4" Margin="6,0,4,0"/>
+                            <Button Grid.Column="2" Content="{l:T 'Tümü'}" Style="{StaticResource GlassPillButtonStyle}" Command="{Binding ReplaceAllCommand}" Padding="10,4"/>
                         </Grid>
                     </StackPanel>
                 </Border>
 
                 <!-- Single Full-Width Note Editor Workspace -->
                 <Grid Grid.Row="1" Visibility="{Binding IsLockedAndSealed, Converter={StaticResource InverseBoolToVisibilityConverter}}">
-                    <TextBlock Text="Notunuzu buraya yazın…"
+                    <TextBlock Text="{l:T 'Notunuzu buraya yazın…'}"
                                FontFamily="{Binding EditorFontFamily}"
                                FontSize="{Binding EditorFontSize}"
                                Foreground="{DynamicResource TextMutedBrush}"
@@ -611,7 +612,7 @@
                              AcceptsTab="True"
                              AllowDrop="True"
                              VerticalScrollBarVisibility="Auto"
-                             AutomationProperties.Name="Not Metni"
+                             AutomationProperties.Name="{l:T 'Not Metni'}"
                              PreviewKeyDown="EditorTextBox_OnPreviewKeyDown"
                              PreviewDragOver="EditorTextBox_OnPreviewDragOver"
                              PreviewDrop="EditorTextBox_OnPreviewDrop"
@@ -630,14 +631,14 @@
                                 Padding="10"
                                 Width="300">
                             <StackPanel>
-                                <TextBlock Text="Görünen metin" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,3"/>
+                                <TextBlock Text="{l:T 'Görünen metin'}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,3"/>
                                 <TextBox x:Name="LinkTextBox" Style="{StaticResource GlassTextBoxStyle}" FontSize="12" Padding="8,4" MaxLength="200" KeyDown="LinkBox_OnKeyDown"/>
-                                <TextBlock Text="Adres" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,7,0,3"/>
+                                <TextBlock Text="{l:T 'Adres'}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,7,0,3"/>
                                 <TextBox x:Name="LinkUrlBox" Style="{StaticResource GlassTextBoxStyle}" FontSize="12" Padding="8,4" MaxLength="1000" KeyDown="LinkBox_OnKeyDown"/>
-                                <TextBlock x:Name="LinkErrorText" Text="Web (https://…) veya e-posta adresi yazın." FontSize="11" Foreground="{DynamicResource AccentRedLightBrush}" Margin="0,4,0,0" Visibility="Collapsed"/>
+                                <TextBlock x:Name="LinkErrorText" Text="{l:T 'Web (https://…) veya e-posta adresi yazın.'}" FontSize="11" Foreground="{DynamicResource AccentRedLightBrush}" Margin="0,4,0,0" Visibility="Collapsed"/>
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,9,0,0">
-                                    <Button x:Name="RemoveLinkButton" Content="Kaldır" Style="{StaticResource GlassPillButtonStyle}" Padding="10,4" Margin="0,0,6,0" Click="RemoveLink_OnClick"/>
-                                    <Button Content="Tamam" Style="{StaticResource GlassPillButtonStyle}" Padding="12,4" Click="ApplyLink_OnClick"/>
+                                    <Button x:Name="RemoveLinkButton" Content="{l:T 'Kaldır'}" Style="{StaticResource GlassPillButtonStyle}" Padding="10,4" Margin="0,0,6,0" Click="RemoveLink_OnClick"/>
+                                    <Button Content="{l:T 'Tamam'}" Style="{StaticResource GlassPillButtonStyle}" Padding="12,4" Click="ApplyLink_OnClick"/>
                                 </StackPanel>
                             </StackPanel>
                         </Border>
@@ -662,7 +663,7 @@
                                      BorderThickness="0"
                                      MaxHeight="200"
                                      Focusable="False"
-                                     AutomationProperties.Name="WikiLink önerileri"
+                                     AutomationProperties.Name="{l:T 'WikiLink önerileri'}"
                                      PreviewMouseLeftButtonDown="WikiLinkSuggestionsList_OnPreviewMouseLeftButtonDown">
                                 <ListBox.ItemContainerStyle>
                                     <Style TargetType="ListBoxItem">
@@ -716,11 +717,11 @@
                         HorizontalAlignment="Center"
                         Visibility="{Binding IsLockedAndSealed, Converter={StaticResource BoolToVisibilityConverter}}">
                     <StackPanel MaxWidth="360" HorizontalAlignment="Center">
-                        <TextBlock Text="Gizlilik Kasası — Not Kilitli"
+                        <TextBlock Text="{l:T 'Gizlilik Kasası — Not Kilitli'}"
                                    FontSize="16" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextPrimaryBrush}"
                                    HorizontalAlignment="Center"/>
-                        <TextBlock Text="Bu notun içeriği AES-256 ile şifrelenmiştir. Görüntülemek veya düzenlemek için parolanızı girin."
+                        <TextBlock Text="{l:T 'Bu notun içeriği AES-256 ile şifrelenmiştir. Görüntülemek veya düzenlemek için parolanızı girin.'}"
                                    FontSize="12.5"
                                    LineHeight="18"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
@@ -734,13 +735,13 @@
                                 Padding="10,7"
                                 Margin="0,0,0,14"
                                 Visibility="{Binding HasNoteLockHint, Converter={StaticResource BoolToVisibilityConverter}}">
-                            <TextBlock Text="{Binding NoteLockHint, StringFormat='Hatırlatma Notu: {0}'}"
+                            <TextBlock Text="{Binding NoteLockHint, StringFormat={l:T 'Hatırlatma Notu: {0}'}}"
                                        FontSize="12"
                                        Foreground="{DynamicResource AccentBlueLightBrush}"
                                        TextWrapping="Wrap"
                                        TextAlignment="Center"/>
                         </Border>
-                        <TextBlock Text="Bu notun ekleri henüz şifrelenmedi. Notu parolasıyla bir kez açtığınızda ekleri de şifrelenir."
+                        <TextBlock Text="{l:T 'Bu notun ekleri henüz şifrelenmedi. Notu parolasıyla bir kez açtığınızda ekleri de şifrelenir.'}"
                                    FontSize="12"
                                    LineHeight="17"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
@@ -749,12 +750,12 @@
                                    Margin="0,0,0,14"
                                    Visibility="{Binding HasUnprotectedAttachments, Converter={StaticResource BoolToVisibilityConverter}}"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                            <Button Content="Parola ile Aç"
+                            <Button Content="{l:T 'Parola ile Aç'}"
                                     Style="{StaticResource GradientPrimaryButtonStyle}"
                                     Command="{Binding UnlockSessionCommand}"
                                     Padding="18,8"
                                     Margin="0,0,8,0"/>
-                            <Button Content="Kalıcı Kilidi Kaldır"
+                            <Button Content="{l:T 'Kalıcı Kilidi Kaldır'}"
                                     Style="{StaticResource GlassPillButtonStyle}"
                                     Command="{Binding ToggleLockCommand}"
                                     Padding="14,8"/>
@@ -791,7 +792,7 @@
                                 <StackPanel Orientation="Horizontal">
                                     <Button Command="{Binding DataContext.OpenAttachmentCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
                                             CommandParameter="{Binding}"
-                                            AutomationProperties.Name="{Binding FileName, StringFormat='Eki Aç: {0}'}"
+                                            AutomationProperties.Name="{Binding FileName, StringFormat={l:T 'Eki Aç: {0}'}}"
                                             Background="Transparent" BorderThickness="0" Cursor="Hand"
                                             Foreground="{DynamicResource AccentBlueLightBrush}">
                                         <StackPanel Orientation="Horizontal">
@@ -807,7 +808,7 @@
                                     </Button>
                                     <Button Command="{Binding DataContext.RemoveAttachmentCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
                                             CommandParameter="{Binding}"
-                                            AutomationProperties.Name="{Binding FileName, StringFormat='Eki Kaldır: {0}'}"
+                                            AutomationProperties.Name="{Binding FileName, StringFormat={l:T 'Eki Kaldır: {0}'}}"
                                             Visibility="{Binding DataContext.IsEditable, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}, Converter={StaticResource BoolToVisibilityConverter}}"
                                             Background="Transparent" BorderThickness="0" Cursor="Hand"
                                             Foreground="{DynamicResource TextMutedBrush}" Margin="6,0,0,0">
@@ -841,14 +842,14 @@
                                               IsEnabled="{Binding DataContext.IsEditable, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
                                               Command="{Binding DataContext.ToggleReminderCompleteCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
                                               CommandParameter="{Binding}"
-                                              AutomationProperties.Name="{Binding Title, StringFormat='Hatırlatıcıyı Tamamla: {0}'}"
+                                              AutomationProperties.Name="{Binding Title, StringFormat={l:T 'Hatırlatıcıyı Tamamla: {0}'}}"
                                               Margin="0,0,5,0"
                                               VerticalAlignment="Center"/>
                                     <TextBlock Text="{Binding Title}" MaxWidth="240" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" FontSize="11.5" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                     <TextBlock Text="{Binding TimeBadgeText, StringFormat=' • {0}'}" FontSize="11" Foreground="{DynamicResource AccentOrangeLightBrush}" VerticalAlignment="Center"/>
                                     <Button Command="{Binding DataContext.DeleteReminderCommand, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}}"
                                             CommandParameter="{Binding}"
-                                            AutomationProperties.Name="{Binding Title, StringFormat='Hatırlatıcıyı Sil: {0}'}"
+                                            AutomationProperties.Name="{Binding Title, StringFormat={l:T 'Hatırlatıcıyı Sil: {0}'}}"
                                             Visibility="{Binding DataContext.IsEditable, RelativeSource={RelativeSource AncestorType={x:Type views:NoteEditorView}}, Converter={StaticResource BoolToVisibilityConverter}}"
                                             Background="Transparent" BorderThickness="0" Cursor="Hand"
                                             Foreground="{DynamicResource TextMutedBrush}" Margin="6,0,0,0">
@@ -869,7 +870,7 @@
                         Margin="0,2,0,2"
                         Visibility="{Binding HasLinkInsights, Converter={StaticResource BoolToVisibilityConverter}}">
                     <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="Bağlantılar:"
+                        <TextBlock Text="{l:T 'Bağlantılar:'}"
                                    FontSize="11"
                                    FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextMutedBrush}"
@@ -901,7 +902,7 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
-                        <TextBlock Text="Geri Bağlantılar:"
+                        <TextBlock Text="{l:T 'Geri Bağlantılar:'}"
                                    FontSize="11"
                                    FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextMutedBrush}"

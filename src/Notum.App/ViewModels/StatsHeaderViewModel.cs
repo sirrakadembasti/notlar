@@ -10,16 +10,16 @@ public record SortOptionItem(NoteSortOption Option, string Label)
 
 public partial class StatsHeaderViewModel : ObservableObject
 {
-    [ObservableProperty] private string _viewTitle = "Tüm Notlar";
-    [ObservableProperty] private string _syncSubtitle = "Yerel SQLite veritabanı • Otomatik kayıt aktif";
+    [ObservableProperty] private string _viewTitle = L.T("Tüm Notlar");
+    [ObservableProperty] private string _syncSubtitle = L.T("Yerel SQLite veritabanı • Otomatik kayıt aktif");
     [ObservableProperty] private bool _showSortPicker = true;
     [ObservableProperty] private SortOptionItem _selectedSortItem;
 
     public IReadOnlyList<SortOptionItem> SortOptions { get; } =
     [
-        new(NoteSortOption.LastModifiedDesc, "Son Düzenlenen ↓"),
+        new(NoteSortOption.LastModifiedDesc, L.T("Son Düzenlenen ↓")),
         new(NoteSortOption.TitleAsc, "A-Z"),
-        new(NoteSortOption.CreatedDesc, "Oluşturma Tarihi")
+        new(NoteSortOption.CreatedDesc, L.T("Oluşturma Tarihi"))
     ];
 
     public event EventHandler<NoteSortOption>? SortChanged;
@@ -51,21 +51,21 @@ public partial class StatsHeaderViewModel : ObservableObject
         ShowSortPicker = filter != NavigationFilter.Calendar;
         ViewTitle = filter switch
         {
-            NavigationFilter.AllNotes => "Tüm Notlar",
+            NavigationFilter.AllNotes => L.T("Tüm Notlar"),
             NavigationFilter.Pinned => "Sabitlenenler",
-            NavigationFilter.Favorites => "Favoriler",
-            NavigationFilter.WithReminders => "Hatırlatıcılı Notlar",
-            NavigationFilter.ArchiveTrash => "Arşiv & Çöp Kutusu",
-            NavigationFilter.Calendar => "Takvim & Ajanda",
+            NavigationFilter.Favorites => L.T("Favoriler"),
+            NavigationFilter.WithReminders => L.T("Hatırlatıcılı Notlar"),
+            NavigationFilter.ArchiveTrash => L.T("Arşiv & Çöp Kutusu"),
+            NavigationFilter.Calendar => L.T("Takvim & Ajanda"),
             NavigationFilter.Notebook when notebook is not null => notebook.Name,
-            _ => "Notlar"
+            _ => L.T("Notlar")
         };
     }
 
     public void UpdateSyncTime(DateTime? lastSavedAt)
     {
         SyncSubtitle = lastSavedAt.HasValue
-            ? $"Son kayıt: {lastSavedAt.Value:HH:mm:ss} • SQLite yerel senkronizasyon"
-            : "Yerel SQLite veritabanı • Otomatik kayıt aktif";
+            ? L.F($"Son kayıt: {lastSavedAt.Value:HH:mm:ss} • SQLite yerel senkronizasyon")
+            : L.T("Yerel SQLite veritabanı • Otomatik kayıt aktif");
     }
 }

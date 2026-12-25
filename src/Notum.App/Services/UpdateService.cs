@@ -93,20 +93,20 @@ public sealed class UpdateService : IUpdateService, IDisposable
         try
         {
             using var response = await _http.GetAsync(LatestReleaseApi, limit.Token);
-            if (response.StatusCode == HttpStatusCode.NotFound) throw new UpdateException("GitHub'da yayımlanmış bir sürüm bulunamadı.");
+            if (response.StatusCode == HttpStatusCode.NotFound) throw new UpdateException(L.T("GitHub'da yayımlanmış bir sürüm bulunamadı."));
             if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
-                throw new UpdateException("GitHub şu an yanıt vermiyor. Lütfen bir saat sonra yeniden deneyin.");
+                throw new UpdateException(L.T("GitHub şu an yanıt vermiyor. Lütfen bir saat sonra yeniden deneyin."));
             response.EnsureSuccessStatusCode();
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(limit.Token));
             return Read(json.RootElement);
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
-            throw new UpdateException(IsNameLookupBlocked(ex) ? BlockedNetworkMessage : "GitHub'a ulaşılamadı. İnternet bağlantınızı denetleyip yeniden deneyin.", ex);
+            throw new UpdateException(IsNameLookupBlocked(ex) ? BlockedNetworkMessage : L.T("GitHub'a ulaşılamadı. İnternet bağlantınızı denetleyip yeniden deneyin."), ex);
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException)
         {
-            throw new UpdateException("GitHub'dan gelen sürüm bilgisi okunamadı.", ex);
+            throw new UpdateException(L.T("GitHub'dan gelen sürüm bilgisi okunamadı."), ex);
         }
     }
 
@@ -156,7 +156,7 @@ public sealed class UpdateService : IUpdateService, IDisposable
                 int read = await source.ReadAsync(buffer, stall.Token);
                 if (read == 0) break;
                 total += read;
-                if (total > setup.Size) throw new UpdateException("İndirilen dosya beklenenden büyük; güncelleme durduruldu.");
+                if (total > setup.Size) throw new UpdateException(L.T("İndirilen dosya beklenenden büyük; güncelleme durduruldu."));
                 await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
                 progress?.Report((double)total / setup.Size);
             }
@@ -166,15 +166,15 @@ public sealed class UpdateService : IUpdateService, IDisposable
             DeleteDownloads();
             if (ex is UpdateException || cancellationToken.IsCancellationRequested) throw;
             if (ex is UnauthorizedAccessException) throw new UpdateException(BlockedMessage, ex);
-            throw new UpdateException(IsNameLookupBlocked(ex) ? BlockedNetworkMessage : "Kurulum dosyası indirilemedi. İnternet bağlantınızı denetleyip yeniden deneyin.", ex);
+            throw new UpdateException(IsNameLookupBlocked(ex) ? BlockedNetworkMessage : L.T("Kurulum dosyası indirilemedi. İnternet bağlantınızı denetleyip yeniden deneyin."), ex);
         }
 
         using (OpenVerified(path, setup)) { }
         return path;
     }
 
-    private const string BlockedNetworkMessage =
-        "Bu bilgisayar Notum'un internete çıkmasına izin vermiyor; büyük olasılıkla güvenlik yazılımı engelliyor. İndirme sayfasından kendiniz kurabilir veya bilgi işlem biriminizden Notum'a izin isteyebilirsiniz.";
+    private static string BlockedNetworkMessage =>
+        L.T("Bu bilgisayar Notum'un internete çıkmasına izin vermiyor; büyük olasılıkla güvenlik yazılımı engelliyor. İndirme sayfasından kendiniz kurabilir veya bilgi işlem biriminizden Notum'a izin isteyebilirsiniz.");
 
     /// <summary>
     /// İnternet yokken Windows 11001 verir. 10108 (WSASERVICE_NOT_FOUND) ad çözmenin bu program için hiç başlamadığını gösterir;
@@ -187,8 +187,8 @@ public sealed class UpdateService : IUpdateService, IDisposable
         return false;
     }
 
-    private const string BlockedMessage =
-        "Windows ya da güvenlik yazılımınız kurulum dosyasını engelledi. İndirme sayfasından kendiniz kurabilir veya bilgi işlem biriminize danışabilirsiniz.";
+    private static string BlockedMessage =>
+        L.T("Windows ya da güvenlik yazılımınız kurulum dosyasını engelledi. İndirme sayfasından kendiniz kurabilir veya bilgi işlem biriminize danışabilirsiniz.");
 
     /// <summary>Doğrulanan dosya açık tutulur; böylece denetim ile çalıştırma arasında değiştirilemez.</summary>
     private FileStream OpenVerified(string path, SetupFile setup)
@@ -206,12 +206,12 @@ public sealed class UpdateService : IUpdateService, IDisposable
 
         file.Dispose();
         DeleteDownloads();
-        throw new UpdateException("İndirilen dosyanın doğrulama kodu uyuşmuyor; güvenliğiniz için kurulmadı.");
+        throw new UpdateException(L.T("İndirilen dosyanın doğrulama kodu uyuşmuyor; güvenliğiniz için kurulmadı."));
     }
 
     public async Task StartInstallerAsync(string path, SetupFile setup, CancellationToken cancellationToken = default)
     {
-        if (_installMode is null) throw new UpdateException("Bu kopya kurulum dosyasıyla kurulmadığı için kendini güncelleyemez.");
+        if (_installMode is null) throw new UpdateException(L.T("Bu kopya kurulum dosyasıyla kurulmadığı için kendini güncelleyemez."));
         using var verified = OpenVerified(path, setup);
         using var ready = CreateReadyEvent();
         Process process;
@@ -219,7 +219,7 @@ public sealed class UpdateService : IUpdateService, IDisposable
         {
             process = Process.Start(new ProcessStartInfo(path)
             {
-                Arguments = $"/SILENT /NORESTART {_installMode} /GUNCELLEME=1",
+                Arguments = $"/SILENT /NORESTART {_installMode} /LANG={L.Current.Code} /GUNCELLEME=1",
                 UseShellExecute = false
             }) ?? throw new UpdateException(BlockedMessage);
         }
@@ -237,7 +237,7 @@ public sealed class UpdateService : IUpdateService, IDisposable
                 return WaitHandle.WaitAny([ready, exited, cancellationToken.WaitHandle]);
             }, CancellationToken.None);
             cancellationToken.ThrowIfCancellationRequested();
-            if (signalled != 0) throw new UpdateException("Güncelleme başlatılmadı: Windows onayı verilmedi ya da kurulum engellendi.");
+            if (signalled != 0) throw new UpdateException(L.T("Güncelleme başlatılmadı: Windows onayı verilmedi ya da kurulum engellendi."));
         }
     }
 

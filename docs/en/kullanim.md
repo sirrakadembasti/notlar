@@ -2,11 +2,15 @@
 
 [← Home](../../README.en.md) · [Türkçe](../tr/kullanim.md)
 
-The app is in Turkish; menu names are given in Turkish with their English meaning.
+## Language
+
+Notum starts in Turkish if Windows is in Turkish, otherwise in English. To change it, go to Settings > General & Editor > **Dil / Language** and press **Restart now**; your open note is saved. If you used Notum before version 1.8.0, it stays in Turkish until you change it (Ayarlar > Genel & Editör).
+
+Your notes, folders, tags and own templates are not translated. Spell checking follows the selected language; you can turn it off on the editor toolbar.
 
 ## Keyboard shortcuts
 
-You can change shortcuts under Ayarlar (Settings) > **Kısayollar** (Shortcuts). `Ctrl + V` and `Esc` are fixed.
+You can change shortcuts under Settings > **Shortcuts**. `Ctrl + V` and `Esc` are fixed.
 
 | Shortcut | Action |
 | --- | --- |
@@ -35,7 +39,7 @@ You can change shortcuts under Ayarlar (Settings) > **Kısayollar** (Shortcuts).
 - The note's text and attachments are encrypted with your password. The note's title and the attachments' file names are not.
 - An attachment of a locked note opens in other programs as a read-only copy. If you change it, save it under another name and attach it again.
 - Open notes you locked before version 1.7.0 once with their password; their attachments are encrypted at that moment.
-- **Dashboard Kilidi** (Dashboard Lock) hides the app's screen but does not encrypt notes. Lock sensitive notes separately.
+- The **Dashboard Lock** hides the app's screen but does not encrypt notes. Lock sensitive notes separately.
 
 ## Limits
 
@@ -59,5 +63,5 @@ Notes are in `%LocalAppData%\Notum\notum.db`, and attachments are in the `attach
 ## Troubleshooting
 
 - **The update check fails:** Security software on work computers may block Notum. Install the new version manually from the [download page](https://github.com/sirrakadembasti/notlar/releases/latest) or ask your IT department for permission.
-- **Notum does not start with Windows:** Turn it on under Ayarlar (Settings) > **Genel & Editör** (General & Editor). If security software blocks it, Notum helps you add the shortcut by hand.
+- **Notum does not start with Windows:** Turn it on under Settings > **General & Editor**. If security software blocks it, Notum helps you add the shortcut by hand.
 - **Changing the installation type:** Uninstall Notum and install it again; your notes are not deleted.

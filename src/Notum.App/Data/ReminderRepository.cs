@@ -141,7 +141,7 @@ public class ReminderRepository : IReminderRepository
     public async Task<Reminder> ImportReminderAsync(long noteId, Reminder source)
     {
         var createdAt = source.CreatedAt == default ? DateTime.Now : source.CreatedAt;
-        var cleanTitle = string.IsNullOrWhiteSpace(source.Title) ? "Hatırlatıcı" : source.Title.Trim();
+        var cleanTitle = string.IsNullOrWhiteSpace(source.Title) ? L.T("Hatırlatıcı") : source.Title.Trim();
         var normRecurrence = NormalizeRecurrence(source.Recurrence);
 
         await using var conn = _factory.CreateConnection();

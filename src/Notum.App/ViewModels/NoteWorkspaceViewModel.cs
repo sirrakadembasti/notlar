@@ -20,8 +20,8 @@ public partial class NoteWorkspaceViewModel : ObservableObject
     [ObservableProperty] private ArchiveSubFilter _archiveSubFilter = ArchiveSubFilter.Archived;
     [ObservableProperty] private bool _isArchiveView;
 
-    [ObservableProperty] private string _statusSummaryText = "0 not • 0 sabitlenen";
-    [ObservableProperty] private string _autoSaveStatusText = "Otomatik kayıt aktif (10 sn) • Yerel Veritabanı";
+    [ObservableProperty] private string _statusSummaryText = L.T("0 not • 0 sabitlenen");
+    [ObservableProperty] private string _autoSaveStatusText = L.T("Otomatik kayıt aktif (10 sn) • Yerel Veritabanı");
     [ObservableProperty] private string _autoSaveStatusColorHex = "#34D399";
     [ObservableProperty] private bool _isMultiSelectMode;
     [ObservableProperty] private Notebook? _bulkTargetNotebook;
@@ -60,8 +60,8 @@ public partial class NoteWorkspaceViewModel : ObservableObject
     public int BulkSelectedCount => SelectedNoteIds.Count;
     public bool HasBulkSelection => SelectedNoteIds.Count > 0;
     public bool AreAllNotesBulkSelected => Notes.Count > 0 && Notes.All(n => SelectedNoteIds.Contains(n.Id));
-    public string SelectAllBulkButtonText => AreAllNotesBulkSelected ? "Seçimi Kaldır" : "Tümünü Seç";
-    public string BulkSelectionLabel => $"{SelectedNoteIds.Count} not seçildi";
+    public string SelectAllBulkButtonText => AreAllNotesBulkSelected ? L.T("Seçimi Kaldır") : L.T("Tümünü Seç");
+    public string BulkSelectionLabel => L.F($"{SelectedNoteIds.Count} not seçildi");
 
     public bool ShowListOnly => !IsEditorOpen && ViewMode != WorkspaceViewMode.SplitEditor;
     public bool ShowEditorOnly => IsEditorOpen && ViewMode != WorkspaceViewMode.SplitEditor;
@@ -75,7 +75,7 @@ public partial class NoteWorkspaceViewModel : ObservableObject
     public bool HasNotes => Notes.Count > 0;
     public bool IsTrashTab => ArchiveSubFilter == ArchiveSubFilter.Trash;
     public bool ShowTrashRetentionHint => IsTrashTab && IsTrashAutoDeleteEnabled;
-    public string TrashRetentionHint { get; } = $"{CollectionLimits.TrashRetentionDays} gün sonra kalıcı silinir";
+    public string TrashRetentionHint { get; } = L.F($"{CollectionLimits.TrashRetentionDays} gün sonra kalıcı silinir");
 
     public event EventHandler<Note>? NoteSelected;
     public event EventHandler<Note>? TogglePinRequested;
@@ -183,7 +183,7 @@ public partial class NoteWorkspaceViewModel : ObservableObject
         var slice = Notes.Skip(first).Take(NotesPerPage).ToList();
         SyncNotes(PagedNotes, slice);
         CurrentPage = page;
-        PageRangeText = slice.Count == 0 ? string.Empty : $"{first + 1}–{first + slice.Count} / {Notes.Count} not";
+        PageRangeText = slice.Count == 0 ? string.Empty : L.F($"{first + 1}–{first + slice.Count} / {Notes.Count} not");
 
         // At most five numbers so the pager also fits the narrowest list: first, last and the ones around the current page.
         int from = Math.Clamp(page - 1, 1, Math.Max(1, PageCount - 3));
@@ -291,7 +291,7 @@ public partial class NoteWorkspaceViewModel : ObservableObject
         }
 
         int pinned = Notes.Count(n => n.IsPinned);
-        StatusSummaryText = $"{Notes.Count} not • {pinned} sabitlenen";
+        StatusSummaryText = L.F($"{Notes.Count} not • {pinned} sabitlenen");
         OnPropertyChanged(nameof(HasNotes));
 
         if (SelectedNoteIds.Count > 0)
@@ -353,21 +353,21 @@ public partial class NoteWorkspaceViewModel : ObservableObject
         {
             case AutoSaveState.Pending:
                 AutoSaveStatusText = remainingSeconds > 0
-                    ? $"Değişiklikler {remainingSeconds} sn içinde otomatik kaydedilecek..."
-                    : "Değişiklikler kaydedilmeyi bekliyor...";
+                    ? L.F($"Değişiklikler {remainingSeconds} sn içinde otomatik kaydedilecek...")
+                    : L.T("Değişiklikler kaydedilmeyi bekliyor...");
                 AutoSaveStatusColorHex = "#FBBF24";
                 break;
             case AutoSaveState.Saving:
-                AutoSaveStatusText = "Kaydediliyor...";
+                AutoSaveStatusText = L.T("Kaydediliyor...");
                 AutoSaveStatusColorHex = "#60A5FA";
                 break;
             case AutoSaveState.Error:
-                AutoSaveStatusText = "Kayıt hatası!";
+                AutoSaveStatusText = L.T("Kayıt hatası!");
                 AutoSaveStatusColorHex = "#F87171";
                 break;
             default:
                 var timeSuffix = lastSavedAt.HasValue ? $" ({lastSavedAt.Value:HH:mm:ss})" : string.Empty;
-                AutoSaveStatusText = $"Otomatik kaydedildi{timeSuffix} • {delaySeconds} sn otomatik kayıt";
+                AutoSaveStatusText = L.F($"Otomatik kaydedildi{timeSuffix} • {delaySeconds} sn otomatik kayıt");
                 AutoSaveStatusColorHex = "#34D399";
                 break;
         }

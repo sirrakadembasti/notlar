@@ -45,20 +45,20 @@ public static class CollectionLimits
 public sealed class LimitReachedException(string message) : InvalidOperationException(message)
 {
     internal static LimitReachedException ForNotebooks() => new(
-        $"En fazla {CollectionLimits.MaxNotebooks} klasör oluşturabilirsiniz. Yeni bir klasör için önce kullanmadığınız bir klasörü silin; içindeki notlar silinmez.");
+        L.F($"En fazla {CollectionLimits.MaxNotebooks} klasör oluşturabilirsiniz. Yeni bir klasör için önce kullanmadığınız bir klasörü silin; içindeki notlar silinmez."));
 
     internal static LimitReachedException ForTags() => new(
-        $"En fazla {CollectionLimits.MaxTags} farklı etiket kullanabilirsiniz. Var olan bir etiketi seçin veya Ayarlar'daki etiket bölümünden kullanmadığınız bir etiketi silin.");
+        L.F($"En fazla {CollectionLimits.MaxTags} farklı etiket kullanabilirsiniz. Var olan bir etiketi seçin veya Ayarlar'daki etiket bölümünden kullanmadığınız bir etiketi silin."));
 
     internal static LimitReachedException ForTemplates() => new(
-        $"En fazla {CollectionLimits.MaxCustomTemplates} özel şablon kaydedebilirsiniz. Yeni bir şablon için önce şablon penceresinden kullanmadığınız birini silin.");
+        L.F($"En fazla {CollectionLimits.MaxCustomTemplates} özel şablon kaydedebilirsiniz. Yeni bir şablon için önce şablon penceresinden kullanmadığınız birini silin."));
 
     internal static LimitReachedException ForThemes() => new(
-        $"En fazla {CollectionLimits.MaxCustomThemes} özel tema oluşturabilirsiniz. Yeni bir tema için önce kullanmadığınız bir temayı silin.");
+        L.F($"En fazla {CollectionLimits.MaxCustomThemes} özel tema oluşturabilirsiniz. Yeni bir tema için önce kullanmadığınız bir temayı silin."));
 
     internal static LimitReachedException ForReminders() => new(
-        $"Bir notta aynı anda en fazla {CollectionLimits.MaxActiveRemindersPerNote} etkin hatırlatıcı olabilir. Önce birini tamamlayın veya silin.");
+        L.F($"Bir notta aynı anda en fazla {CollectionLimits.MaxActiveRemindersPerNote} etkin hatırlatıcı olabilir. Önce birini tamamlayın veya silin."));
 
     internal static LimitReachedException ForAttachments() => new(
-        $"Bir nota en fazla {CollectionLimits.MaxAttachmentsPerNote} dosya eklenebilir ve eklerin toplamı {CollectionLimits.MaxAttachmentMegabytesPerNote} MB'ı geçemez. Önce bu nottaki bir eki kaldırın.");
+        L.F($"Bir nota en fazla {CollectionLimits.MaxAttachmentsPerNote} dosya eklenebilir ve eklerin toplamı {CollectionLimits.MaxAttachmentMegabytesPerNote} MB'ı geçemez. Önce bu nottaki bir eki kaldırın."));
 }

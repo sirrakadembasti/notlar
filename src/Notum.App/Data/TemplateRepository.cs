@@ -26,13 +26,15 @@ public class TemplateRepository : ITemplateRepository
         await using var reader = await cmd.ExecuteReaderAsync();
         while (await reader.ReadAsync())
         {
+            bool isBuiltIn = reader.GetInt32(4) == 1;
+            string Text(int column) => isBuiltIn ? L.T(reader.GetString(column)) : reader.GetString(column); // Yerleşik şablonlar Türkçe kayıtlıdır.
             list.Add(new NoteTemplate
             {
                 Id = reader.GetInt64(0),
-                Name = reader.GetString(1),
-                Category = reader.GetString(2),
-                Content = reader.GetString(3),
-                IsBuiltIn = reader.GetInt32(4) == 1,
+                Name = Text(1),
+                Category = Text(2),
+                Content = Text(3),
+                IsBuiltIn = isBuiltIn,
                 CreatedAt = SqliteTime.ParseToLocal(reader.GetString(5))
             });
         }
@@ -41,8 +43,8 @@ public class TemplateRepository : ITemplateRepository
 
     public async Task<NoteTemplate> CreateAsync(string name, string category, string content, bool enforceLimit = true)
     {
-        var cleanName = string.IsNullOrWhiteSpace(name) ? "Özel Şablon" : name.Trim();
-        var cleanCat = string.IsNullOrWhiteSpace(category) ? "Özel" : category.Trim();
+        var cleanName = string.IsNullOrWhiteSpace(name) ? L.T("Özel Şablon") : name.Trim();
+        var cleanCat = string.IsNullOrWhiteSpace(category) ? L.T("Özel") : category.Trim();
         var now = DateTime.UtcNow;
 
         await using var conn = _factory.CreateConnection();
@@ -84,7 +86,7 @@ public class TemplateRepository : ITemplateRepository
             """;
         cmd.Parameters.AddWithValue("$id", template.Id);
         cmd.Parameters.AddWithValue("$name", template.Name.Trim());
-        cmd.Parameters.AddWithValue("$cat", string.IsNullOrWhiteSpace(template.Category) ? "Özel" : template.Category.Trim());
+        cmd.Parameters.AddWithValue("$cat", string.IsNullOrWhiteSpace(template.Category) ? L.T("Özel") : template.Category.Trim());
         cmd.Parameters.AddWithValue("$content", template.Content ?? string.Empty);
         return await cmd.ExecuteNonQueryAsync() > 0;
     }

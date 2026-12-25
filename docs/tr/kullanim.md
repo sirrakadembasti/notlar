@@ -2,6 +2,12 @@
 
 [← Ana sayfa](../../README.md) · [English](../en/kullanim.md)
 
+## Dil
+
+Windows Türkçeyse Notum Türkçe, değilse İngilizce açılır. Değiştirmek için Ayarlar > Genel & Editör > **Dil / Language** kutusundan seçip **Şimdi yeniden başlat** düğmesine basın; açık notunuz kaydedilir. 1.8.0'dan önce Notum kullananlarda dil Türkçe kalır.
+
+Notlarınız, klasörleriniz, etiketleriniz ve kendi şablonlarınız çevrilmez. Yazım denetimi seçilen dilde yapılır; editör araç çubuğundan kapatabilirsiniz.
+
 ## Klavye kısayolları
 
 Kısayolları Ayarlar > **Kısayollar** sekmesinden değiştirebilirsiniz. `Ctrl + V` ve `Esc` sabittir.

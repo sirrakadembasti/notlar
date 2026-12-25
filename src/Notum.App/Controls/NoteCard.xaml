@@ -1,6 +1,7 @@
 <UserControl x:Class="Notum.App.Controls.NoteCard"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="clr-namespace:Notum.App"
              xmlns:services="clr-namespace:Notum.App.Services"
              Focusable="True"
              FocusVisualStyle="{x:Null}"
@@ -8,9 +9,9 @@
              KeyDown="UserControl_OnKeyDown">
     <UserControl.ContextMenu>
         <ContextMenu Style="{StaticResource GlassContextMenuStyle}" Opened="CardMenu_OnOpened">
-            <MenuItem x:Name="PinMenuItem" Header="Sabitle" Click="PinMenuItem_OnClick"/>
-            <MenuItem x:Name="DuplicateMenuItem" Header="Notu Kopyala" Click="DuplicateMenuItem_OnClick"/>
-            <MenuItem x:Name="DeleteMenuItem" Header="Sil (Çöp Kutusuna Taşı)" Foreground="{DynamicResource AccentRedLightBrush}" Click="DeleteMenuItem_OnClick"/>
+            <MenuItem x:Name="PinMenuItem" Header="{l:T 'Sabitle'}" Click="PinMenuItem_OnClick"/>
+            <MenuItem x:Name="DuplicateMenuItem" Header="{l:T 'Notu Kopyala'}" Click="DuplicateMenuItem_OnClick"/>
+            <MenuItem x:Name="DeleteMenuItem" Header="{l:T 'Sil (Çöp Kutusuna Taşı)'}" Foreground="{DynamicResource AccentRedLightBrush}" Click="DeleteMenuItem_OnClick"/>
         </ContextMenu>
     </UserControl.ContextMenu>
     <Border x:Name="CardRoot"
@@ -80,7 +81,7 @@
                 </Button>
                 <Button Click="PinButton_OnClick"
                         VerticalAlignment="Top"
-                        ToolTip="Sabitle / Sabitlemeyi Kaldır"
+                        ToolTip="{l:T 'Sabitle / Sabitlemeyi Kaldır'}"
                         Cursor="Hand">
                 <Button.Template>
                     <ControlTemplate TargetType="Button">
@@ -158,7 +159,7 @@
                             Margin="5,0,0,0"
                             VerticalAlignment="Center"
                             Visibility="{Binding IsLocked, Converter={StaticResource BoolToVisibilityConverter}}">
-                        <TextBlock Text="Kilitli" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentOrangeLightBrush}"/>
+                        <TextBlock Text="{l:T 'Kilitli'}" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentOrangeLightBrush}"/>
                     </Border>
                     <Path Grid.Column="2"
                           Data="{StaticResource IconStar}"

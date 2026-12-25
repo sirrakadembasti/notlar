@@ -85,7 +85,6 @@ internal static class WpfTestHost
             "/Notum;component/Styles/Typography.xaml",
             "/Notum;component/Styles/Icons.xaml",
             "/Notum;component/Styles/Controls.xaml",
-            "/Notum;component/Styles/Strings.tr-TR.xaml"
         ];
 
         foreach (var uriPath in dictPaths)
@@ -96,6 +95,7 @@ internal static class WpfTestHost
 
         target["BoolToVisibilityConverter"] = new BoolToVisibilityConverter();
         target["InverseBoolToVisibilityConverter"] = new InverseBoolToVisibilityConverter();
+        target["NoteCountConverter"] = new NoteCountConverter();
         target["NullOrEmptyToVisibilityConverter"] = new NullOrEmptyToVisibilityConverter();
         target["HexToBrushConverter"] = new HexToBrushConverter();
         target["HexToReadableBrushConverter"] = new HexToReadableBrushConverter();

@@ -130,7 +130,7 @@ public sealed class AttachmentVault : IDisposable
         var header = new byte[HeaderSize];
         if (source.ReadAtLeast(header, HeaderSize, throwOnEndOfStream: false) != HeaderSize || !header.AsSpan(0, 8).SequenceEqual(Magic))
         {
-            throw new CryptographicException("Şifreli ek dosyası tanınmadı.");
+            throw new CryptographicException(L.T("Şifreli ek dosyası tanınmadı."));
         }
         AesGcm aes;
         lock (_lock) aes = new AesGcm(GetKey(header), TagSize);
@@ -144,7 +144,7 @@ public sealed class AttachmentVault : IDisposable
                 for (long index = 0; ; index++)
                 {
                     long left = source.Length - source.Position - NonceSize - TagSize;
-                    if (left < 0) throw new CryptographicException("Şifreli ek dosyası eksik.");
+                    if (left < 0) throw new CryptographicException(L.T("Şifreli ek dosyası eksik."));
                     int length = (int)Math.Min(ChunkSize, left);
                     source.ReadExactly(nonce);
                     source.ReadExactly(tag);

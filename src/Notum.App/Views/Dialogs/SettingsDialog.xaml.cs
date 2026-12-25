@@ -22,7 +22,7 @@ public partial class SettingsDialog : Window
         };
         _viewModel.BrowseBackupFolderAction = () =>
         {
-            var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "Otomatik Yedekleme Klasörü Seçin" };
+            var dlg = new Microsoft.Win32.OpenFolderDialog { Title = L.T("Otomatik Yedekleme Klasörü Seçin") };
             return dlg.ShowDialog(this) == true ? dlg.FolderName : null;
         };
         _viewModel.PickSaveFileAction = (filter, fileName) =>
@@ -42,7 +42,7 @@ public partial class SettingsDialog : Window
         };
         _viewModel.RequestBackupPasswordAction = subtitle =>
         {
-            var dlg = new PasswordDialog("Şifreli Yedeği Aç", requireConfirmation: false, existingHint: null, subtitle: subtitle) { Owner = this };
+            var dlg = new PasswordDialog(L.T("Şifreli Yedeği Aç"), requireConfirmation: false, existingHint: null, subtitle: subtitle) { Owner = this };
             return dlg.ShowDialog() == true ? dlg.EnteredPassword : null;
         };
         _viewModel.CloseDialogRequested += (_, _) => Close();
@@ -81,7 +81,7 @@ public partial class SettingsDialog : Window
         catch (Exception ex)
         {
             AppLogger.LogError("SettingsDialog.ApplyRecordedShortcut", ex);
-            _viewModel.ReportError($"Kısayol kaydedilemedi: {AppLogger.FormatUserFriendlyError(ex)}");
+            _viewModel.ReportError(L.F($"Kısayol kaydedilemedi: {AppLogger.FormatUserFriendlyError(ex)}"));
         }
     }
 
@@ -100,7 +100,7 @@ public partial class SettingsDialog : Window
         catch (Exception ex)
         {
             AppLogger.LogError("SettingsDialog.OpenDbFolder", ex);
-            _viewModel.ReportError($"Klasör açılamadı: {AppLogger.FormatUserFriendlyError(ex)}");
+            _viewModel.ReportError(L.F($"Klasör açılamadı: {AppLogger.FormatUserFriendlyError(ex)}"));
         }
     }
 
@@ -122,7 +122,7 @@ public partial class SettingsDialog : Window
         catch (Exception ex)
         {
             AppLogger.LogError("SettingsDialog.EnableBackupEncryption", ex);
-            _viewModel.ReportError($"Yedek şifreleme etkinleştirilirken hata oluştu: {AppLogger.FormatUserFriendlyError(ex)}");
+            _viewModel.ReportError(L.F($"Yedek şifreleme etkinleştirilirken hata oluştu: {AppLogger.FormatUserFriendlyError(ex)}"));
         }
     }
 
@@ -142,7 +142,7 @@ public partial class SettingsDialog : Window
         catch (Exception ex)
         {
             AppLogger.LogError("SettingsDialog.EnableDashboardLock", ex);
-            _viewModel.ReportError($"Dashboard kilidi etkinleştirilirken hata oluştu: {AppLogger.FormatUserFriendlyError(ex)}");
+            _viewModel.ReportError(L.F($"Dashboard kilidi etkinleştirilirken hata oluştu: {AppLogger.FormatUserFriendlyError(ex)}"));
         }
     }
 
@@ -164,7 +164,7 @@ public partial class SettingsDialog : Window
         catch (Exception ex)
         {
             AppLogger.LogError("SettingsDialog.ChangeDashboardLockPassword", ex);
-            _viewModel.ReportError($"Dashboard parolası güncellenirken hata oluştu: {AppLogger.FormatUserFriendlyError(ex)}");
+            _viewModel.ReportError(L.F($"Dashboard parolası güncellenirken hata oluştu: {AppLogger.FormatUserFriendlyError(ex)}"));
         }
     }
 
@@ -180,7 +180,7 @@ public partial class SettingsDialog : Window
         catch (Exception ex)
         {
             AppLogger.LogError("SettingsDialog.DisableDashboardLock", ex);
-            _viewModel.ReportError($"Dashboard kilidi kaldırılırken hata oluştu: {AppLogger.FormatUserFriendlyError(ex)}");
+            _viewModel.ReportError(L.F($"Dashboard kilidi kaldırılırken hata oluştu: {AppLogger.FormatUserFriendlyError(ex)}"));
         }
     }
 }

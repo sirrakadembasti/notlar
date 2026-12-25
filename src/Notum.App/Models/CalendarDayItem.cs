@@ -27,6 +27,6 @@ public partial class CalendarDayItem : ObservableObject
     public bool HasNotes => NoteCount > 0;
     public bool HasReminders => ReminderCount > 0;
     public bool HasActivity => NoteCount > 0 || ReminderCount > 0;
-    public string DayBadgeText => NoteCount == 1 ? "1 not" : $"{NoteCount} not";
-    public string ReminderBadgeText => ReminderCount == 1 ? "1 alarm" : $"{ReminderCount} alarm";
+    public string DayBadgeText => L.F($"{NoteCount} not");
+    public string ReminderBadgeText => L.F($"{ReminderCount} alarm");
 }

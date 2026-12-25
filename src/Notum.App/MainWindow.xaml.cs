@@ -32,6 +32,7 @@ public partial class MainWindow : Window
     private HwndSource? _hwndSource;
     private EventHandler? _sidebarHeightChangedHandler;
 
+    public Action? RestartRequested { get; set; }
     public Func<bool>? ShouldHideToTrayOnClose { get; set; }
 
     public MainWindow(
@@ -136,6 +137,7 @@ public partial class MainWindow : Window
                 {
                     SelectedTabIndex = tabIndex,
                     AutoStart = new AutoStartService(),
+                    RestartRequested = RestartRequested,
                     Updates = _viewModel.Updates
                 };
                 return new SettingsDialog(settingsVm);
@@ -164,8 +166,8 @@ public partial class MainWindow : Window
         {
             var dlg = new Microsoft.Win32.SaveFileDialog
             {
-                Filter = "Markdown Dosyası (*.md)|*.md",
-                FileName = $"Notum_Secili_Notlar_{DateTime.Now:yyyyMMdd}"
+                Filter = L.T("Markdown Dosyası (*.md)|*.md"),
+                FileName = L.F($"Notum_Secili_Notlar_{DateTime.Now:yyyyMMdd}")
             };
             return dlg.ShowDialog(this) == true ? dlg.FileName : null;
         };
@@ -183,7 +185,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             AppLogger.LogError("MainWindow.OnLoaded", ex);
-            MessageBox.Show(this, $"Uygulama verileri yüklenirken bir hata oluştu: {ex.Message}", "Notum", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, L.F($"Uygulama verileri yüklenirken bir hata oluştu: {ex.Message}"), "Notum", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 

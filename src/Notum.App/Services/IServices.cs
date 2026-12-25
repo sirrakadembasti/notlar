@@ -122,8 +122,8 @@ public sealed class BackupPasswordRequiredException : Exception
 
     public BackupPasswordRequiredException(bool wasPasswordRejected)
         : base(wasPasswordRejected
-            ? "Yedek parolası hatalı veya yedek dosyası bozuk."
-            : "Bu yedek şifreli; geri yüklemek için yedek parolası gerekiyor.")
+            ? L.T("Yedek parolası hatalı veya yedek dosyası bozuk.")
+            : L.T("Bu yedek şifreli; geri yüklemek için yedek parolası gerekiyor."))
     {
         WasPasswordRejected = wasPasswordRejected;
     }

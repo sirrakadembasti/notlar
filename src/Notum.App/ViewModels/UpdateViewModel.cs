@@ -24,7 +24,7 @@ public partial class UpdateViewModel : ObservableObject
     private bool _loading;
 
     [ObservableProperty] private bool _isAutoCheckEnabled = true;
-    [ObservableProperty] private string _statusText = "Yeni sürüm olup olmadığı henüz denetlenmedi.";
+    [ObservableProperty] private string _statusText = L.T("Yeni sürüm olup olmadığı henüz denetlenmedi.");
     [ObservableProperty] private bool _isError;
     [ObservableProperty] private string _releaseNotes = string.Empty;
     [ObservableProperty] private double _progress;
@@ -44,7 +44,7 @@ public partial class UpdateViewModel : ObservableObject
     public Action<string> OpenLink { get; set; } = url => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
 
     public bool HasUpdate => AvailableVersion is not null;
-    public string UpdateLabel => $"Yeni sürüm: {AvailableVersion}";
+    public string UpdateLabel => L.F($"Yeni sürüm: {AvailableVersion}");
 
     /// <param name="prepare">Kurulumdan önce çalışır: açık notu kaydeder, veritabanını yedekler. Hata verirse güncelleme durur.</param>
     public UpdateViewModel(IUpdateService? service = null, ISettingsRepository? settings = null, Func<Task>? prepare = null, string? currentVersion = null)
@@ -96,7 +96,7 @@ public partial class UpdateViewModel : ObservableObject
     {
         if (_service is null || IsBusy) return;
         IsBusy = true;
-        if (!quiet) Report("Denetleniyor...");
+        if (!quiet) Report(L.T("Denetleniyor..."));
         try
         {
             _update = await _service.CheckAsync();
@@ -109,7 +109,7 @@ public partial class UpdateViewModel : ObservableObject
             {
                 AvailableVersion = null;
                 ReleaseNotes = string.Empty;
-                Report($"Notum güncel. Son denetim: {DateTime.Now:d MMMM HH.mm}");
+                Report(L.F($"Notum güncel. Son denetim: {DateTime.Now:d MMMM HH.mm}"));
             }
             else
             {
@@ -131,7 +131,7 @@ public partial class UpdateViewModel : ObservableObject
     private void ShowUpdate(string version)
     {
         AvailableVersion = version;
-        Report($"Notum {version} yayımlandı. Sizdeki sürüm: {_currentVersion}.");
+        Report(L.F($"Notum {version} yayımlandı. Sizdeki sürüm: {_currentVersion}."));
     }
 
     private void Report(string text, bool isError = false)
@@ -148,7 +148,7 @@ public partial class UpdateViewModel : ObservableObject
         if (_update is null) return;
         if (_update.Setup is not { } setup || !_service.CanInstall)
         {
-            Report("Bu kopya kendini güncelleyemiyor. Açılan sayfadan kurulum dosyasını indirip çalıştırın.");
+            Report(L.T("Bu kopya kendini güncelleyemiyor. Açılan sayfadan kurulum dosyasını indirip çalıştırın."));
             OpenReleasePage();
             return;
         }
@@ -159,18 +159,18 @@ public partial class UpdateViewModel : ObservableObject
         {
             Progress = 0;
             IsDownloading = true;
-            Report("İndiriliyor...");
+            Report(L.T("İndiriliyor..."));
             var path = await _service.DownloadAsync(setup, new Progress<double>(p => Progress = p), _work.Token);
             IsDownloading = false;
-            Report("Notlarınız yedekleniyor...");
+            Report(L.T("Notlarınız yedekleniyor..."));
             if (_prepare is not null) await _prepare();
-            Report("Kurulum başlatılıyor. Windows onay isterse Evet'i seçin; Notum kapanıp güncellenmiş olarak açılacak.");
+            Report(L.T("Kurulum başlatılıyor. Windows onay isterse Evet'i seçin; Notum kapanıp güncellenmiş olarak açılacak."));
             await _service.StartInstallerAsync(path, setup, _work.Token);
             ShutdownRequested?.Invoke(this, EventArgs.Empty);
         }
         catch (OperationCanceledException)
         {
-            Report("Güncelleme iptal edildi.");
+            Report(L.T("Güncelleme iptal edildi."));
         }
         catch (UpdateException ex)
         {
@@ -180,7 +180,7 @@ public partial class UpdateViewModel : ObservableObject
         catch (Exception ex)
         {
             AppLogger.LogError("UpdateViewModel.Install", ex);
-            Report($"Güncelleme yapılamadı: {AppLogger.FormatUserFriendlyError(ex)}", isError: true);
+            Report(L.F($"Güncelleme yapılamadı: {AppLogger.FormatUserFriendlyError(ex)}"), isError: true);
         }
         finally
         {
@@ -209,7 +209,7 @@ public partial class UpdateViewModel : ObservableObject
         catch (Exception ex)
         {
             AppLogger.LogError("UpdateViewModel.OpenLink", ex);
-            Report($"Tarayıcı açılamadı. Adres: {url}", isError: true);
+            Report(L.F($"Tarayıcı açılamadı. Adres: {url}"), isError: true);
         }
     }
 }

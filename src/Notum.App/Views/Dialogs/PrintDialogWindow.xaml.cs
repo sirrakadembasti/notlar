@@ -54,14 +54,14 @@ public partial class PrintDialogWindow : Window
 
     private async Task LoadPrintersAsync()
     {
-        PrinterStatus.Text = "Yazıcılar aranıyor…";
+        PrinterStatus.Text = L.T("Yazıcılar aranıyor…");
         try
         {
             var (names, preferred) = await _printers.ListAsync();
             PrinterCombo.ItemsSource = names;
             if (names.Count == 0)
             {
-                PrinterStatus.Text = "Bu bilgisayarda yazıcı bulunamadı. Notu PDF olarak kaydedebilirsiniz.";
+                PrinterStatus.Text = L.T("Bu bilgisayarda yazıcı bulunamadı. Notu PDF olarak kaydedebilirsiniz.");
                 return;
             }
             PrinterCombo.SelectedItem = names.FirstOrDefault(n => n == _lastPrinter) ?? names.FirstOrDefault(n => n == preferred) ?? names[0];
@@ -69,7 +69,7 @@ public partial class PrintDialogWindow : Window
         catch (Exception ex)
         {
             AppLogger.LogError("PrintDialogWindow.LoadPrinters", ex);
-            PrinterStatus.Text = "Yazıcı listesi alınamadı. Windows yazdırma hizmeti kapalı olabilir. Notu PDF olarak kaydedebilirsiniz.";
+            PrinterStatus.Text = L.T("Yazıcı listesi alınamadı. Windows yazdırma hizmeti kapalı olabilir. Notu PDF olarak kaydedebilirsiniz.");
         }
     }
 
@@ -78,7 +78,7 @@ public partial class PrintDialogWindow : Window
         if (PrinterCombo.SelectedItem is not string name) return;
         int version = ++_printerVersion;
         _setup = null;
-        PrinterStatus.Text = "Yazıcıya bağlanılıyor…";
+        PrinterStatus.Text = L.T("Yazıcıya bağlanılıyor…");
         UpdateButtons();
         try
         {
@@ -86,14 +86,14 @@ public partial class PrintDialogWindow : Window
             if (version != _printerVersion) return; // Another printer was chosen meanwhile.
             var before = PaperSize;
             _setup = setup;
-            PrinterStatus.Text = string.Join(" ", new[] { setup.Warning, setup.SupportsColor ? null : "Bu yazıcı renkli basmıyor." }.OfType<string>());
+            PrinterStatus.Text = string.Join(" ", new[] { setup.Warning, setup.SupportsColor ? null : L.T("Bu yazıcı renkli basmıyor.") }.OfType<string>());
             if (before != setup.Paper) BuildPreview();
         }
         catch (Exception ex)
         {
             if (version != _printerVersion) return;
             AppLogger.LogError("PrintDialogWindow.GetSetup", ex);
-            PrinterStatus.Text = "Yazıcıya ulaşılamadı. Açık ve bağlı olduğunu denetleyin ya da başka bir yazıcı seçin.";
+            PrinterStatus.Text = L.T("Yazıcıya ulaşılamadı. Açık ve bağlı olduğunu denetleyin ya da başka bir yazıcı seçin.");
         }
         UpdateButtons();
     }
@@ -114,7 +114,7 @@ public partial class PrintDialogWindow : Window
         catch (Exception ex)
         {
             AppLogger.LogError("PrintDialogWindow.Properties", ex);
-            StatusText.Text = "Yazıcının ayar penceresi açılamadı.";
+            StatusText.Text = L.T("Yazıcının ayar penceresi açılamadı.");
         }
     }
 
@@ -136,12 +136,12 @@ public partial class PrintDialogWindow : Window
         if (PrintSettings.ParsePages(Settings.Pages, _allPages) is { } pages)
         {
             _pages = Settings.Pages.Length == 0 ? all : new SelectedPagesPaginator(all, pages);
-            PagesHint.Text = "Örneğin: 1-2, 5";
+            PagesHint.Text = L.T("Örneğin: 1-2, 5");
         }
         else
         {
             _pages = all; // The preview stays useful while a range is being typed.
-            PagesHint.Text = $"Bu notta 1 ile {_allPages} arasında sayfa var. Örneğin: 1-2, 5";
+            PagesHint.Text = L.F($"Bu notta 1 ile {_allPages} arasında sayfa var. Örneğin: 1-2, 5");
         }
         _page = Math.Clamp(_page, 0, Math.Max(0, _pages.PageCount - 1));
         PageView.PageNumber = 0;
@@ -166,7 +166,7 @@ public partial class PrintDialogWindow : Window
         double zoom = _zoom ?? FitZoom(page);
         Paper.Width = page.Width * zoom;
         Paper.Height = page.Height * zoom;
-        ZoomText.Text = $"%{zoom * 100:0}";
+        ZoomText.Text = L.F($"%{zoom * 100:0}");
     }
 
     private double FitZoom(Size page)
@@ -239,7 +239,7 @@ public partial class PrintDialogWindow : Window
         bool hasPages = PrintSettings.ParsePages(settings.Pages, _allPages) is not null
             && !(PagesCombo.SelectedIndex == 1 && string.IsNullOrWhiteSpace(settings.Pages));
         int count = _pages?.PageCount ?? 0;
-        PageText.Text = $"Sayfa {_page + 1} / {count}";
+        PageText.Text = L.F($"Sayfa {_page + 1} / {count}");
         PreviousButton.IsEnabled = _page > 0;
         NextButton.IsEnabled = _page + 1 < count;
         PdfButton.IsEnabled = !_busy && hasPages;
@@ -252,7 +252,7 @@ public partial class PrintDialogWindow : Window
     private async void Print_OnClick(object sender, RoutedEventArgs e)
     {
         if (_setup is not { } setup || !PrintButton.IsEnabled) return;
-        bool done = await RunAsync("Yazıcıya gönderiliyor…", () => _printers.PrintAsync(setup, _note, _font, Settings), "Not yazdırılamadı");
+        bool done = await RunAsync(L.T("Yazıcıya gönderiliyor…"), () => _printers.PrintAsync(setup, _note, _font, Settings), L.T("Not yazdırılamadı"));
         if (!done) return;
         UsedPrinter = setup.Name;
         Close();
@@ -260,7 +260,7 @@ public partial class PrintDialogWindow : Window
 
     private async void Pdf_OnClick(object sender, RoutedEventArgs e)
     {
-        if (SavePdf is not null) await RunAsync("PDF hazırlanıyor…", () => SavePdf(Settings, PaperSize), "PDF kaydedilemedi");
+        if (SavePdf is not null) await RunAsync(L.T("PDF hazırlanıyor…"), () => SavePdf(Settings, PaperSize), L.T("PDF kaydedilemedi"));
     }
 
     private async Task<bool> RunAsync(string status, Func<Task> work, string failure)

@@ -9,7 +9,6 @@ namespace Notum.App.ViewModels;
 
 public partial class CalendarAgendaViewModel : ObservableObject
 {
-    private static readonly CultureInfo TrCulture = new("tr-TR");
     private readonly INoteRepository _noteRepo;
     private readonly IReminderRepository _reminderRepo;
     private readonly object _refreshGate = new();
@@ -60,8 +59,8 @@ public partial class CalendarAgendaViewModel : ObservableObject
 
     private void UpdateFormattedHeaders()
     {
-        MonthTitle = TrCulture.TextInfo.ToTitleCase(DisplayMonth.ToString("MMMM yyyy", TrCulture));
-        SelectedDateTitle = TrCulture.TextInfo.ToTitleCase(SelectedDate.ToString("d MMMM yyyy, dddd", TrCulture));
+        MonthTitle = L.Culture.TextInfo.ToTitleCase(DisplayMonth.ToString("MMMM yyyy", L.Culture));
+        SelectedDateTitle = L.Culture.TextInfo.ToTitleCase(SelectedDate.ToString(L.T("d MMMM yyyy, dddd"), L.Culture));
     }
 
     public Task RefreshMonthAsync()

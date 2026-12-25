@@ -198,7 +198,7 @@ public class DatabaseInitializer
     public void BackupBeforeUpdate()
     {
         using var conn = _factory.CreateConnection();
-        if (!TryCreateBackup(conn, "pre-update")) throw new IOException("Notların yedeği alınamadı; güncelleme durduruldu.");
+        if (!TryCreateBackup(conn, "pre-update")) throw new IOException(L.T("Notların yedeği alınamadı; güncelleme durduruldu."));
         PruneOldBackups(Path.GetDirectoryName(_factory.DatabasePath)!, Path.GetFileNameWithoutExtension(_factory.DatabasePath), "pre-update-");
     }
 

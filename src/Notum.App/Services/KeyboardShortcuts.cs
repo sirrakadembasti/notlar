@@ -78,19 +78,19 @@ public readonly record struct ShortcutGesture(ModifierKeys Modifiers, Key Key)
         bool isNumPad = Key is >= Key.NumPad0 and <= Key.NumPad9;
         bool isCharacterKey = Key is >= Key.A and <= Key.Z or >= Key.D0 and <= Key.D9 || isNumPad || IsOemKey(Key);
 
-        if (Modifiers.HasFlag(ModifierKeys.Windows)) return "Windows tuşlu bileşimler işletim sistemine ayrılmıştır.";
-        if (!isFunctionKey && !isCharacterKey) return "Kısayol bir harf, rakam, noktalama veya F1–F12 tuşu içermelidir.";
+        if (Modifiers.HasFlag(ModifierKeys.Windows)) return L.T("Windows tuşlu bileşimler işletim sistemine ayrılmıştır.");
+        if (!isFunctionKey && !isCharacterKey) return L.T("Kısayol bir harf, rakam, noktalama veya F1–F12 tuşu içermelidir.");
 
         // AltGr is reported as Ctrl+Alt, so such a shortcut would block typing characters like @ and €.
-        if (Modifiers.HasFlag(ModifierKeys.Control | ModifierKeys.Alt)) return "Ctrl + Alt bileşimleri AltGr ile yazılan karakterlerle çakışır.";
-        if (isCharacterKey && (Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) == 0) return "Harf ve rakamlar için Ctrl veya Alt tuşunu da kullanın.";
+        if (Modifiers.HasFlag(ModifierKeys.Control | ModifierKeys.Alt)) return L.T("Ctrl + Alt bileşimleri AltGr ile yazılan karakterlerle çakışır.");
+        if (isCharacterKey && (Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) == 0) return L.T("Harf ve rakamlar için Ctrl veya Alt tuşunu da kullanın.");
 
         bool isReserved = (Modifiers, Key) is
             (ModifierKeys.Control, Key.A or Key.C or Key.V or Key.X or Key.Y or Key.Z)
             or (ModifierKeys.Alt, Key.F4)
             or (ModifierKeys.None or ModifierKeys.Shift, Key.F10)
             || (isNumPad && Modifiers.HasFlag(ModifierKeys.Alt));
-        return isReserved ? $"{ToDisplayString()} Windows veya metin düzenleme için ayrılmıştır." : null;
+        return isReserved ? L.F($"{ToDisplayString()} Windows veya metin düzenleme için ayrılmıştır.") : null;
     }
 
     private static bool IsOemKey(Key key) => key is >= Key.Oem1 and <= Key.Oem3 or >= Key.Oem4 and <= Key.Oem8 or Key.Oem102;
@@ -119,48 +119,48 @@ public sealed class ShortcutMap
 
     public static IReadOnlyList<ShortcutDefinition> Definitions { get; } =
     [
-        new("new-note", "Genel", "Yeni Not", "Ctrl+N"),
-        new("command-palette", "Genel", "Hızlı Arama", "Ctrl+K"),
-        new("save-note", "Genel", "Notu Şimdi Kaydet", "Ctrl+S"),
-        new("from-template", "Genel", "Şablondan Yeni Not"),
-        new("notifications", "Genel", "Hatırlatıcı Bildirimleri"),
-        new("open-settings", "Genel", "Ayarlar"),
-        new("next-theme", "Genel", "Sonraki Temaya Geç"),
-        new("lock-dashboard", "Genel", "Dashboard'ı Kilitle"),
+        new("new-note", L.T("Genel"), L.T("Yeni Not"), "Ctrl+N"),
+        new("command-palette", L.T("Genel"), L.T("Hızlı Arama"), "Ctrl+K"),
+        new("save-note", L.T("Genel"), L.T("Notu Şimdi Kaydet"), "Ctrl+S"),
+        new("from-template", L.T("Genel"), L.T("Şablondan Yeni Not")),
+        new("notifications", L.T("Genel"), L.T("Hatırlatıcı Bildirimleri")),
+        new("open-settings", L.T("Genel"), L.T("Ayarlar")),
+        new("next-theme", L.T("Genel"), L.T("Sonraki Temaya Geç")),
+        new("lock-dashboard", L.T("Genel"), L.T("Dashboard'ı Kilitle")),
 
-        new("nav-all", "Görünüm", "Tüm Notlar", "Ctrl+D1"),
-        new("nav-pinned", "Görünüm", "Sabitlenenler", "Ctrl+D2"),
-        new("nav-favorites", "Görünüm", "Favoriler", "Ctrl+D3"),
-        new("nav-reminders", "Görünüm", "Hatırlatıcılı Notlar", "Ctrl+D4"),
-        new("nav-calendar", "Görünüm", "Takvim & Ajanda", "Ctrl+D5"),
-        new("nav-archive", "Görünüm", "Arşiv / Çöp Kutusu", "Ctrl+D6"),
-        new("view-card", "Görünüm", "Kart Görünümü"),
-        new("view-split", "Görünüm", "Önizlemeli Görünüm"),
+        new("nav-all", L.T("Görünüm"), L.T("Tüm Notlar"), "Ctrl+D1"),
+        new("nav-pinned", L.T("Görünüm"), L.T("Sabitlenenler"), "Ctrl+D2"),
+        new("nav-favorites", L.T("Görünüm"), L.T("Favoriler"), "Ctrl+D3"),
+        new("nav-reminders", L.T("Görünüm"), L.T("Hatırlatıcılı Notlar"), "Ctrl+D4"),
+        new("nav-calendar", L.T("Görünüm"), L.T("Takvim & Ajanda"), "Ctrl+D5"),
+        new("nav-archive", L.T("Görünüm"), L.T("Arşiv / Çöp Kutusu"), "Ctrl+D6"),
+        new("view-card", L.T("Görünüm"), L.T("Kart Görünümü")),
+        new("view-split", L.T("Görünüm"), L.T("Önizlemeli Görünüm")),
 
-        new("note-pin", "Açık Not", "Sabitle"),
-        new("note-favorite", "Açık Not", "Favorilere Ekle"),
-        new("note-reminder", "Açık Not", "Hatırlatıcı / Alarm Ekle"),
-        new("note-archive", "Açık Not", "Arşivle / Arşivden Çıkar"),
-        new("note-duplicate", "Açık Not", "Notu Çoğalt"),
-        new("note-lock", "Açık Not", "Notu Kilitle / Kilidi Kaldır"),
-        new("note-print", "Açık Not", "Yazdır", "Ctrl+P"),
+        new("note-pin", L.T("Açık Not"), L.T("Sabitle")),
+        new("note-favorite", L.T("Açık Not"), L.T("Favorilere Ekle")),
+        new("note-reminder", L.T("Açık Not"), L.T("Hatırlatıcı / Alarm Ekle")),
+        new("note-archive", L.T("Açık Not"), L.T("Arşivle / Arşivden Çıkar")),
+        new("note-duplicate", L.T("Açık Not"), L.T("Notu Çoğalt")),
+        new("note-lock", L.T("Açık Not"), L.T("Notu Kilitle / Kilidi Kaldır")),
+        new("note-print", L.T("Açık Not"), L.T("Yazdır"), "Ctrl+P"),
 
-        new("find", "Editör", "Not İçi Bul", "Ctrl+F", ShortcutScope.Editor),
-        new("replace", "Editör", "Bul ve Değiştir", "Ctrl+H", ShortcutScope.Editor),
-        new("bold", "Editör", "Kalın", "Ctrl+B", ShortcutScope.Editor),
-        new("italic", "Editör", "İtalik", "Ctrl+I", ShortcutScope.Editor),
-        new("underline", "Editör", "Altı Çizili", "Ctrl+U", ShortcutScope.Editor),
-        new("strike", "Editör", "Üstü Çizili", "Ctrl+Shift+X", ShortcutScope.Editor),
-        new("clear-format", "Editör", "Biçimi Temizle", Scope: ShortcutScope.Editor),
-        new("paste-plain", "Editör", "Düz Metin Olarak Yapıştır", "Ctrl+Shift+V", ShortcutScope.Editor),
-        new("insert-link", "Editör", "Bağlantı Ekle", Scope: ShortcutScope.Editor),
-        new("heading-1", "Editör", "Başlık 1", Scope: ShortcutScope.Editor),
-        new("heading-2", "Editör", "Başlık 2", Scope: ShortcutScope.Editor),
-        new("list", "Editör", "Madde Listesi", Scope: ShortcutScope.Editor),
-        new("numbered-list", "Editör", "Numaralı Liste", Scope: ShortcutScope.Editor),
-        new("checklist", "Editör", "Kontrol Listesi", "Ctrl+Shift+L", ShortcutScope.Editor),
-        new("code", "Editör", "Kod", "Ctrl+Shift+K", ShortcutScope.Editor),
-        new("quote", "Editör", "Alıntı", Scope: ShortcutScope.Editor)
+        new("find", L.T("Editör"), L.T("Not İçi Bul"), "Ctrl+F", ShortcutScope.Editor),
+        new("replace", L.T("Editör"), L.T("Bul ve Değiştir"), "Ctrl+H", ShortcutScope.Editor),
+        new("bold", L.T("Editör"), L.T("Kalın"), "Ctrl+B", ShortcutScope.Editor),
+        new("italic", L.T("Editör"), L.T("İtalik"), "Ctrl+I", ShortcutScope.Editor),
+        new("underline", L.T("Editör"), L.T("Altı Çizili"), "Ctrl+U", ShortcutScope.Editor),
+        new("strike", L.T("Editör"), L.T("Üstü Çizili"), "Ctrl+Shift+X", ShortcutScope.Editor),
+        new("clear-format", L.T("Editör"), L.T("Biçimi Temizle"), Scope: ShortcutScope.Editor),
+        new("paste-plain", L.T("Editör"), L.T("Düz Metin Olarak Yapıştır"), "Ctrl+Shift+V", ShortcutScope.Editor),
+        new("insert-link", L.T("Editör"), L.T("Bağlantı Ekle"), Scope: ShortcutScope.Editor),
+        new("heading-1", L.T("Editör"), L.T("Başlık 1"), Scope: ShortcutScope.Editor),
+        new("heading-2", L.T("Editör"), L.T("Başlık 2"), Scope: ShortcutScope.Editor),
+        new("list", L.T("Editör"), L.T("Madde Listesi"), Scope: ShortcutScope.Editor),
+        new("numbered-list", L.T("Editör"), L.T("Numaralı Liste"), Scope: ShortcutScope.Editor),
+        new("checklist", L.T("Editör"), L.T("Kontrol Listesi"), "Ctrl+Shift+L", ShortcutScope.Editor),
+        new("code", L.T("Editör"), L.T("Kod"), "Ctrl+Shift+K", ShortcutScope.Editor),
+        new("quote", L.T("Editör"), L.T("Alıntı"), Scope: ShortcutScope.Editor)
     ];
 
     private Dictionary<string, ShortcutGesture> _assigned = [];
@@ -201,7 +201,7 @@ public sealed class ShortcutMap
         var owner = _assigned.FirstOrDefault(a => a.Value == gesture && a.Key != id).Key;
         if (owner is not null)
         {
-            return $"{gesture.ToDisplayString()} zaten \"{Definition(owner).Name}\" için kullanılıyor. Önce o kısayolu değiştirin.";
+            return L.F($"{gesture.ToDisplayString()} zaten \"{Definition(owner).Name}\" için kullanılıyor. Önce o kısayolu değiştirin.");
         }
         _assigned[id] = gesture;
         NotifyChanged();

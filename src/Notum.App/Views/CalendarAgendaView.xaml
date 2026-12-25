@@ -1,6 +1,7 @@
 <UserControl x:Class="Notum.App.Views.CalendarAgendaView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="clr-namespace:Notum.App"
              xmlns:controls="clr-namespace:Notum.App.Controls"
              xmlns:views="clr-namespace:Notum.App.Views">
     <Grid Margin="22,4,22,16">
@@ -33,17 +34,17 @@
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Button Style="{StaticResource GlassPillButtonStyle}"
                                 Command="{Binding PreviousMonthCommand}"
-                                Padding="10,5" Margin="0,0,6,0" ToolTip="Önceki Ay">
+                                Padding="10,5" Margin="0,0,6,0" ToolTip="{l:T 'Önceki Ay'}">
                             <TextBlock Text="‹" FontSize="14" FontWeight="Bold"/>
                         </Button>
                         <Button Style="{StaticResource GlassPillButtonStyle}"
                                 Command="{Binding GoToTodayCommand}"
                                 Padding="11,5" Margin="0,0,6,0">
-                            <TextBlock Text="Bugün" FontSize="12"/>
+                            <TextBlock Text="{l:T 'Bugün'}" FontSize="12"/>
                         </Button>
                         <Button Style="{StaticResource GlassPillButtonStyle}"
                                 Command="{Binding NextMonthCommand}"
-                                Padding="10,5" ToolTip="Sonraki Ay">
+                                Padding="10,5" ToolTip="{l:T 'Sonraki Ay'}">
                             <TextBlock Text="›" FontSize="14" FontWeight="Bold"/>
                         </Button>
                     </StackPanel>
@@ -51,13 +52,13 @@
 
                 <!-- Weekday Column Headers -->
                 <UniformGrid Grid.Row="1" Columns="7" Margin="0,0,0,8">
-                    <TextBlock Text="Pzt" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
-                    <TextBlock Text="Sal" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
-                    <TextBlock Text="Çar" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
-                    <TextBlock Text="Per" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
-                    <TextBlock Text="Cum" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
-                    <TextBlock Text="Cmt" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
-                    <TextBlock Text="Paz" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="{l:T 'Pzt'}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="{l:T 'Sal'}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="{l:T 'Çar'}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="{l:T 'Per'}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="{l:T 'Cum'}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="{l:T 'Cmt'}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="{l:T 'Paz'}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
                 </UniformGrid>
 
                 <!-- 6x7 Day Cells -->
@@ -182,7 +183,7 @@
                             Style="{StaticResource GradientPrimaryButtonStyle}"
                             Command="{Binding CreateNoteForSelectedDayCommand}"
                             Padding="12,6">
-                        <TextBlock Text="+ Yeni Not" FontSize="12"/>
+                        <TextBlock Text="{l:T '+ Yeni Not'}" FontSize="12"/>
                     </Button>
                 </Grid>
 
@@ -199,7 +200,7 @@
                                 </Style.Triggers>
                             </Style>
                         </Button.Style>
-                        <TextBlock Text="Tümü" FontSize="11.5"/>
+                        <TextBlock Text="{l:T 'Tümü'}" FontSize="11.5"/>
                     </Button>
                     <Button Command="{Binding SetAgendaFilterCommand}" CommandParameter="Notes" Padding="11,4.5" Margin="0,0,6,0">
                         <Button.Style>
@@ -212,7 +213,7 @@
                                 </Style.Triggers>
                             </Style>
                         </Button.Style>
-                        <TextBlock Text="Not Kartları" FontSize="11.5"/>
+                        <TextBlock Text="{l:T 'Not Kartları'}" FontSize="11.5"/>
                     </Button>
                     <Button Command="{Binding SetAgendaFilterCommand}" CommandParameter="Reminders" Padding="11,4.5">
                         <Button.Style>
@@ -225,7 +226,7 @@
                                 </Style.Triggers>
                             </Style>
                         </Button.Style>
-                        <TextBlock Text="Hatırlatıcılar" FontSize="11.5"/>
+                        <TextBlock Text="{l:T 'Hatırlatıcılar'}" FontSize="11.5"/>
                     </Button>
                 </StackPanel>
 
@@ -234,7 +235,7 @@
                     <StackPanel>
                         <!-- Note Cards for Selected Day -->
                         <StackPanel Visibility="{Binding ShowNotesSection, Converter={StaticResource BoolToVisibilityConverter}}">
-                            <TextBlock Text="GÜNÜN NOT KARTLARI"
+                            <TextBlock Text="{l:T 'GÜNÜN NOT KARTLARI'}"
                                        Style="{StaticResource SectionLabelCapsStyle}"
                                        Margin="0,0,0,8"
                                        Visibility="{Binding HasSelectedDayNotes, Converter={StaticResource BoolToVisibilityConverter}}"/>
@@ -262,7 +263,7 @@
                         <!-- Reminders for Selected Day -->
                         <StackPanel Margin="0,6,0,0"
                                     Visibility="{Binding ShowRemindersSection, Converter={StaticResource BoolToVisibilityConverter}}">
-                            <TextBlock Text="GÜNÜN HATIRLATICILARI"
+                            <TextBlock Text="{l:T 'GÜNÜN HATIRLATICILARI'}"
                                        Style="{StaticResource SectionLabelCapsStyle}"
                                        Margin="0,0,0,8"
                                        Visibility="{Binding HasSelectedDayReminders, Converter={StaticResource BoolToVisibilityConverter}}"/>
@@ -319,11 +320,11 @@
                                   Width="32" Height="32" Stretch="Uniform"
                                   HorizontalAlignment="Center"
                                   Margin="0,0,0,10"/>
-                            <TextBlock Text="Seçili tarihte not veya hatırlatıcı yok"
+                            <TextBlock Text="{l:T 'Seçili tarihte not veya hatırlatıcı yok'}"
                                        FontSize="13.5" FontWeight="Medium"
                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                        HorizontalAlignment="Center"/>
-                            <TextBlock Text="Sağ üstteki + Yeni Not butonuyla bu güne hemen not ekleyebilirsiniz."
+                            <TextBlock Text="{l:T 'Sağ üstteki + Yeni Not butonuyla bu güne hemen not ekleyebilirsiniz.'}"
                                        FontSize="11.5"
                                        Foreground="{DynamicResource TextMutedBrush}"
                                        TextWrapping="Wrap"

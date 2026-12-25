@@ -150,18 +150,12 @@ public class Faz4ArchitectureAndPerformanceTests : IDisposable
     }
 
     [Fact] // ARC-02 & ARC-04 (STA WPF)
-    public Task VirtualizedCardGrid_And_AccessibilityNames_And_Localization_Work() => WpfTestHost.RunAsync(async () =>
+    public Task VirtualizedCardGrid_And_AccessibilityNames_Work() => WpfTestHost.RunAsync(async () =>
     {
         using var bindingGate = new WpfUiVerificationTests.BindingErrorCapture();
         using var autoSave = new AutoSaveService(10_000);
         var attSvc = new AttachmentService(_factory, _attachmentRepo);
         var vm = new MainViewModel(_noteRepo, _notebookRepo, _tagRepo, _reminderRepo, _attachmentRepo, _settingsRepo, _themeRepo, autoSave, attSvc, _exportService);
-
-        // Localization resource dictionary switching
-        Assert.True(LocalizationService.ApplyLanguage(LocalizationService.EnglishCulture));
-        Assert.Equal("Settings", LocalizationService.GetString("Str_Settings"));
-        Assert.True(LocalizationService.ApplyLanguage(LocalizationService.TurkishCulture));
-        Assert.Equal("Ayarlar", LocalizationService.GetString("Str_Settings"));
 
         // Populate 200 notes into Workspace and render virtualized CardGridListBox
         vm.Workspace.SetNotes(Enumerable.Range(0, 200)

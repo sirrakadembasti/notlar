@@ -53,7 +53,7 @@ public partial class MarkdownImportService : IMarkdownImportService
                 if (info.Length > MaxMarkdownFileBytes)
                 {
                     result.FailedCount++;
-                    result.FailedFiles.Add($"{Path.GetFileName(path)} (boyut limiti 10 MB aşıldı)");
+                    result.FailedFiles.Add(L.F($"{Path.GetFileName(path)} (boyut limiti 10 MB aşıldı)"));
                     continue;
                 }
 
@@ -71,7 +71,7 @@ public partial class MarkdownImportService : IMarkdownImportService
                 {
                     result.TooLongCount++;
                     result.FailedCount++;
-                    result.FailedFiles.Add($"{Path.GetFileName(path)} ({CollectionLimits.MaxNoteContentLength} karakter sınırı aşıldı)");
+                    result.FailedFiles.Add(L.F($"{Path.GetFileName(path)} ({CollectionLimits.MaxNoteContentLength} karakter sınırı aşıldı)"));
                     continue;
                 }
 
