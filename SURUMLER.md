@@ -6,6 +6,11 @@ Sürüm numarası üç bölümdür: **büyük.küçük.düzeltme**.
 - **Küçük** (1.1.0): yeni özellikler
 - **Düzeltme** (1.0.1): yalnızca hata düzeltmeleri
 
+## 1.7.1 - 25.12.2026
+
+- Düzeltme: bilgisayar Notum'un internete çıkmasını engellediğinde güncelleme denetimi artık "internet bağlantınızı denetleyin" demiyor; güvenlik yazılımının engelliyor olabileceğini söyleyip indirme sayfasına yönlendiriyor. Engelin kendisini Notum kaldıramaz; bunun için bilgi işlem biriminizden izin isteyin.
+- **Güncellemeleri denetle** düğmesinde oluşan hatalar günlüğe de yazılır.
+
 ## 1.7.0 - 24.12.2026
 
 - Kilitli notların ekleri de artık notun parolasıyla şifrelenir; diskte ve yedekte içerikleri okunamaz. Not açıkken görseller, yazdırma ve PDF eskisi gibi çalışır, kilit kaldırılınca dosyalar geri gelir.

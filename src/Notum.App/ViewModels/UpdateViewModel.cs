@@ -119,8 +119,8 @@ public partial class UpdateViewModel : ObservableObject
         }
         catch (UpdateException ex)
         {
-            if (quiet) AppLogger.LogError("UpdateViewModel.QuietCheck", ex);
-            else Report(ex.Message, isError: true);
+            AppLogger.LogError(quiet ? "UpdateViewModel.QuietCheck" : "UpdateViewModel.Check", ex);
+            if (!quiet) Report(ex.Message, isError: true);
         }
         finally
         {

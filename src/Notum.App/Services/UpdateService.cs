@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Principal;
@@ -101,7 +102,7 @@ public sealed class UpdateService : IUpdateService, IDisposable
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
-            throw new UpdateException("GitHub'a ulaşılamadı. İnternet bağlantınızı denetleyip yeniden deneyin.", ex);
+            throw new UpdateException(IsNameLookupBlocked(ex) ? BlockedNetworkMessage : "GitHub'a ulaşılamadı. İnternet bağlantınızı denetleyip yeniden deneyin.", ex);
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException)
         {
@@ -165,11 +166,25 @@ public sealed class UpdateService : IUpdateService, IDisposable
             DeleteDownloads();
             if (ex is UpdateException || cancellationToken.IsCancellationRequested) throw;
             if (ex is UnauthorizedAccessException) throw new UpdateException(BlockedMessage, ex);
-            throw new UpdateException("Kurulum dosyası indirilemedi. İnternet bağlantınızı denetleyip yeniden deneyin.", ex);
+            throw new UpdateException(IsNameLookupBlocked(ex) ? BlockedNetworkMessage : "Kurulum dosyası indirilemedi. İnternet bağlantınızı denetleyip yeniden deneyin.", ex);
         }
 
         using (OpenVerified(path, setup)) { }
         return path;
+    }
+
+    private const string BlockedNetworkMessage =
+        "Bu bilgisayar Notum'un internete çıkmasına izin vermiyor; büyük olasılıkla güvenlik yazılımı engelliyor. İndirme sayfasından kendiniz kurabilir veya bilgi işlem biriminizden Notum'a izin isteyebilirsiniz.";
+
+    /// <summary>
+    /// İnternet yokken Windows 11001 verir. 10108 (WSASERVICE_NOT_FOUND) ad çözmenin bu program için hiç başlamadığını gösterir;
+    /// Kaspersky Endpoint Security kurulu bir bilgisayarda yalnızca imzasız programlarda görüldü. Engel aşılmaz, söylenir.
+    /// </summary>
+    private static bool IsNameLookupBlocked(Exception? ex)
+    {
+        for (; ex is not null; ex = ex.InnerException)
+            if (ex is SocketException { ErrorCode: 10108 }) return true;
+        return false;
     }
 
     private const string BlockedMessage =

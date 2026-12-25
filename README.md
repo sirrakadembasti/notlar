@@ -80,7 +80,7 @@ Sınırlar yalnızca yeni eklemeleri engeller; var olan veya yedekten geri yükl
 ## Güncelleme ve Yayımlama
 
 - **Kullanıcı için:** Ayarlar > **Hakkında** sekmesi yeni sürümü denetler; **Güncelle** düğmesi veritabanını yedekler (`notum.pre-update-*.db`, son 2 kopya), kurulum dosyasını indirir, SHA-256 kodunu GitHub'ın bildirdiğiyle karşılaştırır ve kurar. Notum'un internete çıktığı tek yer budur; yalnızca sürüm bilgisi okunur. Güvenlik yazılımı engellerse indirme sayfası kullanılır.
-- **Yeni sürüm yayımlamak için:** `kurulum\surum-degistir.ps1 1.7.0` çalıştırılır, yenilikler `SURUMLER.md` dosyasına yazılır ve commit push edilir. Ardından etiket gönderilir: `git tag v1.7.0`, `git push origin v1.7.0`. GitHub Actions (`release.yml`) testleri çalıştırır, kurulum dosyasını üretir ve [Releases](https://github.com/sirrakadembasti/notlar/releases) sayfasında yayımlar. Etiket uygulama sürümüyle aynı değilse yayın durur.
+- **Yeni sürüm yayımlamak için:** `kurulum\surum-degistir.ps1 1.7.1` çalıştırılır, yenilikler `SURUMLER.md` dosyasına yazılır ve commit push edilir. Ardından etiket gönderilir: `git tag v1.7.1`, `git push origin v1.7.1`. GitHub Actions (`release.yml`) testleri çalıştırır, kurulum dosyasını üretir ve [Releases](https://github.com/sirrakadembasti/notlar/releases) sayfasında yayımlar. Etiket uygulama sürümüyle aynı değilse yayın durur.
 
 ## Lisans
 
@@ -91,7 +91,7 @@ Sınırlar yalnızca yeni eklemeleri engeller; var olan veya yedekten geri yükl
 - `Directory.Packages.props` & `.github/workflows/ci.yml` — Merkezi NuGet paket sürüm yönetimi (CPM) ve Windows runner'lı GitHub Actions CI (`Release -warnaserror` derleme + test) hattı.
 - `Notum.csproj` — Ana dizinden `dotnet build`, `dotnet run` ve `dotnet test` komutlarını yönlendiren kök proje dosyası.
 - `src/Notum.App/` — .NET 9 WPF masaüstü uygulaması (ViewModel, View, `ThemeService`, SQLite veri katmanı, senkronizasyon hazırlık modülleri ve servisler).
-- `tests/Notum.Tests/` — 351 adet xUnit birim, güvenlik, kriptografi/kararlılık, şifreli yedek zarfı, oturum/boşta kilit, WikiLink otomatik tamamlama, şema geçişi yedeği & `quick_check`, Türkçe arama, mimari/performans, senkronizasyon/DPAPI/Circuit Breaker, 5.000 not stres/eşzamanlılık, erişilebilirlik, UX/regresyon, yedek bütünlüğü, kilitli not düz metin kalıntısı, ek şifreleme, büyük yedek geri yükleme, WCAG AA kontrast ve STA WPF arayüz doğrulama, biçimli editör, yazdırma ve PDF testi.
+- `tests/Notum.Tests/` — 353 adet xUnit birim, güvenlik, kriptografi/kararlılık, şifreli yedek zarfı, oturum/boşta kilit, WikiLink otomatik tamamlama, şema geçişi yedeği & `quick_check`, Türkçe arama, mimari/performans, senkronizasyon/DPAPI/Circuit Breaker, 5.000 not stres/eşzamanlılık, erişilebilirlik, UX/regresyon, yedek bütünlüğü, kilitli not düz metin kalıntısı, ek şifreleme, büyük yedek geri yükleme, WCAG AA kontrast ve STA WPF arayüz doğrulama, biçimli editör, yazdırma ve PDF testi.
 
 ## Veri Saklama
 

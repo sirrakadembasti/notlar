@@ -1,6 +1,7 @@
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -119,6 +120,19 @@ public sealed class UpdateTests : IDisposable
         Assert.Contains("okunamadı", (await Assert.ThrowsAsync<UpdateException>(() => broken.CheckAsync())).Message);
         using var offline = new UpdateService(_dir, "1.5.0", null, new FakeGitHub(_ => throw new HttpRequestException("yok")));
         Assert.Contains("ulaşılamadı", (await Assert.ThrowsAsync<UpdateException>(() => offline.CheckAsync())).Message);
+    }
+
+    [Theory]
+    [InlineData(10108, "güvenlik yazılımı")]
+    [InlineData(11001, "İnternet bağlantınızı denetleyip")]
+    public async Task BlockedNetwork_IsNotReportedAsMissingInternet(int socketError, string expected)
+    {
+        using var service = new UpdateService(_dir, "1.5.0", null,
+            new FakeGitHub(_ => throw new HttpRequestException("yok", new SocketException(socketError))));
+        var setup = new SetupFile("Notum-Kurulum-1.6.0.exe", new Uri("https://github.com/a"), 1, "00");
+
+        Assert.Contains(expected, (await Assert.ThrowsAsync<UpdateException>(() => service.CheckAsync())).Message);
+        Assert.Contains(expected, (await Assert.ThrowsAsync<UpdateException>(() => service.DownloadAsync(setup))).Message);
     }
 
     [Fact]
